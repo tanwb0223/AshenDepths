@@ -33,9 +33,9 @@ public static class PanelKit
         ci.DrawTextureRectRegion(tex, new Rect2(slot.Position.X + 3, slot.Position.Y + 3, 24, 24), new Rect2((idx % 4) * 24, (idx / 4) * 24, 24, 24));
     }
 
-    public static void DrawTooltip(CanvasItem ci, ItemInstance item, Vector2 mouse, int playerLevel, bool equipped, bool hasSpace)
+    public static Rect2 DrawTooltip(CanvasItem ci, ItemInstance item, Vector2 mouse, int playerLevel, bool equipped, bool hasSpace)
     {
-        if (item == null) return;
+        if (item == null) return new Rect2();
         var lines = new List<(string text, Color color)>();
         lines.Add((item.DisplayName, item.RarityColor));
         lines.Add(($"{item.BaseName} · {ItemGenerator.RarityName(item.RarityEnum)}", UiKit.Muted));
@@ -52,6 +52,8 @@ public static class PanelKit
             if (!string.IsNullOrEmpty(wt))
                 lines.Add(($"{ItemGenerator.WeaponTypeName(wt)}：{ItemGenerator.WeaponTypeDesc(wt)}", new Color("#c8a860")));
         }
+        if (item.Base.Block > 0)
+            lines.Add(($"基础格挡 {item.Base.Block}%", UiKit.TextCol));
         lines.Add(("", UiKit.Muted));
         Color modCol = item.RarityEnum == ItemRarity.Normal ? UiKit.TextCol : new Color("#8ab0ff");
         foreach (var kv in ItemGenerator.OrderedMods(item.Mods))
@@ -59,7 +61,7 @@ public static class PanelKit
         if (!string.IsNullOrEmpty(item.Flavor))
             lines.Add((item.Flavor, new Color("#c88a4a")));
         lines.Add(("", UiKit.Muted));
-        if (!equipped) lines.Add(($"出售价格 {item.SellPrice} 金币", UiKit.Gold));
+        if (!equipped) lines.Add(("出售价格 " + item.SellPrice + " 金币", UiKit.Gold));
         string hint = equipped ? (hasSpace ? "左键 卸下" : "背包已满，无法卸下") : "左键 装备 · 右键 丢弃 · Shift+右键 出售";
         lines.Add((hint, UiKit.Muted));
 
@@ -81,6 +83,93 @@ public static class PanelKit
                 ci.DrawRect(new Rect2((int)x + 8, ty + 6, width - 16, 1), new Color(0.3f, 0.27f, 0.4f, 0.7f));
             else
                 UiKit.DrawText(ci, l.text, (int)x + 9, ty, l.color, 12);
+            ty += lineH;
+        }
+        return rect;
+    }
+
+    /// <summary>Draws a side-by-side "equipped vs. candidate" stat comparison panel next to the item tooltip.</summary>
+    public static void DrawComparison(CanvasItem ci, ItemInstance item, Rect2 tooltipRect, SaveData data)
+    {
+        if (item == null || data == null) return;
+        string slot = data.SlotForComparison(item);
+        ItemInstance current = null;
+        data.Equipment.TryGetValue(slot, out current);
+        var cur = data.ComputeStats();
+        var next = data.ComputeStatsWith(item);
+
+        var lines = new List<(string text, Color color)>();
+        string curName = current != null ? current.DisplayName : "（空）";
+        Color curCol = current != null ? current.RarityColor : UiKit.Muted;
+        lines.Add(("当前装备：" + curName, curCol));
+
+        float CurDps = cur.WeaponAps * (cur.WeaponMin + cur.WeaponMax) * 0.5f * (1f + cur.AttackSpeed / 100f);
+        float NextDps = next.WeaponAps * (next.WeaponMin + next.WeaponMax) * 0.5f * (1f + next.AttackSpeed / 100f);
+
+        void Add(string label, float a, float b, string fmt = "0", bool pct = false)
+        {
+            float d = b - a;
+            if (Mathf.Abs(d) < 0.05f) return;
+            Color c = d > 0f ? UiKit.Green : UiKit.Red;
+            string sign = d > 0f ? "+" : "";
+            string ds = sign + d.ToString(fmt) + (pct ? "%" : "");
+            lines.Add(($"{label}  {ds}  ({a.ToString(fmt)} → {b.ToString(fmt)})", c));
+        }
+
+        Add("每秒伤害", CurDps, NextDps, "0.0");
+        Add("伤害下限", cur.WeaponMin, next.WeaponMin, "0");
+        Add("伤害上限", cur.WeaponMax, next.WeaponMax, "0");
+        Add("生命上限", cur.MaxHp, next.MaxHp, "0");
+        Add("法力上限", cur.MaxMp, next.MaxMp, "0");
+        Add("防御", cur.Armor, next.Armor, "0");
+        Add("攻击准确", cur.AttackRating, next.AttackRating, "0");
+        Add("格挡几率", cur.BlockChance, next.BlockChance, "0", true);
+        Add("暴击几率", cur.CritChance, next.CritChance, "0.0", true);
+        Add("暴击伤害", cur.CritDamage, next.CritDamage, "0", true);
+        Add("致命打击", cur.DeadlyStrike, next.DeadlyStrike, "0", true);
+        Add("压碎打击", cur.CrushingBlow, next.CrushingBlow, "0", true);
+        Add("抗性穿透", cur.Penetration, next.Penetration, "0", true);
+        Add("攻击速度", cur.AttackSpeed, next.AttackSpeed, "0", true);
+        Add("伤害加成", cur.DamagePct, next.DamagePct, "0", true);
+        Add("独立增伤", cur.DamageMore, next.DamageMore, "0", true);
+        Add("伤害", cur.DamageFlat, next.DamageFlat, "0");
+        Add("法术强度", cur.SpellPower, next.SpellPower, "0");
+        Add("物理抗性", cur.PhysicalRes, next.PhysicalRes, "0", true);
+        Add("魔法抗性", cur.ResMagic, next.ResMagic, "0", true);
+        Add("火焰抗性", cur.ResFire, next.ResFire, "0", true);
+        Add("冰霜抗性", cur.ResCold, next.ResCold, "0", true);
+        Add("闪电抗性", cur.ResLightning, next.ResLightning, "0", true);
+        Add("毒素抗性", cur.ResPoison, next.ResPoison, "0", true);
+        Add("生命偷取", cur.LifeLeech, next.LifeLeech, "0.0", true);
+        Add("法力偷取", cur.ManaLeech, next.ManaLeech, "0.0", true);
+        Add("移动速度", cur.MoveSpeed, next.MoveSpeed, "0", true);
+        Add("寻宝", cur.MagicFind, next.MagicFind, "0", true);
+        Add("力量", cur.Strength, next.Strength, "0");
+        Add("敏捷", cur.Dexterity, next.Dexterity, "0");
+        Add("体能", cur.Vitality, next.Vitality, "0");
+        Add("精力", cur.Energy, next.Energy, "0");
+        Add("生命回复", cur.HpRegen, next.HpRegen, "0.0");
+        Add("法力回复", cur.MpRegen, next.MpRegen, "0.0");
+        if (lines.Count == 1) lines.Add(("属性无变化", UiKit.Muted));
+
+        int width = 172;
+        foreach (var l in lines) width = Mathf.Max(width, (int)UiKit.TextSize(l.text, 12).X + 20);
+        int lineH = 13;
+        int height = 14 + lines.Count * lineH + 4;
+
+        float x = tooltipRect.End.X + 6f;
+        if (x + width > 636f) x = tooltipRect.Position.X - 6f - width;
+        if (x < 4f) x = 4f;
+        float y = tooltipRect.Position.Y;
+        if (y + height > 354f) y = 354f - height;
+        y = Mathf.Max(4f, y);
+
+        var rect = new Rect2((int)x, (int)y, width, height);
+        ci.DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        int ty = (int)y + 7;
+        foreach (var l in lines)
+        {
+            UiKit.DrawText(ci, l.text, (int)x + 9, ty, l.color, 12);
             ty += lineH;
         }
     }

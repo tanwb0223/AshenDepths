@@ -147,7 +147,7 @@ public partial class Projectile : Node2D
         else
         {
             var p = Level.Player;
-            if (p != null && IsInstanceValid(p) && !p.Dead)
+            if (p != null && IsInstanceValid(p) && !p.Dead && !p.TryBlock())
             {
                 p.TakeDamage(Damage, Type, Level.Depth);
                 Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.8f);

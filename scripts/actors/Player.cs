@@ -71,7 +71,7 @@ public partial class Player : Node2D
         _skillCd = new float[Math.Max(1, DataRegistry.Skills.Count)];
         _meta = DataRegistry.Actors["hero"];
         _cell = _meta.Cell;
-        _sheet = UiKit.Tex("actors/hero.png");
+        _sheet = HeroSprite.Get(Data);
 
         _shadow = new Sprite2D { Texture = UiKit.Tex("fx/shadow.png") };
         AddChild(_shadow);
@@ -103,6 +103,7 @@ public partial class Player : Node2D
     {
         float oldMaxHp = MaxHp, oldMaxMp = MaxMp;
         Stats = Data.ComputeStats();
+        RefreshSkin();
         MaxHp = Stats.MaxHp;
         MaxMp = Stats.MaxMp;
         if (full)
@@ -117,6 +118,15 @@ public partial class Player : Node2D
             Hp = Mathf.Clamp(Hp, 0f, MaxHp);
             Mp = Mathf.Clamp(Mp, 0f, MaxMp);
         }
+    }
+
+    /// <summary>Rebuilds the hero sprite sheet from the currently equipped gear (visual equipment effects).</summary>
+    private void RefreshSkin()
+    {
+        if (_sprite == null) return;
+        var tex = HeroSprite.Get(Data);
+        if (_sprite.Texture != tex) _sprite.Texture = tex;
+        _sheet = tex;
     }
 
     public float SkillCooldown(int index) => index >= 0 && index < _skillCd.Length ? _skillCd[index] : 0f;
@@ -508,29 +518,88 @@ public partial class Player : Node2D
 
     private float RollWeapon() => Level.Rng.Range(Stats.WeaponMin, Stats.WeaponMax);
 
+    /// <summary>防御值（暗黑2 Defense）：供敌人命中判定使用。</summary>
+    public float Defense => Stats != null ? Stats.Armor : 0f;
+
+    /// <summary>
+    /// 暗黑2 武器类型主属性加成：
+    /// 剑/斧/锤/巨剑 → 力量；匕首 → 敏捷；法杖 → 精力。
+    /// </summary>
+    public float WeaponStatMultiplier()
+    {
+        return Stats.WeaponType switch
+        {
+            "dagger" => 1f + Stats.Dexterity * 0.012f,
+            "wand" => 1f + Stats.Energy * 0.01f,
+            _ => 1f + Stats.Strength * 0.01f,
+        };
+    }
+
+    private bool RollCrit()
+    {
+        // 暗黑2：致命打击（Deadly Strike）与暴击几率相加，上限 75%
+        float chance = Combat.CritChancePercent(Stats.CritChance, Stats.DeadlyStrike);
+        return Level.Rng.Chance(chance / 100f);
+    }
+
+    private void ApplyCritAndMore(ref float dmg)
+    {
+        // 增伤独立乘区（More）
+        dmg *= 1f + Stats.DamageMore / 100f;
+    }
+
     public DamageInfo CalcBasic()
     {
-        float dmg = RollWeapon() * (1f + Stats.Strength * 0.01f) * (1f + Stats.DamagePct / 100f);
-        bool crit = Level.Rng.Chance(Stats.CritChance / 100f);
-        if (crit) dmg *= Stats.CritDamage / 100f;
-        return new DamageInfo { Amount = dmg, Type = DamageType.Physical, IsCrit = crit };
+        float dmg = RollWeapon() * WeaponStatMultiplier() * (1f + Stats.DamagePct / 100f);
+        ApplyCritAndMore(ref dmg);
+        bool crit = RollCrit();
+        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
+        return new DamageInfo
+        {
+            Amount = dmg,
+            Type = DamageType.Physical,
+            IsCrit = crit,
+            UsesAr = true,
+            Penetration = Stats.Penetration,
+            CrushingChance = Stats.CrushingBlow,
+        };
     }
 
     public DamageInfo CalcPhysicalSkill(SkillDef def, int lvl, float weaponCoeff)
     {
         float dmg = (def.Base + def.PerLevel * (lvl - 1)) + RollWeapon() * weaponCoeff;
-        dmg *= (1f + Stats.Strength * 0.01f) * (1f + Stats.DamagePct / 100f);
-        bool crit = Level.Rng.Chance(Stats.CritChance / 100f);
-        if (crit) dmg *= Stats.CritDamage / 100f;
-        return new DamageInfo { Amount = dmg, Type = DamageType.Physical, IsCrit = crit, IsSkill = true };
+        dmg *= WeaponStatMultiplier() * (1f + Stats.DamagePct / 100f);
+        ApplyCritAndMore(ref dmg);
+        bool crit = RollCrit();
+        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
+        return new DamageInfo
+        {
+            Amount = dmg,
+            Type = DamageType.Physical,
+            IsCrit = crit,
+            IsSkill = true,
+            UsesAr = true,
+            Penetration = Stats.Penetration,
+            CrushingChance = Stats.CrushingBlow,
+        };
     }
 
     public DamageInfo CalcSpellSkill(SkillDef def, int lvl, DamageType type = DamageType.Fire)
     {
         float dmg = (def.Base + def.PerLevel * (lvl - 1) + Stats.SpellPower) * (1f + Stats.Energy * 0.012f) * (1f + Stats.DamagePct / 100f);
-        bool crit = Level.Rng.Chance(Stats.CritChance / 100f);
-        if (crit) dmg *= Stats.CritDamage / 100f;
-        return new DamageInfo { Amount = dmg, Type = type, IsCrit = crit, IsSkill = true };
+        ApplyCritAndMore(ref dmg);
+        bool crit = RollCrit();
+        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
+        return new DamageInfo
+        {
+            Amount = dmg,
+            Type = type,
+            IsCrit = crit,
+            IsSkill = true,
+            UsesAr = false,
+            Penetration = Stats.Penetration,
+            CrushingChance = 0f, // 压碎打击仅物理命中触发
+        };
     }
 
     public void TryCastSkill(int index, Vector2 aimWorld)
@@ -663,12 +732,32 @@ public partial class Player : Node2D
     public void ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill)
     {
         if (e == null || !IsInstanceValid(e) || e.Dead) return;
-        float dealt = e.TakeDamage(dmg.Amount, dmg.Type, this, dmg.IsCrit, isSkill);
+        // 暗黑2 命中判定：普攻/物理技能需要过 AR vs 防御；法术自动命中
+        if (dmg.UsesAr && !e.RollHitFromPlayer(this))
+        {
+            Level.FloatingText(e.Position + new Vector2(0, -e.Def.Size * 16f), "未命中", UiKit.Muted, 12);
+            return;
+        }
+        float dealt = e.TakeDamage(dmg.Amount, dmg.Type, this, dmg.IsCrit, isSkill, dmg.Penetration, dmg.CrushingChance);
         if (dealt > 0f)
         {
             if (Stats.LifeLeech > 0f) Hp = Mathf.Min(MaxHp, Hp + dealt * Stats.LifeLeech / 100f);
             if (Stats.ManaLeech > 0f) Mp = Mathf.Min(MaxMp, Mp + dealt * Stats.ManaLeech / 100f);
         }
+    }
+
+    /// <summary>暗黑2 格挡：副手有盾时按格挡几率完全抵消一次攻击。</summary>
+    public bool TryBlock()
+    {
+        if (Dead || Stats == null || Stats.BlockChance <= 0f) return false;
+        if (Level == null || Level.Rng == null) return false;
+        if (Level.Rng.Chance(Stats.BlockChance / 100f))
+        {
+            Level.FloatingText(Position + new Vector2(0, -32), "格挡", new Color("#e8e0cc"), 12);
+            AudioManager.I?.PlaySfx("equip", -8f, 0.1f);
+            return true;
+        }
+        return false;
     }
 
     public void DrinkPotion()
@@ -696,12 +785,15 @@ public partial class Player : Node2D
     public void TakeDamage(float amount, DamageType type, int attackerLevel)
     {
         if (Dead || _invulnTimer > 0f) return;
-        var resist = new float[5];
+        var resist = new float[Combat.TypeCount];
+        resist[(int)DamageType.Physical] = Stats.PhysicalRes;
         resist[(int)DamageType.Fire] = Stats.ResFire;
         resist[(int)DamageType.Cold] = Stats.ResCold;
         resist[(int)DamageType.Lightning] = Stats.ResLightning;
         resist[(int)DamageType.Poison] = Stats.ResPoison;
-        float final = Combat.Mitigate(amount, type, Stats.Armor, resist, attackerLevel);
+        resist[(int)DamageType.Magic] = Stats.ResMagic;
+        float final = Combat.MitigateDamage(amount, type, resist, 0f, playerTarget: true);
+        if (final <= 0f) return;
         Hp -= final;
         _flash = 1f;
         if (type == DamageType.Fire)

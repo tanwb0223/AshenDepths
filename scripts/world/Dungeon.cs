@@ -214,7 +214,7 @@ public static class DungeonGenerator
             if (r.Kind == "start") continue;
             if (r.Kind == "boss")
             {
-                map.Spawns.Add(new MonsterSpawn { Cell = map.BossCell.Value, MonsterId = "warden", Elite = false });
+                map.Spawns.Add(new MonsterSpawn { Cell = map.BossCell.Value, MonsterId = PickBoss(depth), Elite = false });
                 int adds = 2 + Math.Min(2, depth / 3);
                 for (int i = 0; i < adds; i++)
                 {
@@ -234,6 +234,19 @@ public static class DungeonGenerator
             }
         }
         return map;
+    }
+
+    /// <summary>
+    /// Selects the boss for a boss floor: depth 3/15/... = Warden (classic), depth 6/12/... = Butcher,
+    /// depth 9/18/... (multiples of 9) = Overlord.
+    /// </summary>
+    public static string PickBoss(int depth)
+    {
+        string id;
+        if (depth % 9 == 0) id = "overlord";
+        else if (depth % 6 == 0) id = "butcher";
+        else id = "warden";
+        return DataRegistry.Monsters.ContainsKey(id) ? id : "warden";
     }
 
     private static MonsterDef PickMonster(List<MonsterDef> eligible, Rng rng)

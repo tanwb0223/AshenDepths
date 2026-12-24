@@ -733,7 +733,7 @@ public partial class Level : Node2D
         {
             BossDefeated = true;
             Shake(6f, 0.5f);
-            Game.I.Notify("灰烬守望者倒下了！通往下一层的阶梯已经开启。", new Color("#ffd84a"));
+            Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启。", new Color("#ffd84a"));
             Stairs?.Refresh();
             if (Depth == 3 && !Game.I.Data.DefeatedWarden)
             {
@@ -748,7 +748,8 @@ public partial class Level : Node2D
     {
         if (BossLock)
         {
-            Game.I.Notify("击败灰烬守望者后才能继续深入！", UiKit.Red);
+            string bossName = Boss != null && IsInstanceValid(Boss) ? Boss.DisplayName : "守层首领";
+            Game.I.Notify($"击败{bossName}后才能继续深入！", UiKit.Red);
             AudioManager.I?.PlaySfx("error", -4f);
             return;
         }

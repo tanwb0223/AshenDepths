@@ -121,6 +121,7 @@ public partial class HudBar : Control
         var coinIdx = DataRegistry.IconIndex["gold"];
         DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
         UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"灰烬 {data.Embers}", 150, 40, new Color("#ffb070"), 12);
 
         // ---- xp bar ----
         var xpRect = _xpRect;

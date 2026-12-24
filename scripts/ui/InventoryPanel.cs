@@ -95,6 +95,7 @@ public partial class InventoryPanel : Control
         var coinIdx = DataRegistry.IconIndex["gold"];
         DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(266, 244, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
         UiKit.DrawText(this, data.Gold.ToString(), 286, 246, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"灰烬 {data.Embers}", 366, 246, new Color("#ffb070"), 12);
         UiKit.DrawText(this, $"{data.Inventory.Count}/{SaveData.InventorySize}", 528, 246, UiKit.Muted, 12, align: 2);
         UiKit.DrawText(this, "左键 装备/卸下 · 右键 丢弃 · Shift+右键 出售", 266, 266, UiKit.Muted, 12);
         UiKit.DrawText(this, "按 I / Esc 关闭", 122, 286, UiKit.Muted, 12);
@@ -102,7 +103,11 @@ public partial class InventoryPanel : Control
         // ---- tooltip ----
         Vector2 m = DebugMouse ?? GetLocalMousePosition();
         if (_hoverInv >= 0 && _hoverInv < data.Inventory.Count)
-            PanelKit.DrawTooltip(this, data.Inventory[_hoverInv], m, data.Level, false, true);
+        {
+            var hovered = data.Inventory[_hoverInv];
+            var tipRect = PanelKit.DrawTooltip(this, hovered, m, data.Level, false, true);
+            PanelKit.DrawComparison(this, hovered, tipRect, data);
+        }
         else if (_hoverEquip >= 0)
         {
             string key = SaveData.EquipSlots[_hoverEquip];

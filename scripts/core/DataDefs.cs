@@ -20,6 +20,7 @@ public class ItemBaseDef
     public int DmgMax;
     public float Aps;
     public string WeaponType;
+    public int Block;
     public Dictionary<string, float> Mods;
     public bool IsWeapon => DmgMax > 0;
 }
@@ -79,6 +80,14 @@ public class MonsterDef
     public int MinDepth;
     public string SfxHit;
     public Dictionary<string, float> Resist;
+    /// <summary>Optional hexagonal tint applied to the sprite (boss variants).</summary>
+    public string Tint;
+    public float SlamRadius;
+    public float SlamMul;
+    /// <summary>Optional monster id summoned by phase transitions (empty = skeleton/ghoul alternation).</summary>
+    public string AddId;
+    /// <summary>Seconds between boss projectile volleys (0 = none).</summary>
+    public float VolleyInterval;
 }
 
 public class MonstersFile { public List<MonsterDef> Monsters; }
@@ -125,6 +134,39 @@ public class ActorMeta
     public string[] Dirs;
 }
 
+// ---------------------------------------------------------------- crafting DTOs
+
+public class CraftCostDef
+{
+    public int Gold;
+    public int Embers;
+    public int GoldPerIlvl;
+    public int EmbersPerIlvl;
+}
+
+public class CubeRecipeDef
+{
+    public string Id;
+    public string Name;
+    /// <summary>rarity_to_unique | same_base_upgrade</summary>
+    public string Kind;
+    public string Slot;
+    public string Rarity;
+    public int Count = 3;
+    public string ResultRarity;
+}
+
+public class CraftingDefs
+{
+    public Dictionary<string, int> Salvage;
+    public float SalvagePerIlvl = 0.2f;
+    public CraftCostDef UpgradeMagic;
+    public CraftCostDef UpgradeRare;
+    public CraftCostDef Reroll;
+    public CraftCostDef ForgeUnique;
+    public List<CubeRecipeDef> CubeRecipes = new();
+}
+
 // ---------------------------------------------------------------- registry
 
 public static class DataRegistry
@@ -142,6 +184,7 @@ public static class DataRegistry
     public static NamesDef Names = new();
     public static Dictionary<string, ActorMeta> Actors = new();
     public static Dictionary<string, int> IconIndex = new();
+    public static CraftingDefs Crafting = new();
     public static bool Loaded;
 
     private static readonly JsonSerializerOptions Opts = new()
@@ -188,6 +231,7 @@ public static class DataRegistry
         Names = LoadJson<NamesDef>("res://data/names.json");
         Actors = LoadJson<Dictionary<string, ActorMeta>>("res://art/actors/actors.json");
         IconIndex = LoadJson<Dictionary<string, int>>("res://art/items/items.json");
+        Crafting = LoadJson<CraftingDefs>("res://data/crafting.json");
     }
 
     private static Key KeyFromString(string s) => s switch

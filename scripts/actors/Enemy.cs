@@ -21,10 +21,16 @@ public partial class Enemy : Node2D
     public float XpValue;
 
     // derived combat stats
-    private float _dmgMin, _dmgMax, _armor, _speed, _attackRange, _attackCd, _aggroRange;
-    private readonly float[] _resist = new float[5];
+    private float _dmgMin, _dmgMax, _defense, _speed, _attackRange, _attackCd, _aggroRange;
+    private readonly float[] _resist = new float[Combat.TypeCount];
     private int _eliteKind = -1;
     private Color _baseTint = Colors.White;
+
+    /// <summary>防御值（暗黑2 Defense）：决定玩家物理攻击的命中率。</summary>
+    public float Defense => _defense;
+
+    /// <summary>怪物攻击准确率（简化自动生成）：随层数成长，精英额外加成。</summary>
+    public float AttackRating => 25f + Mlvl * 12f + (Elite ? 25f : 0f);
 
     // status effects
     private float _burnTime, _burnDps, _burnTick;
@@ -57,6 +63,7 @@ public partial class Enemy : Node2D
     private int _cell;
 
     private int _bossPhase;
+    private float _bossVolleyTimer;
 
     private static float R(Dictionary<string, float> d, string k) => d != null && d.TryGetValue(k, out float v) ? v : 0f;
 
@@ -76,12 +83,13 @@ public partial class Enemy : Node2D
         MaxHp = Mathf.Round(def.Hp * hpMul);
         _dmgMin = def.DmgMin * dmgMul;
         _dmgMax = def.DmgMax * dmgMul;
-        _armor = def.Armor;
+        _defense = def.Armor;
         _resist[0] = R(def.Resist, "physical");
         _resist[1] = R(def.Resist, "fire");
         _resist[2] = R(def.Resist, "cold");
         _resist[3] = R(def.Resist, "lightning");
         _resist[4] = R(def.Resist, "poison");
+        _resist[5] = R(def.Resist, "magic");
         _speed = def.Speed;
         Radius = 7f * def.Size;
         _attackRange = def.AttackRange;
@@ -95,7 +103,7 @@ public partial class Enemy : Node2D
             MaxHp *= 3f;
             _dmgMin *= 1.5f;
             _dmgMax *= 1.5f;
-            _armor += 12f;
+            _defense += 12f;
             _speed *= 1.08f;
             _attackCd *= 0.9f;
             XpValue *= 3f;
@@ -125,7 +133,7 @@ public partial class Enemy : Node2D
                     _dmgMax *= 1.25f;
                     break;
                 case 1: // 坚硬的
-                    _armor += 40f;
+                    _defense += 40f;
                     MaxHp *= 1.2f;
                     break;
                 case 2: // 剧毒的：攻击附加中毒
@@ -179,6 +187,11 @@ public partial class Enemy : Node2D
         _flashMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flash.gdshader") };
         _sprite.Material = _flashMat;
         _baseTint = Elite ? new Color(1.07f, 1.0f, 0.97f) : Colors.White;
+        if (!string.IsNullOrEmpty(Def.Tint))
+        {
+            var tc = Color.FromHtml(Def.Tint);
+            _baseTint = new Color(_baseTint.R * tc.R, _baseTint.G * tc.G, _baseTint.B * tc.B, 1f);
+        }
         _sprite.Modulate = _baseTint;
         AddChild(_sprite);
         _bar = new DrawNode { OnDraw = DrawBar, ZIndex = 5 };
@@ -242,7 +255,7 @@ public partial class Enemy : Node2D
             if (IsBoss)
             {
                 AudioManager.I?.PlaySfx("boss_roar", -2f);
-                Game.I.Notify("灰烬守望者苏醒了！", new Color("#ff9a3c"));
+                Game.I.Notify($"{DisplayName}苏醒了！", new Color("#ff9a3c"));
             }
         }
         if (playerDead && !IsBoss)
@@ -439,7 +452,7 @@ public partial class Enemy : Node2D
             SummonAdds(2);
             AudioManager.I?.PlaySfx("boss_roar", -2f);
             Level.Shake(4f, 0.4f);
-            Game.I.Notify("灰烬守望者召唤了亡灵！", new Color("#ff9a3c"));
+            Game.I.Notify($"{DisplayName}召唤了亡灵！", new Color("#ff9a3c"));
         }
         else if (_bossPhase == 1 && frac < 0.33f)
         {
@@ -449,7 +462,7 @@ public partial class Enemy : Node2D
             SummonAdds(3);
             AudioManager.I?.PlaySfx("boss_roar", -1f);
             Level.Shake(5f, 0.5f);
-            Game.I.Notify("灰烬守望者狂暴了！", UiKit.Red);
+            Game.I.Notify($"{DisplayName}狂暴了！", UiKit.Red);
         }
 
         if (_state == "attack")
@@ -463,10 +476,12 @@ public partial class Enemy : Node2D
                 Level.Shake(5f, 0.3f);
                 Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, 1.0f, new Color("#ff9a3c"), loop: true, fadeOut: 0.35f, endScale: 2.4f);
                 Level.SpawnParticles(Position + new Vector2(0, -6), 22, new Color("#c8a070"), 40f, 150f, 0.5f, 2.5f, 300f);
-                if (Position.DistanceTo(player.Position) <= 76f)
+                float slamR = Def.SlamRadius > 0f ? Def.SlamRadius : 76f;
+                float slamMul = Def.SlamMul > 0f ? Def.SlamMul : 1.45f;
+                if (Position.DistanceTo(player.Position) <= slamR)
                 {
-                    float amount = Level.Rng.Range(_dmgMin, _dmgMax) * 1.45f;
-                    player.TakeDamage(amount, DamageType.Physical, Mlvl);
+                    float amount = Level.Rng.Range(_dmgMin, _dmgMax) * slamMul;
+                    player.TakeDamage(amount, Combat.ParseType(Def.DmgType == "physical" ? "physical" : Def.DmgType), Mlvl);
                 }
             }
             if (_stateTime >= 0.95f)
@@ -481,6 +496,17 @@ public partial class Enemy : Node2D
         {
             _state = "idle";
             return;
+        }
+        // Optional boss projectile volley (used by the deeper Overlord variant)
+        if (Def.VolleyInterval > 0f)
+        {
+            if (_bossVolleyTimer <= 0f) _bossVolleyTimer = Def.VolleyInterval;
+            _bossVolleyTimer -= dt;
+            if (_bossVolleyTimer <= 0f)
+            {
+                _bossVolleyTimer = Def.VolleyInterval;
+                FireVolley(player);
+            }
         }
         if (dist - 8f <= _attackRange + Radius + 10f)
         {
@@ -504,6 +530,14 @@ public partial class Enemy : Node2D
 
     private void HitPlayer(Player player, float mul)
     {
+        // 暗黑2 近战命中判定：怪物 AR vs 玩家防御
+        float chance = Combat.HitChance(AttackRating, player.Defense, Mlvl, player.Data.Level);
+        if (!Level.Rng.Chance(chance))
+        {
+            Level.FloatingText(player.Position + new Vector2(0, -32), "未命中", UiKit.Muted, 12);
+            return;
+        }
+        if (player.TryBlock()) return;
         float amount = Level.Rng.Range(_dmgMin, _dmgMax) * mul;
         DamageType dtype = _eliteKind == 3 ? DamageType.Fire : Combat.ParseType(Def.DmgType);
         player.TakeDamage(amount, dtype, Mlvl);
@@ -533,10 +567,34 @@ public partial class Enemy : Node2D
             float a = Level.Rng.Range(0f, Mathf.Tau);
             Vector2 pos = Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 48f;
             if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 26f;
-            var e = Level.SpawnEnemy(i % 2 == 0 ? "skeleton" : "ghoul", pos, false);
+            string id = !string.IsNullOrEmpty(Def.AddId) ? Def.AddId : (i % 2 == 0 ? "skeleton" : "ghoul");
+            if (!DataRegistry.Monsters.ContainsKey(id)) id = "skeleton";
+            var e = Level.SpawnEnemy(id, pos, false);
             e.Aggro = true;
             Level.SpawnFx("fx/ring.png", pos + new Vector2(0, -6), 1, 1, 1f, 0f, 0.5f, new Color("#9a6ad8"), loop: true, fadeOut: 0.4f, endScale: 1.6f);
         }
+    }
+
+    /// <summary>Fires a fan of magic bolts at the player (deeper boss variant attack).</summary>
+    private void FireVolley(Player player)
+    {
+        Vector2 dir = (player.Position + new Vector2(0, -8)) - (Position + new Vector2(0, -14));
+        if (dir.LengthSquared() < 0.01f) dir = _facing;
+        dir = dir.Normalized();
+        float baseAngle = dir.Angle();
+        int bolts = 5;
+        float speed = Def.ProjSpeed > 0f ? Def.ProjSpeed : 150f;
+        var dtype = Combat.ParseType(Def.DmgType);
+        for (int i = 0; i < bolts; i++)
+        {
+            float a = baseAngle + (i - (bolts - 1) * 0.5f) * 0.22f;
+            Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            Vector2 start = Position + new Vector2(0, -14) + d * (Radius + 4f);
+            float amount = Level.Rng.Range(_dmgMin, _dmgMax) * 0.8f;
+            Level.SpawnProjectile(start, d * speed, false, amount, dtype, false, 0f, 5f, "fx/bolt.png", 2, 2, 10f, 3.5f);
+        }
+        AudioManager.I?.PlaySfx("enemy_cast", -6f, 0.1f);
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.6f, new Color("#a070ff"), loop: true, fadeOut: 0.35f, endScale: 2.0f);
     }
 
     private void MoveToward(Vector2 target, float dt, float repathInterval)
@@ -679,16 +737,39 @@ public partial class Enemy : Node2D
 
     // ------------------------------------------------------------------ damage
 
-    public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill)
+    /// <summary>暗黑2 命中判定：玩家 AR vs 怪物防御。</summary>
+    public bool RollHitFromPlayer(Player source)
+    {
+        if (source == null) return true;
+        float chance = Combat.HitChance(source.Stats.AttackRating, Defense, source.Data.Level, Mlvl);
+        return Level.Rng.Chance(chance);
+    }
+
+    public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill, float penetration = 0f, float crushingChance = 0f)
     {
         if (Dead) return 0f;
-        int attackerLevel = source != null ? source.Data.Level : Mlvl;
-        float final = Combat.Mitigate(amount, type, _armor, _resist, attackerLevel);
+        float final = Combat.MitigateDamage(amount, type, _resist, penetration, playerTarget: false);
+        if (final <= 0f)
+        {
+            // 免疫：打不动
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.62f), "免疫", UiKit.Muted, 12);
+            return 0f;
+        }
         Hp -= final;
         _flash = 1f;
         _barTimer = 3f;
         Aggro = true;
         if (source != null) _lastAttacker = source;
+
+        // 压碎打击（暗黑2 Crushing Blow）：按目标当前生命百分比削减
+        if (type == DamageType.Physical && crushingChance > 0f && Level.Rng.Chance(Mathf.Clamp(crushingChance, 0f, 100f) / 100f))
+        {
+            float frac = IsBoss || Elite ? 0.125f : 0.25f;
+            float physRes = Mathf.Clamp(_resist[(int)DamageType.Physical], -100f, 75f);
+            float extra = Mathf.Max(1f, Mathf.Round(Hp * frac * (1f - physRes / 100f)));
+            Hp -= extra;
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.45f), $"压碎 -{extra:0}", new Color("#ffb040"), 12);
+        }
 
         // status effects
         if (type == DamageType.Fire)

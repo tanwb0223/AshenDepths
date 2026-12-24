@@ -246,7 +246,7 @@ public partial class Game : Node
         try
         {
             CaptureVitals();
-            Data.Version = 2;
+            Data.Version = SaveVersion;
             string json = JsonSerializer.Serialize(Data, SaveOpts);
             // Write to a temp file first, then atomically replace, so a crash mid-write
             // cannot leave a truncated/corrupt save behind.
@@ -276,14 +276,31 @@ public partial class Game : Node
         }
     }
 
+    public const int SaveVersion = 2;
+
     public SaveData Load()
     {
         string json = Godot.FileAccess.GetFileAsString(ActiveSavePath);
         if (string.IsNullOrEmpty(json)) throw new Exception("empty save");
         var d = JsonSerializer.Deserialize<SaveData>(json, SaveOpts);
         if (d == null) throw new Exception("bad save");
+        Migrate(d);
         Sanitize(d);
         return d;
+    }
+
+    /// <summary>Upgrades older save versions in place (missing fields get safe defaults).</summary>
+    private static void Migrate(SaveData d)
+    {
+        if (d.Version < 2)
+        {
+            // v1 saves predate persisted vitals, embers and D2 stat semantics.
+            // Hp/Mp <= 0 means "unspecified" -> spawn at full health; embers start at 0.
+            if (d.Hp <= 0f) { d.Hp = -1f; d.Mp = -1f; }
+            if (d.Embers < 0) d.Embers = 0;
+        }
+        if (d.Version > SaveVersion) d.Version = SaveVersion;
+        d.Version = SaveVersion;
     }
 
     /// <summary>Repairs saves that reference removed/renamed data or contain out-of-range values.</summary>
@@ -301,7 +318,21 @@ public partial class Game : Node
             it.Ilvl = Math.Max(1, it.Ilvl);
             it.ReqLevel = Math.Max(1, it.ReqLevel);
             if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
-            if (string.IsNullOrEmpty(it.Rarity)) it.Rarity = "normal";
+            // normalise rarity; unknown values fall back to normal
+            string rarity = (it.Rarity ?? "normal").ToLowerInvariant();
+            if (rarity != "magic" && rarity != "rare" && rarity != "unique") rarity = "normal";
+            it.Rarity = rarity;
+            // drop affix rolls referencing removed/unknown affixes
+            it.Affixes.RemoveAll(a => a == null || string.IsNullOrEmpty(a.Id) || !DataRegistry.Affixes.ContainsKey(a.Id));
+            // drop removed/unknown stat keys and non-finite values
+            var cleanMods = new Dictionary<string, float>();
+            foreach (var kv in it.Mods)
+            {
+                if (string.IsNullOrEmpty(kv.Key) || !ItemGenerator.StatNames.ContainsKey(kv.Key)) continue;
+                if (float.IsNaN(kv.Value) || float.IsInfinity(kv.Value)) continue;
+                cleanMods[kv.Key] = kv.Value;
+            }
+            it.Mods = cleanMods;
             return true;
         }
 
@@ -330,6 +361,7 @@ public partial class Game : Node
         d.Depth = Math.Max(1, d.Depth);
         d.Xp = Math.Max(0, d.Xp);
         d.Gold = Math.Max(0, d.Gold);
+        d.Embers = Math.Max(0, d.Embers);
         d.Potions = Math.Clamp(d.Potions, 0, 9);
         d.StatPoints = Math.Max(0, d.StatPoints);
         d.SkillPoints = Math.Max(0, d.SkillPoints);
@@ -338,7 +370,9 @@ public partial class Game : Node
         d.Vitality = Math.Max(1, d.Vitality);
         d.Energy = Math.Max(1, d.Energy);
         d.PlayTime = Math.Max(0f, d.PlayTime);
-        d.Version = 2;
+        if (float.IsNaN(d.Hp) || float.IsInfinity(d.Hp)) d.Hp = -1f;
+        if (float.IsNaN(d.Mp) || float.IsInfinity(d.Mp)) d.Mp = -1f;
+        d.Version = SaveVersion;
     }
 
     private static bool SlotAccepts(string slot, ItemInstance it)

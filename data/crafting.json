@@ -1,0 +1,68 @@
+{
+  "_comment": "参考暗黑破坏神2 的赫拉迪姆方块（Horadric Cube）与手工合成体系。分解获得灰烬，灰烬+金币用于升级/重铸/熔铸；方块配方只消耗物品。",
+  "salvage": {
+    "normal": 2,
+    "magic": 6,
+    "rare": 15,
+    "unique": 40
+  },
+  "salvagePerIlvl": 0.25,
+  "upgradeMagic": {
+    "gold": 30,
+    "embers": 6,
+    "goldPerIlvl": 4,
+    "embersPerIlvl": 1
+  },
+  "upgradeRare": {
+    "gold": 80,
+    "embers": 14,
+    "goldPerIlvl": 8,
+    "embersPerIlvl": 2
+  },
+  "reroll": {
+    "gold": 45,
+    "embers": 8,
+    "goldPerIlvl": 5,
+    "embersPerIlvl": 1
+  },
+  "forgeUnique": {
+    "gold": 150,
+    "embers": 30,
+    "goldPerIlvl": 12,
+    "embersPerIlvl": 3
+  },
+  "cubeRecipes": [
+    {
+      "id": "rare_rings_to_unique",
+      "name": "3 稀有戒指 → 独特戒指",
+      "kind": "rarity_to_unique",
+      "slot": "ring",
+      "rarity": "rare",
+      "count": 3
+    },
+    {
+      "id": "rare_amulets_to_unique",
+      "name": "3 稀有护符 → 独特护符",
+      "kind": "rarity_to_unique",
+      "slot": "amulet",
+      "rarity": "rare",
+      "count": 3
+    },
+    {
+      "id": "magic3_to_rare",
+      "name": "3 同底材魔法 → 稀有",
+      "kind": "same_base_upgrade",
+      "rarity": "magic",
+      "count": 3,
+      "resultRarity": "rare"
+    },
+    {
+      "id": "normal3_to_magic",
+      "name": "3 同底材普通 → 魔法",
+      "kind": "same_base_upgrade",
+      "rarity": "normal",
+      "count": 3,
+      "resultRarity": "magic"
+    }
+  ]
+}

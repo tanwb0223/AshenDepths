@@ -250,6 +250,51 @@ public static class ItemGenerator
         return item;
     }
 
+    /// <summary>All unique definitions usable by the given base id (optionally limited by item level).</summary>
+    public static List<UniqueDef> UniquesForBase(string baseId, int ilvl = -1)
+    {
+        var list = new List<UniqueDef>();
+        foreach (var u in DataRegistry.Uniques)
+        {
+            if (u.Base != baseId) continue;
+            if (ilvl >= 0 && u.ReqLevel > ilvl + 3) continue;
+            list.Add(u);
+        }
+        return list;
+    }
+
+    public static List<UniqueDef> UniquesForSlot(string slot, int ilvl = -1)
+    {
+        var list = new List<UniqueDef>();
+        foreach (var u in DataRegistry.Uniques)
+        {
+            if (!DataRegistry.Bases.TryGetValue(u.Base, out var b) || b.Slot != slot) continue;
+            if (ilvl >= 0 && u.ReqLevel > ilvl + 3) continue;
+            list.Add(u);
+        }
+        return list;
+    }
+
+    public static ItemInstance CraftUniqueForBase(string baseId, int ilvl, Rng rng)
+    {
+        var cands = UniquesForBase(baseId, ilvl);
+        if (cands.Count == 0) cands = UniquesForBase(baseId);
+        if (cands.Count == 0) return null;
+        var ws = new List<float>();
+        foreach (var u in cands) ws.Add(u.Weight <= 0f ? 1f : u.Weight);
+        return MakeUnique(cands[rng.Weighted(ws)], rng);
+    }
+
+    public static ItemInstance RandomUniqueForSlot(string slot, int ilvl, Rng rng)
+    {
+        var cands = UniquesForSlot(slot, ilvl);
+        if (cands.Count == 0) cands = UniquesForSlot(slot);
+        if (cands.Count == 0) return null;
+        var ws = new List<float>();
+        foreach (var u in cands) ws.Add(u.Weight <= 0f ? 1f : u.Weight);
+        return MakeUnique(cands[rng.Weighted(ws)], rng);
+    }
+
     /// <summary>Rolls a random item drop for a given item level.</summary>
     public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false)
     {
@@ -308,15 +353,17 @@ public static class ItemGenerator
     {
         ["strength"] = "力量", ["dexterity"] = "敏捷", ["vitality"] = "体能", ["energy"] = "精力",
         ["maxHp"] = "生命上限", ["maxMp"] = "法力上限",
-        ["damageFlat"] = "伤害", ["damagePct"] = "伤害", ["spellPower"] = "法术强度",
+        ["damageFlat"] = "伤害", ["damagePct"] = "伤害加成", ["damageMore"] = "独立增伤", ["spellPower"] = "法术强度",
         ["attackSpeed"] = "攻击速度", ["critChance"] = "暴击几率", ["critDamage"] = "暴击伤害",
+        ["deadlyStrike"] = "致命打击", ["crushingBlow"] = "压碎打击", ["penetration"] = "抗性穿透",
+        ["attackRating"] = "攻击准确", ["physicalRes"] = "物理抗性", ["resMagic"] = "魔法抗性",
         ["lifeLeech"] = "生命偷取", ["manaLeech"] = "法力偷取",
         ["resFire"] = "火焰抗性", ["resCold"] = "冰霜抗性", ["resLightning"] = "闪电抗性", ["resPoison"] = "毒素抗性",
-        ["armor"] = "护甲", ["moveSpeed"] = "移动速度", ["magicFind"] = "寻宝",
+        ["armor"] = "防御", ["moveSpeed"] = "移动速度", ["magicFind"] = "寻宝",
         ["hpRegen"] = "生命回复", ["mpRegen"] = "法力回复",
     };
 
-    private static readonly HashSet<string> PctStats = new() { "damagePct", "attackSpeed", "critChance", "critDamage", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind" };
+    private static readonly HashSet<string> PctStats = new() { "damagePct", "damageMore", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "physicalRes", "resMagic", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind" };
 
     public static string FormatMod(string stat, float value)
     {
@@ -330,7 +377,7 @@ public static class ItemGenerator
 
     public static List<KeyValuePair<string, float>> OrderedMods(Dictionary<string, float> mods)
     {
-        var order = new List<string> { "damageFlat", "damagePct", "spellPower", "attackSpeed", "critChance", "critDamage", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "hpRegen", "mpRegen", "magicFind" };
+        var order = new List<string> { "damageFlat", "damagePct", "damageMore", "spellPower", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "attackRating", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "physicalRes", "resFire", "resCold", "resLightning", "resPoison", "resMagic", "moveSpeed", "hpRegen", "mpRegen", "magicFind" };
         var list = new List<KeyValuePair<string, float>>();
         foreach (var key in order)
             if (mods.TryGetValue(key, out float v) && MathF.Abs(v) > 0.0001f) list.Add(new KeyValuePair<string, float>(key, v));

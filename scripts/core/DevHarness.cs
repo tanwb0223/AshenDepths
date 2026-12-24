@@ -296,6 +296,7 @@ public partial class DevHarness : Node
             if (panel == "inv") ui.Inventory.Visible = true;
             else if (panel == "char") ui.Character.Visible = true;
             else if (panel == "skill") ui.Skills.Visible = true;
+            else if (panel == "craft") ui.Craft.Visible = true;
             else if (panel == "settings") ui.OpenSettings();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
@@ -455,12 +456,96 @@ public partial class DevHarness : Node
         sanitize?.Invoke(null, new object[] { loaded });
         Check(loaded.Inventory.Count == beforeCount - 1, "sanitize drops unknown base");
 
+        // version migration (v1 -> v2) repairs old saves instead of crashing
+        var oldSave = new SaveData { Version = 1, Hp = 0f, Embers = -5, Inventory = null, Equipment = null, Skills = null };
+        var migrate = typeof(Game).GetMethod("Migrate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        migrate?.Invoke(null, new object[] { oldSave });
+        sanitize?.Invoke(null, new object[] { oldSave });
+        Check(oldSave.Version == Game.SaveVersion && oldSave.Hp < 0f && oldSave.Embers == 0 && oldSave.Inventory != null && oldSave.Equipment != null && oldSave.Skills != null, "save migration v1 -> v2");
+
+        // sanitize drops unknown affix rolls / removed stat keys on items
+        var badItem = ItemGenerator.Create("sword_short", 5, ItemRarity.Magic, new Rng(9));
+        badItem.Affixes.Add(new AffixRoll { Id = "removed_affix", Value = 99 });
+        badItem.Mods["unknownStat"] = 5f;
+        var badSave = new SaveData();
+        badSave.Inventory.Add(badItem);
+        sanitize?.Invoke(null, new object[] { badSave });
+        Check(badSave.Inventory.Count == 1 && badSave.Inventory[0].Affixes.TrueForAll(a => a.Id != "removed_affix") && !badSave.Inventory[0].Mods.ContainsKey("unknownStat"), "sanitize drops unknown affix/stat keys");
+
+        // deeper boss variants (D2-inspired content expansion)
+        Check(DungeonGenerator.PickBoss(3) == "warden" && DungeonGenerator.PickBoss(6) == "butcher" && DungeonGenerator.PickBoss(9) == "overlord" && DungeonGenerator.PickBoss(15) == "warden", "boss selection by depth");
+        Check(DataRegistry.Monsters.ContainsKey("butcher") && DataRegistry.Monsters.ContainsKey("overlord"), "boss defs loaded");
+        var m6 = DungeonGenerator.Generate(4242, 6);
+        Check(m6.Spawns.Exists(sp => sp.MonsterId == "butcher"), "depth 6 spawns butcher");
+        var m9 = DungeonGenerator.Generate(4242, 9);
+        Check(m9.Spawns.Exists(sp => sp.MonsterId == "overlord"), "depth 9 spawns overlord");
+
         // item generation across all rarities for many ilvls
         var rng = new Rng(1234);
         for (int il = 1; il <= 30; il++)
             for (int k = 0; k < 20; k++)
                 ItemGenerator.RandomDrop(il, rng, 50f, k % 5 == 0);
         Check(true, "item generation fuzz (600 rolls)");
+
+        // ---- Diablo 2 inspired combat formulas ----
+        Check(Mathf.Abs(Combat.HitChance(100f, 100f, 5, 5) - 0.5f) < 0.001f, "D2 hit chance formula");
+        var res = new float[Combat.TypeCount];
+        res[(int)DamageType.Fire] = 50f;
+        Check(Mathf.Abs(Combat.MitigateDamage(100f, DamageType.Fire, res) - 50f) < 0.01f, "D2 fire resist 50% halves damage");
+        res[(int)DamageType.Physical] = 80f;
+        Check(Mathf.Abs(Combat.MitigateDamage(100f, DamageType.Physical, res, 0f, true) - 50f) < 0.01f, "D2 player physical DR caps at 50%");
+        var immune = new float[Combat.TypeCount];
+        immune[(int)DamageType.Cold] = 100f;
+        Check(Combat.MitigateDamage(100f, DamageType.Cold, immune) == 0f, "D2 immune monster takes 0 damage");
+        float broke = Combat.MitigateDamage(100f, DamageType.Cold, immune, 50f);
+        Check(broke > 0f && broke <= 10f, "D2 1/5 immunity break with penetration");
+
+        // ---- crafting / Horadric Cube style recipes ----
+        var cd = g.Data;
+        cd.Gold = 5000;
+        cd.Embers = 200;
+        cd.Inventory.Clear();
+        var crng = new Rng(77);
+        cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Normal, crng));
+        int embBefore = cd.Embers;
+        Check(Crafting.Apply(CraftAction.Salvage, 0, crng, out _) && cd.Embers > embBefore, "craft: salvage gives embers");
+        cd.Inventory.Clear();
+        cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Normal, crng));
+        Check(Crafting.Apply(CraftAction.Upgrade, 0, crng, out _) && cd.Inventory[0].RarityEnum == ItemRarity.Magic, "craft: upgrade normal -> magic");
+        Check(Crafting.Apply(CraftAction.Reroll, 0, crng, out _) && cd.Inventory[0].RarityEnum == ItemRarity.Magic && cd.Inventory[0].BaseId == "sword_short", "craft: reroll keeps base & rarity");
+        cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Rare, crng));
+        int fi = cd.Inventory.Count - 1;
+        Check(Crafting.Apply(CraftAction.ForgeUnique, fi, crng, out _) && cd.Inventory[fi].RarityEnum == ItemRarity.Unique, "craft: forge unique from base");
+        cd.Inventory.Clear();
+        for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create("ring_bronze", 6, ItemRarity.Rare, crng));
+        var rec1 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "rare_rings_to_unique");
+        Check(rec1 != null && Crafting.ApplyCube(rec1, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].Slot == "ring" && cd.Inventory[0].RarityEnum == ItemRarity.Unique, "cube: 3 rare rings -> unique ring");
+        cd.Inventory.Clear();
+        for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Magic, crng));
+        var rec2 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "magic3_to_rare");
+        Check(rec2 != null && Crafting.ApplyCube(rec2, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].RarityEnum == ItemRarity.Rare && cd.Inventory[0].BaseId == "sword_short", "cube: 3 same-base magic -> rare");
+        // equipment comparison simulation
+        var cmp = g.Data.ComputeStatsWith(ItemGenerator.Create("axe_battle", 8, ItemRarity.Rare, crng));
+        Check(cmp.WeaponAps > 0f && g.Data.ComputeStatsWith(null) != null, "comparison stats simulation");
+        // attribute / skill point reset (respec)
+        var rs = SaveData.CreateNew();
+        rs.StatPoints = 5; rs.Strength += 3; rs.Vitality += 2; rs.StatPoints -= 5;
+        int refundStats = rs.ResetAttributes();
+        Check(refundStats == 5 && rs.StatPoints == 5 && rs.Strength == 10 && rs.Vitality == 10, "respec: attributes refunded");
+        rs.Skills["cleave"] = 4; rs.Skills["fireball"] = 1; rs.Skills["whirlwind"] = 3;
+        int refundSkills = rs.ResetSkills();
+        Check(refundSkills == 5 && rs.SkillPoints == 5 && rs.SkillLevel("cleave") == 1 && rs.SkillLevel("whirlwind") == 1 && rs.SkillLevel("fireball") == 1, "respec: skills refunded (keeps unlock rank 1)");
+        Check(SaveData.RespecCost(1) > 0, "respec cost defined");
+
+        // visual equipment layers
+        var sd = SaveData.CreateNew();
+        sd.Equipment["weapon"] = ItemGenerator.Create("greatsword", 10, ItemRarity.Unique, crng);
+        sd.Equipment["armor"] = ItemGenerator.Create("armor_plate", 10, ItemRarity.Rare, crng);
+        sd.Equipment["offhand"] = ItemGenerator.Create("shield_iron", 7, ItemRarity.Magic, crng);
+        sd.Equipment["helm"] = ItemGenerator.Create("helm_iron", 5, ItemRarity.Rare, crng);
+        sd.Equipment["boots"] = ItemGenerator.Create("boots_leather", 5, ItemRarity.Normal, crng);
+        var skin = HeroSprite.Get(sd);
+        Check(skin != null && skin.GetWidth() == HeroSprite.Cell * HeroSprite.Cols && skin.GetHeight() == HeroSprite.Cell * HeroSprite.Rows, "hero sprite generated for equipment variants");
 
         // fresh floor, then exercise every skill
         g.EnterFloor(g.Data.Depth);
