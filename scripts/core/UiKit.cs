@@ -86,6 +86,16 @@ public static class UiKit
         return sb;
     }
 
+    /// <summary>Releases cached resources so nothing is still referenced when the engine shuts down.</summary>
+    public static void ClearCaches()
+    {
+        TexCache.Clear();
+        StyleCache.Clear();
+        EmptyCache.Clear();
+        Font = null;
+        _placeholder = null;
+    }
+
     public static Vector2 TextSize(string text, int size = 12)
     {
         if (Font == null) return new Vector2(text.Length * size * 0.6f, size);

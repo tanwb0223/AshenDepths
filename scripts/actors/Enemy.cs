@@ -103,8 +103,22 @@ public partial class Enemy : Node2D
             int idx = rng.Next(DataRegistry.Names.ElitePrefixes.Length);
             DisplayName = DataRegistry.Names.ElitePrefixes[idx] + def.Name;
             NameColor = Color.FromHtml(DataRegistry.Names.EliteColors[idx % DataRegistry.Names.EliteColors.Length]);
-            _eliteKind = idx;
-            switch (idx)
+            // Resolve the elite behaviour by stable id instead of array position, so reordering
+            // elitePrefixes in data/names.json cannot silently change what an elite does.
+            string eliteId = DataRegistry.Names.EliteIds != null && idx < DataRegistry.Names.EliteIds.Length
+                ? DataRegistry.Names.EliteIds[idx]
+                : DataRegistry.Names.ElitePrefixes[idx];
+            _eliteKind = eliteId switch
+            {
+                "frenzied" => 0,
+                "sturdy" => 1,
+                "venomous" => 2,
+                "blazing" => 3,
+                "swift" => 4,
+                "ancient" => 5,
+                _ => -1,
+            };
+            switch (_eliteKind)
             {
                 case 0: // 狂暴的
                     _dmgMin *= 1.25f;
@@ -240,7 +254,7 @@ public partial class Enemy : Node2D
         _movedThisFrame = false;
 
         if (IsBoss) UpdateBoss(dt, player);
-        else if (Def.Ai == "ranged") UpdateRanged(dt, player);
+        else if (Def.Ai == "ranged" || Def.Ranged) UpdateRanged(dt, player);
         else if (Def.Ai == "erratic") UpdateErratic(dt, player);
         else UpdateMelee(dt, player);
 
@@ -504,10 +518,12 @@ public partial class Enemy : Node2D
         Vector2 start = Position + new Vector2(0, -14) + dir * (Radius + 5f);
         float amount = Level.Rng.Range(_dmgMin, _dmgMax);
         bool fire = Def.DmgType == "fire";
+        bool cold = Def.DmgType == "cold";
+        bool bolt = fire || cold;
         float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
-        Level.SpawnProjectile(start, dir * speed, false, amount, Combat.ParseType(Def.DmgType), false, 0f, fire ? 5f : 4f,
-            fire ? "fx/bolt.png" : "fx/arrow.png", fire ? 2 : 1, fire ? 2 : 1, fire ? 10f : 1f, 3.5f);
-        AudioManager.I?.PlaySfx(fire ? "enemy_cast" : "arrow", -10f, 0.12f);
+        Level.SpawnProjectile(start, dir * speed, false, amount, Combat.ParseType(Def.DmgType), false, 0f, bolt ? 5f : 4f,
+            bolt ? "fx/bolt.png" : "fx/arrow.png", bolt ? 2 : 1, bolt ? 2 : 1, bolt ? 10f : 1f, 3.5f);
+        AudioManager.I?.PlaySfx(bolt ? "enemy_cast" : "arrow", -10f, 0.12f);
     }
 
     private void SummonAdds(int count)

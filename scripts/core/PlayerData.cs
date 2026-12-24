@@ -15,6 +15,7 @@ public class PlayerStats
     public float Armor, MoveSpeed, MagicFind, HpRegen, MpRegen;
     public float WeaponMin, WeaponMax, WeaponAps;
     public string WeaponName = "徒手";
+    public string WeaponType = "";
 }
 
 public class SaveData
@@ -34,6 +35,9 @@ public class SaveData
     public int Potions = 3;
     public int Depth = 1;
     public int FloorSeed = 0;
+    /// <summary>Persisted vitals; &lt;= 0 means "unspecified" (spawn at full).</summary>
+    public float Hp = -1f;
+    public float Mp = -1f;
     public int Kills = 0;
     public float PlayTime = 0;
     public bool DefeatedWarden = false;
@@ -103,6 +107,16 @@ public class SaveData
 
         if (Equipment.TryGetValue("weapon", out var w) && w != null)
         {
+            s.WeaponType = w.Base.WeaponType ?? "";
+            // implicit weapon-type traits (shown in the item tooltip)
+            switch (s.WeaponType)
+            {
+                case "sword": s.CritDamage += 10f; break;
+                case "dagger": s.CritChance = Math.Clamp(s.CritChance + 5f, 0f, 75f); s.AttackSpeed += 10f; break;
+                case "axe": s.DamagePct += 8f; break;
+                case "mace": s.DamageFlat += 2f; s.CritDamage += 10f; break;
+                case "wand": s.SpellPower += 6f; s.MpRegen += 0.5f; break;
+            }
             s.WeaponMin = w.Base.DmgMin + s.DamageFlat;
             s.WeaponMax = w.Base.DmgMax + s.DamageFlat;
             s.WeaponAps = w.Base.Aps;

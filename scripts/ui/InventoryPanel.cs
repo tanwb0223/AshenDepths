@@ -96,7 +96,7 @@ public partial class InventoryPanel : Control
         DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(266, 244, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
         UiKit.DrawText(this, data.Gold.ToString(), 286, 246, UiKit.Gold, 12);
         UiKit.DrawText(this, $"{data.Inventory.Count}/{SaveData.InventorySize}", 528, 246, UiKit.Muted, 12, align: 2);
-        UiKit.DrawText(this, "左键 装备/卸下 · 右键 丢弃", 266, 266, UiKit.Muted, 12);
+        UiKit.DrawText(this, "左键 装备/卸下 · 右键 丢弃 · Shift+右键 出售", 266, 266, UiKit.Muted, 12);
         UiKit.DrawText(this, "按 I / Esc 关闭", 122, 286, UiKit.Muted, 12);
 
         // ---- tooltip ----
@@ -123,7 +123,7 @@ public partial class InventoryPanel : Control
         if (@event is InputEventMouseButton mb && mb.Pressed)
         {
             if (mb.ButtonIndex == MouseButton.Left) OnLeft(mb.Position);
-            else if (mb.ButtonIndex == MouseButton.Right) OnRight(mb.Position);
+            else if (mb.ButtonIndex == MouseButton.Right) OnRight(mb.Position, mb.ShiftPressed);
             AcceptEvent();
         }
     }
@@ -179,13 +179,24 @@ public partial class InventoryPanel : Control
         }
     }
 
-    private void OnRight(Vector2 pos)
+    private void OnRight(Vector2 pos, bool shift)
     {
         var data = Game.I.Data;
         for (int i = 0; i < data.Inventory.Count; i++)
         {
             if (!InvRect(i).HasPoint(pos)) continue;
             var item = data.Inventory[i];
+            if (shift)
+            {
+                int price = item.SellPrice;
+                data.Inventory.RemoveAt(i);
+                data.Gold += price;
+                Game.I.Notify($"出售 {item.DisplayName}，获得 {price} 金币。", UiKit.Gold);
+                AudioManager.I?.PlaySfx("gold", -6f, 0.1f);
+                _hoverInv = -1;
+                QueueRedraw();
+                return;
+            }
             if (Level != null && IsInstanceValid(Level) && Level.Player != null)
             {
                 data.Inventory.RemoveAt(i);

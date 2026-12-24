@@ -48,6 +48,9 @@ public static class PanelKit
             int dmin = item.Base.DmgMin + (int)df, dmax = item.Base.DmgMax + (int)df;
             lines.Add(($"伤害 {dmin} - {dmax}   攻速 {aps:0.00}", UiKit.TextCol));
             lines.Add(($"每秒伤害 {(dmin + dmax) * 0.5f * aps:0.0}", UiKit.Muted));
+            string wt = item.Base.WeaponType;
+            if (!string.IsNullOrEmpty(wt))
+                lines.Add(($"{ItemGenerator.WeaponTypeName(wt)}：{ItemGenerator.WeaponTypeDesc(wt)}", new Color("#c8a860")));
         }
         lines.Add(("", UiKit.Muted));
         Color modCol = item.RarityEnum == ItemRarity.Normal ? UiKit.TextCol : new Color("#8ab0ff");
@@ -56,7 +59,8 @@ public static class PanelKit
         if (!string.IsNullOrEmpty(item.Flavor))
             lines.Add((item.Flavor, new Color("#c88a4a")));
         lines.Add(("", UiKit.Muted));
-        string hint = equipped ? (hasSpace ? "左键 卸下" : "背包已满，无法卸下") : "左键 装备 · 右键 丢弃";
+        if (!equipped) lines.Add(($"出售价格 {item.SellPrice} 金币", UiKit.Gold));
+        string hint = equipped ? (hasSpace ? "左键 卸下" : "背包已满，无法卸下") : "左键 装备 · 右键 丢弃 · Shift+右键 出售";
         lines.Add((hint, UiKit.Muted));
 
         int width = 150;

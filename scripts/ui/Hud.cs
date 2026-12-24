@@ -30,6 +30,7 @@ public partial class Hud : Control
         AddChild(_overlay);
         _bar = new HudBar { Hud = this, Position = new Vector2(0, 300), Size = new Vector2(640, 60), MouseFilter = MouseFilterEnum.Stop };
         AddChild(_bar);
+        _bar.Build();
     }
 
     public void Bind(Level level)
@@ -63,21 +64,32 @@ public partial class HudBar : Control
     public Hud Hud;
     public Level Level;
 
-    private static readonly Rect2[] SkillRects =
-    {
-        new(247, 16, 32, 32), new(283, 16, 32, 32), new(319, 16, 32, 32),
-    };
-    private static readonly Rect2 PotionRect = new(361, 16, 32, 32);
-    private static readonly Rect2 XpRect = new(247, 8, 146, 4);
+    private Rect2[] _skillRects;
+    private Rect2 _potionRect;
+    private Rect2 _xpRect;
+    private const int MaxVisibleSkills = 6;
 
     public void Build()
     {
         ProcessMode = ProcessModeEnum.Always;
         MouseDefaultCursorShape = CursorShape.Arrow;
+        // Slot layout follows data/skills.json instead of a hardcoded 4-slot assumption.
+        int n = Mathf.Clamp(DataRegistry.Skills.Count, 1, MaxVisibleSkills);
+        _skillRects = new Rect2[n];
+        for (int i = 0; i < n; i++) _skillRects[i] = new Rect2(234 + i * 34, 16, 32, 32);
+        _potionRect = new Rect2(234 + n * 34 + 4, 16, 32, 32);
+        _xpRect = new Rect2(234, 8, n * 34 + 36, 4);
+    }
+
+    private void EnsureLayout()
+    {
+        if (_skillRects != null) return;
+        Build();
     }
 
     public override void _Draw()
     {
+        EnsureLayout();
         var data = Game.I.Data;
         var player = Level != null && IsInstanceValid(Level) ? Level.Player : null;
         float t = Time.GetTicksMsec() / 1000f;
@@ -111,20 +123,22 @@ public partial class HudBar : Control
         UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);
 
         // ---- xp bar ----
-        DrawRect(new Rect2(XpRect.Position.X - 1, XpRect.Position.Y - 1, XpRect.Size.X + 2, XpRect.Size.Y + 2), new Color("#0a0810"));
-        DrawRect(XpRect, new Color("#1c1830"));
+        var xpRect = _xpRect;
+        DrawRect(new Rect2(xpRect.Position.X - 1, xpRect.Position.Y - 1, xpRect.Size.X + 2, xpRect.Size.Y + 2), new Color("#0a0810"));
+        DrawRect(xpRect, new Color("#1c1830"));
         int need = SaveData.XpToNext(data.Level);
         float xpFrac = Mathf.Clamp(data.Xp / (float)need, 0f, 1f);
-        DrawRect(new Rect2(XpRect.Position.X, XpRect.Position.Y, XpRect.Size.X * xpFrac, XpRect.Size.Y), new Color("#7c6ad8"));
-        DrawRect(new Rect2(XpRect.Position.X, XpRect.Position.Y, XpRect.Size.X * xpFrac, 1), new Color("#b0a0ff"));
-        UiKit.DrawText(this, $"经验 {data.Xp}/{need}", XpRect.Position.X + 73, -4, UiKit.Muted, 12, align: 1);
+        DrawRect(new Rect2(xpRect.Position.X, xpRect.Position.Y, xpRect.Size.X * xpFrac, xpRect.Size.Y), new Color("#7c6ad8"));
+        DrawRect(new Rect2(xpRect.Position.X, xpRect.Position.Y, xpRect.Size.X * xpFrac, 1), new Color("#b0a0ff"));
+        UiKit.DrawText(this, $"经验 {data.Xp}/{need}", xpRect.Position.X + xpRect.Size.X / 2f, -4, UiKit.Muted, 12, align: 1);
 
         // ---- skill slots ----
         var skills = DataRegistry.Skills;
-        for (int i = 0; i < 3 && i < skills.Count; i++)
+        int visibleSkills = Mathf.Min(_skillRects.Length, skills.Count);
+        for (int i = 0; i < visibleSkills; i++)
         {
             var def = skills[i];
-            var r = SkillRects[i];
+            var r = _skillRects[i];
             int lvl = data.SkillLevel(def.Id);
             bool locked = lvl <= 0;
             float cd = player != null ? player.SkillCooldown(i) : 0f;
@@ -151,14 +165,15 @@ public partial class HudBar : Control
         }
 
         // ---- potion slot ----
-        DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), PotionRect);
+        var potionRect = _potionRect;
+        DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), potionRect);
         int pIdx = DataRegistry.IconIndex["potion_red"];
-        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(PotionRect.Position.X + 4, PotionRect.Position.Y + 4, 24, 24), new Rect2((pIdx % 4) * 24, (pIdx / 4) * 24, 24, 24),
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(potionRect.Position.X + 4, potionRect.Position.Y + 4, 24, 24), new Rect2((pIdx % 4) * 24, (pIdx / 4) * 24, 24, 24),
             data.Potions > 0 ? Colors.White : new Color(0.4f, 0.4f, 0.48f, 1f));
-        UiKit.DrawText(this, "Q", PotionRect.Position.X + 3, PotionRect.Position.Y - 1, UiKit.Gold, 12, outline: true);
-        UiKit.DrawText(this, data.Potions.ToString(), PotionRect.Position.X + 30, PotionRect.Position.Y + 19, Colors.White, 12, outline: true, align: 2);
+        UiKit.DrawText(this, "Q", potionRect.Position.X + 3, potionRect.Position.Y - 1, UiKit.Gold, 12, outline: true);
+        UiKit.DrawText(this, data.Potions.ToString(), potionRect.Position.X + 30, potionRect.Position.Y + 19, Colors.White, 12, outline: true, align: 2);
         if (player != null && player.PotionCooldown > 0f)
-            DrawRect(new Rect2(PotionRect.Position.X + 2, PotionRect.Position.Y + 2, PotionRect.Size.X - 4, (PotionRect.Size.Y - 4) * Mathf.Clamp(player.PotionCooldown, 0f, 1f)), new Color(0f, 0f, 0f, 0.55f));
+            DrawRect(new Rect2(potionRect.Position.X + 2, potionRect.Position.Y + 2, potionRect.Size.X - 4, (potionRect.Size.Y - 4) * Mathf.Clamp(player.PotionCooldown, 0f, 1f)), new Color(0f, 0f, 0f, 0.55f));
 
         // ---- right hint ----
         UiKit.DrawText(this, "I 背包", 500, 22, UiKit.Muted, 12, align: 2);
@@ -211,12 +226,15 @@ public partial class HudBar : Control
     {
         if (@event is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left && mb.Pressed)
         {
+            EnsureLayout();
             var player = Level != null && IsInstanceValid(Level) ? Level.Player : null;
             if (player == null || player.Dead) return;
             Vector2 p = mb.Position;
-            for (int i = 0; i < 3; i++)
+            var skills = DataRegistry.Skills;
+            int visibleSkills = Mathf.Min(_skillRects.Length, skills.Count);
+            for (int i = 0; i < visibleSkills; i++)
             {
-                if (SkillRects[i].HasPoint(p))
+                if (_skillRects[i].HasPoint(p))
                 {
                     Vector2 aim = player.Facing;
                     var e = Level.GetNearestEnemy(player.Position, 320f);
@@ -226,7 +244,7 @@ public partial class HudBar : Control
                     return;
                 }
             }
-            if (PotionRect.HasPoint(p))
+            if (_potionRect.HasPoint(p))
             {
                 player.DrinkPotion();
                 AcceptEvent();
@@ -252,8 +270,19 @@ public partial class HudOverlay : Control
             if (_lastHovered != null && IsInstanceValid(_lastHovered)) _lastHovered.Hovered = false;
             if (h != null) h.Hovered = true;
             _lastHovered = h;
+            UpdateCursor(h != null);
         }
         _hovered = h;
+    }
+
+    private static bool _targetCursor;
+
+    /// <summary>Swaps between the default and the combat-target cursor when hovering an enemy.</summary>
+    private static void UpdateCursor(bool onEnemy)
+    {
+        if (_targetCursor == onEnemy) return;
+        _targetCursor = onEnemy;
+        Input.SetCustomMouseCursor(UiKit.Tex(onEnemy ? "ui/cursor_target.png" : "ui/cursor.png"), Input.CursorShape.Arrow, new Vector2(1, 1));
     }
 
     public override void _Draw()

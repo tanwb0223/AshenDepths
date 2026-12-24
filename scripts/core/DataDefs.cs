@@ -111,6 +111,7 @@ public class NamesDef
     public string[] RarePrefixes;
     public string[] RareSuffixes;
     public string[] ElitePrefixes;
+    public string[] EliteIds;
     public string[] EliteColors;
 }
 
@@ -136,6 +137,8 @@ public static class DataRegistry
     public static Dictionary<string, MonsterDef> Monsters = new();
     public static List<SkillDef> Skills = new();
     public static Dictionary<string, SkillDef> SkillMap = new();
+    /// <summary>Maps a physical hotkey (Key1..Key9/Key0) to its skill index in <see cref="Skills"/>.</summary>
+    public static readonly Dictionary<Key, int> SkillIndexByKey = new();
     public static NamesDef Names = new();
     public static Dictionary<string, ActorMeta> Actors = new();
     public static Dictionary<string, int> IconIndex = new();
@@ -175,9 +178,22 @@ public static class DataRegistry
             Monsters[m.Id] = m;
         var sf = LoadJson<SkillsFile>("res://data/skills.json");
         Skills = sf.Skills;
-        foreach (var s in Skills) SkillMap[s.Id] = s;
+        SkillIndexByKey.Clear();
+        for (int i = 0; i < Skills.Count; i++)
+        {
+            SkillMap[Skills[i].Id] = Skills[i];
+            var key = KeyFromString(Skills[i].Key);
+            if (key != Key.None) SkillIndexByKey[key] = i;
+        }
         Names = LoadJson<NamesDef>("res://data/names.json");
         Actors = LoadJson<Dictionary<string, ActorMeta>>("res://art/actors/actors.json");
         IconIndex = LoadJson<Dictionary<string, int>>("res://art/items/items.json");
     }
+
+    private static Key KeyFromString(string s) => s switch
+    {
+        "0" => Key.Key0, "1" => Key.Key1, "2" => Key.Key2, "3" => Key.Key3, "4" => Key.Key4,
+        "5" => Key.Key5, "6" => Key.Key6, "7" => Key.Key7, "8" => Key.Key8, "9" => Key.Key9,
+        _ => Key.None,
+    };
 }

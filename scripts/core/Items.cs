@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Godot;
 
 namespace AshenDepths;
@@ -26,27 +27,43 @@ public class ItemInstance
     public Dictionary<string, float> Mods = new();
     public string Flavor;
 
-    public ItemBaseDef Base => DataRegistry.Bases[BaseId];
-    public string Slot => Base.Slot;
-    public ItemRarity RarityEnum => Rarity switch
+    [JsonIgnore] public ItemBaseDef Base => DataRegistry.Bases[BaseId];
+    [JsonIgnore] public string Slot => Base.Slot;
+    [JsonIgnore] public ItemRarity RarityEnum => Rarity switch
     {
         "magic" => ItemRarity.Magic,
         "rare" => ItemRarity.Rare,
         "unique" => ItemRarity.Unique,
         _ => ItemRarity.Normal,
     };
-    public string BaseName => Base.Name;
-    public int IconIndex => DataRegistry.IconIndex.TryGetValue(Base.Icon, out int i) ? i : DataRegistry.IconIndex["unknown"];
-    public string DisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
-    public bool IsWeapon => Base.IsWeapon;
+    [JsonIgnore] public string BaseName => Base.Name;
+    [JsonIgnore] public int IconIndex => DataRegistry.IconIndex.TryGetValue(Base.Icon, out int i) ? i : DataRegistry.IconIndex["unknown"];
+    [JsonIgnore] public string DisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
+    [JsonIgnore] public bool IsWeapon => Base.IsWeapon;
 
-    public Color RarityColor => RarityEnum switch
+    [JsonIgnore] public Color RarityColor => RarityEnum switch
     {
         ItemRarity.Magic => new Color("#7c9cff"),
         ItemRarity.Rare => new Color("#ffd84a"),
         ItemRarity.Unique => new Color("#ff9a3c"),
         _ => new Color("#d8d4c8"),
     };
+
+    /// <summary>Gold received when selling this item (based on base value, rarity and item level).</summary>
+    [JsonIgnore] public int SellPrice
+    {
+        get
+        {
+            float mul = RarityEnum switch
+            {
+                ItemRarity.Magic => 2.2f,
+                ItemRarity.Rare => 4.5f,
+                ItemRarity.Unique => 9f,
+                _ => 1f,
+            };
+            return Mathf.Max(1, Mathf.RoundToInt(Base.Value * mul * (1f + Mathf.Max(0, Ilvl - 1) * 0.04f)));
+        }
+    }
 }
 
 public static class ItemGenerator
@@ -65,6 +82,26 @@ public static class ItemGenerator
         ItemRarity.Rare => "稀有",
         ItemRarity.Unique => "独特",
         _ => "普通",
+    };
+
+    public static string WeaponTypeName(string type) => type switch
+    {
+        "sword" => "剑",
+        "dagger" => "匕首",
+        "axe" => "斧",
+        "mace" => "锤",
+        "wand" => "法杖",
+        _ => "",
+    };
+
+    public static string WeaponTypeDesc(string type) => type switch
+    {
+        "sword" => "暴击伤害 +10%",
+        "dagger" => "暴击几率 +5% · 攻击速度 +10%",
+        "axe" => "伤害加成 +8%",
+        "mace" => "伤害 +2 · 暴击伤害 +10%",
+        "wand" => "法术强度 +6 · 法力回复 +0.5/秒",
+        _ => "",
     };
 
     public static ItemInstance Create(string baseId, int ilvl, ItemRarity rarity, Rng rng)

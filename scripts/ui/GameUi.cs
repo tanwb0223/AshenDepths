@@ -14,6 +14,7 @@ public partial class GameUi : CanvasLayer
     public PauseMenu Pause;
     public AltarPanel Altar;
     public VictoryScreen Victory;
+    public SettingsPanel Settings;
 
     public bool MenuVisible => Menu != null && Menu.Visible;
 
@@ -25,6 +26,7 @@ public partial class GameUi : CanvasLayer
         (Death != null && Death.Visible) ||
         (Altar != null && Altar.Visible) ||
         (Victory != null && Victory.Visible) ||
+        (Settings != null && Settings.Visible) ||
         MenuVisible;
 
     public void Build()
@@ -67,6 +69,10 @@ public partial class GameUi : CanvasLayer
         Menu = new MainMenu { Name = "Menu", Visible = false };
         AddChild(Menu);
         Menu.Build();
+
+        Settings = new SettingsPanel { Name = "Settings", Visible = false };
+        AddChild(Settings);
+        Settings.Build();
     }
 
     public void ShowMenu(bool hasSave)
@@ -77,6 +83,7 @@ public partial class GameUi : CanvasLayer
         Pause.Visible = false;
         if (Altar != null) Altar.Visible = false;
         if (Victory != null) Victory.Visible = false;
+        if (Settings != null) Settings.Visible = false;
         Hud.Visible = false;
         Menu.Visible = true;
         Menu.SetHasSave(hasSave);
@@ -88,6 +95,13 @@ public partial class GameUi : CanvasLayer
         Hud.Visible = true;
         Death.Visible = false;
         if (Victory != null) Victory.Visible = false;
+        if (Settings != null) Settings.Visible = false;
+    }
+
+    public void OpenSettings()
+    {
+        Settings.Open();
+        AudioManager.I?.PlaySfx("select", -8f, 0.03f);
     }
 
     public void BindLevel(Level level)
@@ -155,13 +169,24 @@ public partial class GameUi : CanvasLayer
         bool show = !panel.Visible;
         CloseAllPanels();
         panel.Visible = show;
-        AudioManager.I?.PlaySfx("ui_click", -8f);
+        // MakeButton already plays ui_click for button-driven toggles; only play here
+        // when opened via hotkey (no button involved).
+        if (show) AudioManager.I?.PlaySfx("ui_click", -8f);
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (Game.I == null || !Game.I.InGame || Game.I.Ui != this) return;
-        if (MenuVisible) return;
+        if (Game.I == null || Game.I.Ui != this) return;
+        if (Settings != null && Settings.Visible)
+        {
+            if (@event is InputEventKey sk && sk.Pressed && !sk.Echo && (sk.PhysicalKeycode == Key.Escape || sk.Keycode == Key.Escape))
+            {
+                Settings.Close();
+                GetViewport().SetInputAsHandled();
+            }
+            return;
+        }
+        if (!Game.I.InGame || MenuVisible) return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo)
         {
             Key key = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;

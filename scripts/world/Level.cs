@@ -756,6 +756,11 @@ public partial class Level : Node2D
         Game.I.Descend();
     }
 
+    public void TryOpenAltar()
+    {
+        Game.I.Ui.OpenAltar();
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
         if (Game.I == null || !Game.I.InGame || Game.I.Level != this) return;

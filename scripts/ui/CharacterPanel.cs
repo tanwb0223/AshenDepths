@@ -82,7 +82,10 @@ public partial class CharacterPanel : Control
         UiKit.DrawText(this, $"生命回复 {stats.HpRegen:0.0}/秒", x, y0 + 112, UiKit.TextCol, 12);
         UiKit.DrawText(this, $"法力回复 {stats.MpRegen:0.0}/秒", x, y0 + 126, UiKit.TextCol, 12);
         UiKit.DrawText(this, $"法术强度 {stats.SpellPower:0}  伤害加成 {stats.DamagePct:0}%", x, y0 + 140, UiKit.TextCol, 12);
-        UiKit.DrawText(this, $"武器  {stats.WeaponName}", x, y0 + 160, UiKit.Muted, 12);
+        string weaponLabel = stats.WeaponName;
+        if (!string.IsNullOrEmpty(stats.WeaponType))
+            weaponLabel += $"（{ItemGenerator.WeaponTypeName(stats.WeaponType)}）";
+        UiKit.DrawText(this, $"武器  {weaponLabel}", x, y0 + 160, UiKit.Muted, 12);
         UiKit.DrawText(this, $"击杀 {data.Kills}  深度 {data.Depth}", x, y0 + 174, UiKit.Muted, 12);
     }
 

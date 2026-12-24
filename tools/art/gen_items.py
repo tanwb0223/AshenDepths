@@ -452,7 +452,7 @@ def gen_skill_icons():
     c.outline(OUTLINE)
     c.save("ui/skill_whirlwind.png")
 
-    # dash / passive (unused placeholder: boot)
+    # froststep dash skill icon (boots)
     c = Canvas(24, 24)
     ic_boots(c)
     c.outline(OUTLINE)

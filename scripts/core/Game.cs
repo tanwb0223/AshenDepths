@@ -15,8 +15,9 @@ public partial class Game : Node
     public GameUi Ui;
     public Level Level;
     public bool InGame;
-    public bool Paused;
     private float _autosaveTimer;
+    private bool _enterPending;
+    private int _pendingDepth;
 
     private static readonly JsonSerializerOptions SaveOpts = new()
     {
@@ -30,6 +31,8 @@ public partial class Game : Node
         I = this;
         ProcessMode = ProcessModeEnum.Always;
         GetTree().AutoAcceptQuit = false;
+        GameSettings.Load();
+        GameSettings.ApplyWindow();
         DataRegistry.EnsureLoaded();
         UiKit.Init();
     }
@@ -49,9 +52,33 @@ public partial class Game : Node
     {
         if (what == NotificationWMCloseRequest)
         {
-            if (InGame) Save();
-            GetTree().Quit();
+            QuitGame();
         }
+        else if (what == NotificationExitTree)
+        {
+            UiKit.ClearCaches();
+        }
+    }
+
+    private bool _quitting;
+
+    /// <summary>Graceful shutdown: saves if in a run, releases audio/resources, then quits.</summary>
+    public async void QuitGame(bool save = true, int exitCode = 0)
+    {
+        if (_quitting) return;
+        _quitting = true;
+        if (save && InGame) Save();
+        AudioManager.I?.Shutdown();
+        // Give the audio server a couple of frames to drop its playback references
+        // before tearing the tree down, otherwise Godot reports leaked streams on exit.
+        if (IsInsideTree())
+        {
+            // Give the audio server a couple of mix cycles to drop its playback references
+            // before tearing the tree down, otherwise Godot reports leaked streams on exit.
+            await ToSignal(GetTree().CreateTimer(0.25f, true, false, true), SceneTreeTimer.SignalName.Timeout);
+        }
+        UiKit.ClearCaches();
+        if (IsInsideTree()) GetTree().Quit(exitCode);
     }
 
     public void Boot(Main main)
@@ -63,7 +90,7 @@ public partial class Game : Node
         ShowMenu();
     }
 
-    public bool HasSave() => Godot.FileAccess.FileExists("user://save.json");
+    public bool HasSave() => Godot.FileAccess.FileExists(ActiveSavePath);
 
     public void ShowMenu()
     {
@@ -104,11 +131,28 @@ public partial class Game : Node
         GetTree().Paused = false;
         Ui.HideMenu();
         EnterFloor(Data.Depth);
+        if (Data.Hp <= 0f)
+        {
+            // loaded saves without persisted vitals start the floor at full health
+            Data.Hp = -1f;
+            Data.Mp = -1f;
+        }
         Ui.Hud.AddMessage($"继续旅程 · 第 {Data.Depth} 层", new Color("#ffd84a"));
+    }
+
+    /// <summary>Captures the live player's vitals into the save data so floors keep current HP/MP.</summary>
+    private void CaptureVitals()
+    {
+        if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player) && !Level.Player.Dead)
+        {
+            Data.Hp = Level.Player.Hp;
+            Data.Mp = Level.Player.Mp;
+        }
     }
 
     public void EnterFloor(int depth)
     {
+        CaptureVitals();
         FreeLevel();
         if (Data.FloorSeed == 0) Data.FloorSeed = new Random().Next(1, 999999);
         Data.Depth = depth;
@@ -117,16 +161,38 @@ public partial class Game : Node
         var level = new Level { Depth = depth, Seed = Data.FloorSeed, Name = "Level" };
         Root.AddChild(level);
         Level = level;
+        // restore persisted vitals (<= 0 means "spawn at full")
+        if (Data.Hp > 0f && level.Player != null && IsInstanceValid(level.Player))
+            level.Player.Hp = Mathf.Clamp(Data.Hp, 1f, level.Player.MaxHp);
+        if (Data.Mp > 0f && level.Player != null && IsInstanceValid(level.Player))
+            level.Player.Mp = Mathf.Clamp(Data.Mp, 0f, level.Player.MaxMp);
         Ui.BindLevel(level);
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
+    }
+
+    /// <summary>Defers a floor change to the end of the frame so the caller (old Level/Player) finishes cleanly.</summary>
+    private void DeferredEnterFloor(int depth)
+    {
+        _pendingDepth = depth;
+        if (_enterPending) return;
+        _enterPending = true;
+        CallDeferred(nameof(ApplyPendingFloor));
+    }
+
+    private void ApplyPendingFloor()
+    {
+        _enterPending = false;
+        if (!InGame) return;
+        EnterFloor(_pendingDepth);
     }
 
     public void Descend()
     {
         Data.Depth++;
         Data.FloorSeed = new Random().Next(1, 999999);
+        CaptureVitals();
         Save();
-        EnterFloor(Data.Depth);
+        DeferredEnterFloor(Data.Depth);
         Ui.Hud.AddMessage($"你深入到了第 {Data.Depth} 层。", new Color("#ffd84a"));
         if (Data.Depth % 3 == 0)
             Ui.Hud.AddMessage("空气中弥漫着危险的气息……", new Color("#e85a4a"));
@@ -135,7 +201,10 @@ public partial class Game : Node
     public void RetryFloor()
     {
         Ui.HideDeath();
-        EnterFloor(Data.Depth);
+        // death retry always restores full vitals
+        Data.Hp = -1f;
+        Data.Mp = -1f;
+        DeferredEnterFloor(Data.Depth);
     }
 
     public void FreeLevel()
@@ -146,6 +215,9 @@ public partial class Game : Node
 
     public void OnPlayerDied()
     {
+        // Death clears persisted vitals so continuing / retrying starts at full health.
+        Data.Hp = -1f;
+        Data.Mp = -1f;
         AudioManager.I?.PlaySfx("player_die");
         Ui.ShowDeath();
     }
@@ -154,20 +226,49 @@ public partial class Game : Node
     {
         if (save && InGame) Save();
         GetTree().Paused = false;
-        Paused = false;
         Ui.HideDeath();
         Ui.CloseAllPanels();
+        _enterPending = false;
         ShowMenu();
     }
+
+    private static readonly bool SmokeMode = Array.IndexOf(OS.GetCmdlineArgs(), "--smoke") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke") >= 0;
+    private const string SavePath = "user://save.json";
+    private const string SaveTmpPath = "user://save.json.tmp";
+    private const string SmokeSavePath = "user://save.smoke.json";
+    private const string SmokeSaveTmpPath = "user://save.smoke.json.tmp";
+    private static string ActiveSavePath => SmokeMode ? SmokeSavePath : SavePath;
+    private static string ActiveSaveTmpPath => SmokeMode ? SmokeSaveTmpPath : SaveTmpPath;
 
     public void Save()
     {
         if (!InGame) return;
         try
         {
+            CaptureVitals();
+            Data.Version = 2;
             string json = JsonSerializer.Serialize(Data, SaveOpts);
-            using var f = Godot.FileAccess.Open("user://save.json", Godot.FileAccess.ModeFlags.Write);
-            if (f != null) f.StoreString(json);
+            // Write to a temp file first, then atomically replace, so a crash mid-write
+            // cannot leave a truncated/corrupt save behind.
+            bool ok = false;
+            using (var f = Godot.FileAccess.Open(ActiveSaveTmpPath, Godot.FileAccess.ModeFlags.Write))
+            {
+                if (f != null)
+                {
+                    f.StoreString(json);
+                    ok = true;
+                }
+            }
+            if (ok)
+            {
+                var dir = DirAccess.Open("user://");
+                string tmpName = ActiveSaveTmpPath.Substring("user://".Length);
+                string finalName = ActiveSavePath.Substring("user://".Length);
+                if (dir != null && dir.Rename(tmpName, finalName) == Error.Ok) return;
+            }
+            // fallback: direct write
+            using var f2 = Godot.FileAccess.Open(ActiveSavePath, Godot.FileAccess.ModeFlags.Write);
+            if (f2 != null) f2.StoreString(json);
         }
         catch (Exception e)
         {
@@ -177,14 +278,74 @@ public partial class Game : Node
 
     public SaveData Load()
     {
-        string json = Godot.FileAccess.GetFileAsString("user://save.json");
+        string json = Godot.FileAccess.GetFileAsString(ActiveSavePath);
         if (string.IsNullOrEmpty(json)) throw new Exception("empty save");
         var d = JsonSerializer.Deserialize<SaveData>(json, SaveOpts);
         if (d == null) throw new Exception("bad save");
+        Sanitize(d);
+        return d;
+    }
+
+    /// <summary>Repairs saves that reference removed/renamed data or contain out-of-range values.</summary>
+    private static void Sanitize(SaveData d)
+    {
         d.Inventory ??= new List<ItemInstance>();
         d.Equipment ??= new Dictionary<string, ItemInstance>();
         d.Skills ??= new Dictionary<string, int>();
-        return d;
+
+        bool ValidItem(ItemInstance it)
+        {
+            if (it == null || string.IsNullOrEmpty(it.BaseId) || !DataRegistry.Bases.ContainsKey(it.BaseId)) return false;
+            it.Mods ??= new Dictionary<string, float>();
+            it.Affixes ??= new List<AffixRoll>();
+            it.Ilvl = Math.Max(1, it.Ilvl);
+            it.ReqLevel = Math.Max(1, it.ReqLevel);
+            if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
+            if (string.IsNullOrEmpty(it.Rarity)) it.Rarity = "normal";
+            return true;
+        }
+
+        d.Inventory.RemoveAll(it => !ValidItem(it));
+        if (d.Inventory.Count > SaveData.InventorySize)
+            d.Inventory.RemoveRange(SaveData.InventorySize, d.Inventory.Count - SaveData.InventorySize);
+
+        var validSlots = new HashSet<string>(SaveData.EquipSlots);
+        var badSlots = new List<string>();
+        foreach (var kv in d.Equipment)
+        {
+            if (!validSlots.Contains(kv.Key) || !ValidItem(kv.Value)) { badSlots.Add(kv.Key); continue; }
+            if (!SlotAccepts(kv.Key, kv.Value)) badSlots.Add(kv.Key);
+        }
+        foreach (var k in badSlots) d.Equipment.Remove(k);
+
+        var badSkills = new List<string>();
+        foreach (var kv in d.Skills)
+        {
+            if (!DataRegistry.SkillMap.ContainsKey(kv.Key)) { badSkills.Add(kv.Key); continue; }
+            d.Skills[kv.Key] = Math.Clamp(kv.Value, 0, 10);
+        }
+        foreach (var k in badSkills) d.Skills.Remove(k);
+
+        d.Level = Math.Max(1, d.Level);
+        d.Depth = Math.Max(1, d.Depth);
+        d.Xp = Math.Max(0, d.Xp);
+        d.Gold = Math.Max(0, d.Gold);
+        d.Potions = Math.Clamp(d.Potions, 0, 9);
+        d.StatPoints = Math.Max(0, d.StatPoints);
+        d.SkillPoints = Math.Max(0, d.SkillPoints);
+        d.Strength = Math.Max(1, d.Strength);
+        d.Dexterity = Math.Max(1, d.Dexterity);
+        d.Vitality = Math.Max(1, d.Vitality);
+        d.Energy = Math.Max(1, d.Energy);
+        d.PlayTime = Math.Max(0f, d.PlayTime);
+        d.Version = 2;
+    }
+
+    private static bool SlotAccepts(string slot, ItemInstance it)
+    {
+        string itemSlot = it.Slot;
+        if (itemSlot == "ring") return slot == "ring1" || slot == "ring2";
+        return slot == itemSlot;
     }
 
     public void Notify(string msg, Color? color = null)

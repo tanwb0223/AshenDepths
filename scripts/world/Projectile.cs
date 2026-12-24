@@ -40,13 +40,20 @@ public partial class Projectile : Node2D
             RegionRect = new Rect2(0, 0, _cellW, _cellH),
         };
         AddChild(_sprite);
+        if (Type == DamageType.Cold) _sprite.Modulate = new Color(0.62f, 0.86f, 1.25f);
+        else if (Type == DamageType.Lightning) _sprite.Modulate = new Color(1.25f, 1.12f, 0.55f);
         Rotation = Velocity.Angle();
         if (SpritePath.Contains("bolt") || SpritePath.Contains("fireball"))
         {
+            Color glowCol;
+            if (!SpritePath.Contains("bolt")) glowCol = new Color(1f, 0.6f, 0.25f, 0.55f);
+            else if (Type == DamageType.Cold) glowCol = new Color(0.45f, 0.75f, 1f, 0.55f);
+            else if (Type == DamageType.Lightning) glowCol = new Color(1f, 0.9f, 0.35f, 0.55f);
+            else glowCol = new Color(0.7f, 0.45f, 1f, 0.5f);
             var glow = new Sprite2D
             {
                 Texture = UiKit.Tex("fx/glow.png"),
-                Modulate = SpritePath.Contains("bolt") ? new Color(0.7f, 0.45f, 1f, 0.5f) : new Color(1f, 0.6f, 0.25f, 0.55f),
+                Modulate = glowCol,
                 Scale = Vector2.One * (ExplodeRadius > 0f ? 0.7f : 0.45f),
                 ZIndex = -1,
             };

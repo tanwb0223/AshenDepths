@@ -42,11 +42,17 @@ public partial class Player : Node2D
     private bool _attackHitDone;
     private int _pendingSkill = -1;
     private Vector2 _pendingAim;
-    private readonly float[] _skillCd = new float[3];
+    private float[] _skillCd = System.Array.Empty<float>();
     private float _whirlTimer, _whirlTickTimer;
     private AnimFx _whirlFx;
     private SkillDef _whirlDef;
     private int _whirlLvl;
+    private float _dashTimer, _dashSpeed;
+    private Vector2 _dashDir;
+    private SkillDef _dashDef;
+    private int _dashLvl;
+    private float _invulnTimer;
+    private readonly HashSet<Enemy> _dashHit = new();
     private float _potionCd;
     private float _time;
     private float _deathTimer;
@@ -60,6 +66,9 @@ public partial class Player : Node2D
     public override void _Ready()
     {
         DataRegistry.EnsureLoaded();
+        // Cooldown slots are sized from the skill table so adding skills to data/skills.json
+        // does not silently break casting beyond index 3.
+        _skillCd = new float[Math.Max(1, DataRegistry.Skills.Count)];
         _meta = DataRegistry.Actors["hero"];
         _cell = _meta.Cell;
         _sheet = UiKit.Tex("actors/hero.png");
@@ -111,6 +120,8 @@ public partial class Player : Node2D
     }
 
     public float SkillCooldown(int index) => index >= 0 && index < _skillCd.Length ? _skillCd[index] : 0f;
+    /// <summary>Seconds between basic attacks (weapon attack speed + attackSpeed bonus).</summary>
+    public float AttackInterval => Mathf.Max(0.2f, 1f / Mathf.Max(0.2f, Stats.WeaponAps * (1f + Stats.AttackSpeed / 100f)));
     public float AttackCooldownFrac => Mathf.Clamp(_attackCd, 0f, 1f);
     public float PotionCooldown => _potionCd;
     public bool IsWhirling => _whirlTimer > 0;
@@ -136,6 +147,7 @@ public partial class Player : Node2D
         _attackCd = Mathf.Max(0f, _attackCd - dt);
         for (int i = 0; i < _skillCd.Length; i++) _skillCd[i] = Mathf.Max(0f, _skillCd[i] - dt);
         _potionCd = Mathf.Max(0f, _potionCd - dt);
+        _invulnTimer = Mathf.Max(0f, _invulnTimer - dt);
         if (_flash > 0f)
         {
             _flash = Mathf.Max(0f, _flash - dt * 5.5f);
@@ -151,6 +163,15 @@ public partial class Player : Node2D
         else if (_burnTime > 0f) tint = new Color(1.2f, 0.92f, 0.85f);
         else if (_poisonTime > 0f) tint = new Color(0.85f, 1.18f, 0.8f);
         if (_sprite.Modulate != tint) _sprite.Modulate = tint;
+
+        // ---- froststep dash ----
+        if (_dashTimer > 0f)
+        {
+            _movedThisFrame = false;
+            UpdateDash(dt);
+            UpdateAnimation(dt);
+            return;
+        }
 
         bool modal = Game.I.Ui != null && Game.I.Ui.IsModalOpen;
         _movedThisFrame = false;
@@ -455,7 +476,7 @@ public partial class Player : Node2D
 
     private void StartBasicAttack(Vector2 dir)
     {
-        _attackCd = Mathf.Max(0.2f, 1f / Mathf.Max(0.2f, Stats.WeaponAps * (1f + Stats.AttackSpeed / 100f)));
+        _attackCd = AttackInterval;
         _animLocked = true;
         _anim = "attack";
         _animTime = 0f;
@@ -504,12 +525,12 @@ public partial class Player : Node2D
         return new DamageInfo { Amount = dmg, Type = DamageType.Physical, IsCrit = crit, IsSkill = true };
     }
 
-    public DamageInfo CalcSpellSkill(SkillDef def, int lvl)
+    public DamageInfo CalcSpellSkill(SkillDef def, int lvl, DamageType type = DamageType.Fire)
     {
         float dmg = (def.Base + def.PerLevel * (lvl - 1) + Stats.SpellPower) * (1f + Stats.Energy * 0.012f) * (1f + Stats.DamagePct / 100f);
         bool crit = Level.Rng.Chance(Stats.CritChance / 100f);
         if (crit) dmg *= Stats.CritDamage / 100f;
-        return new DamageInfo { Amount = dmg, Type = DamageType.Fire, IsCrit = crit, IsSkill = true };
+        return new DamageInfo { Amount = dmg, Type = type, IsCrit = crit, IsSkill = true };
     }
 
     public void TryCastSkill(int index, Vector2 aimWorld)
@@ -523,6 +544,7 @@ public partial class Player : Node2D
             AudioManager.I?.PlaySfx("error", -8f);
             return;
         }
+        if (index < 0 || index >= _skillCd.Length) return;
         if (_skillCd[index] > 0f) return;
         if (Mp < def.MpCost)
         {
@@ -530,7 +552,7 @@ public partial class Player : Node2D
             AudioManager.I?.PlaySfx("error", -10f);
             return;
         }
-        if (_attackTimer >= 0f || _whirlTimer > 0f) return;
+        if (_attackTimer >= 0f || _whirlTimer > 0f || _dashTimer > 0f) return;
 
         Vector2 aim = aimWorld - Position;
         if (aim.LengthSquared() < 1f) aim = Facing;
@@ -541,6 +563,12 @@ public partial class Player : Node2D
         StopPath();
         AttackTarget = null;
         Interact = null;
+
+        if (def.Type == "dash")
+        {
+            StartDash(def, lvl, aim);
+            return;
+        }
 
         if (def.Type == "whirlwind")
         {
@@ -588,6 +616,50 @@ public partial class Player : Node2D
         }
     }
 
+    private void StartDash(SkillDef def, int lvl, Vector2 aim)
+    {
+        _dashDir = aim.LengthSquared() > 0.001f ? aim.Normalized() : Facing;
+        _dashTimer = Mathf.Max(0.05f, def.Duration);
+        _dashSpeed = def.Speed > 0f ? def.Speed : 420f;
+        _dashDef = def;
+        _dashLvl = lvl;
+        _dashHit.Clear();
+        _invulnTimer = _dashTimer + 0.12f;
+        _whirlTimer = 0f;
+        _animLocked = false;
+        Facing = _dashDir;
+        StopPath();
+        AttackTarget = null;
+        Interact = null;
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#7ad7ff"), loop: true, fadeOut: 0.3f, endScale: 1.6f);
+        AudioManager.I?.PlaySfx(def.Sfx, -4f);
+    }
+
+    private void UpdateDash(float dt)
+    {
+        _dashTimer -= dt;
+        _movedThisFrame = true;
+        Facing = _dashDir;
+        bool moved = TryMove(_dashDir * _dashSpeed * dt);
+        if (_dashDef != null)
+        {
+            var dmg = CalcSpellSkill(_dashDef, _dashLvl, DamageType.Cold);
+            foreach (var e in Level.EnemiesInRadius(Position, _dashDef.Radius))
+            {
+                if (e == null || !IsInstanceValid(e) || e.Dead || _dashHit.Contains(e)) continue;
+                _dashHit.Add(e);
+                ApplyPlayerDamage(e, dmg, isSkill: true);
+            }
+        }
+        Level.SpawnParticles(Position + new Vector2(0, -8), 2, new Color("#8ad8ff"), 8f, 36f, 0.35f, 2f, -20f);
+        if (!moved || _dashTimer <= 0f)
+        {
+            _dashTimer = 0f;
+            _dashDef = null;
+            _dashHit.Clear();
+        }
+    }
+
     public void ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill)
     {
         if (e == null || !IsInstanceValid(e) || e.Dead) return;
@@ -623,7 +695,7 @@ public partial class Player : Node2D
 
     public void TakeDamage(float amount, DamageType type, int attackerLevel)
     {
-        if (Dead) return;
+        if (Dead || _invulnTimer > 0f) return;
         var resist = new float[5];
         resist[(int)DamageType.Fire] = Stats.ResFire;
         resist[(int)DamageType.Cold] = Stats.ResCold;
@@ -670,6 +742,9 @@ public partial class Player : Node2D
             _whirlFx = null;
         }
         _whirlTimer = 0f;
+        _dashTimer = 0f;
+        _invulnTimer = 0f;
+        _dashHit.Clear();
         ClearStatuses();
         Level.Blood(Position + new Vector2(0, -12), new Color("#8a1a1e"), 18);
     }
@@ -693,6 +768,8 @@ public partial class Player : Node2D
     private bool UpdateStatus(float dt)
     {
         if (_chillTime > 0f) _chillTime -= dt;
+        // Damage over time ignores the froststep invulnerability window.
+        bool immune = _invulnTimer > 0f;
         if (_burnTime > 0f)
         {
             _burnTime -= dt;
@@ -700,15 +777,18 @@ public partial class Player : Node2D
             if (_burnTick <= 0f)
             {
                 _burnTick = 0.5f;
-                float dmg = Mathf.Max(1f, Mathf.Round(_burnDps * 0.5f));
-                Hp -= dmg;
-                Level.FloatingText(Position + new Vector2(0, -34), $"-{dmg:0}", new Color("#ff9a3c"), 12);
-                Level.SpawnParticles(Position + new Vector2(0, -12), 2, new Color("#ff7a20"), 10f, 40f, 0.4f, 2f, -70f);
-                if (Hp <= 0f)
+                if (!immune)
                 {
-                    Hp = 0f;
-                    Die();
-                    return true;
+                    float dmg = Mathf.Max(1f, Mathf.Round(_burnDps * 0.5f));
+                    Hp -= dmg;
+                    Level.FloatingText(Position + new Vector2(0, -34), $"-{dmg:0}", new Color("#ff9a3c"), 12);
+                    Level.SpawnParticles(Position + new Vector2(0, -12), 2, new Color("#ff7a20"), 10f, 40f, 0.4f, 2f, -70f);
+                    if (Hp <= 0f)
+                    {
+                        Hp = 0f;
+                        Die();
+                        return true;
+                    }
                 }
             }
         }
@@ -720,14 +800,17 @@ public partial class Player : Node2D
             if (_poisonTick <= 0f)
             {
                 _poisonTick = 0.6f;
-                float dmg = Mathf.Max(1f, Mathf.Round(_poisonDps * 0.6f));
-                Hp -= dmg;
-                Level.FloatingText(Position + new Vector2(0, -34), $"-{dmg:0}", new Color("#9ae05a"), 12);
-                if (Hp <= 0f)
+                if (!immune)
                 {
-                    Hp = 0f;
-                    Die();
-                    return true;
+                    float dmg = Mathf.Max(1f, Mathf.Round(_poisonDps * 0.6f));
+                    Hp -= dmg;
+                    Level.FloatingText(Position + new Vector2(0, -34), $"-{dmg:0}", new Color("#9ae05a"), 12);
+                    if (Hp <= 0f)
+                    {
+                        Hp = 0f;
+                        Die();
+                        return true;
+                    }
                 }
             }
         }
@@ -772,10 +855,12 @@ public partial class Player : Node2D
         {
             var aim = GetGlobalMousePosition();
             Key key = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-            if (key == Key.Key1) TryCastSkill(0, aim);
-            else if (key == Key.Key2) TryCastSkill(1, aim);
-            else if (key == Key.Key3) TryCastSkill(2, aim);
-            else if (key == Key.Q) DrinkPotion();
+            if (DataRegistry.SkillIndexByKey.TryGetValue(key, out int skillIdx))
+            {
+                TryCastSkill(skillIdx, aim);
+                return;
+            }
+            if (key == Key.Q) DrinkPotion();
         }
     }
 }

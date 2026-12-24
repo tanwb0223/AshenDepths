@@ -2,6 +2,7 @@
   "skills": [
     {"id": "cleave", "name": "横扫", "icon": "skill_cleave", "key": "1", "desc": "挥砍前方扇形区域\n伤害范围内所有敌人", "mpCost": 3, "cooldown": 0.7, "type": "melee_arc", "base": 10, "perLevel": 6, "radius": 68, "arc": 125, "unlockLevel": 1, "sfx": "cleave"},
     {"id": "fireball", "name": "火球术", "icon": "skill_fireball", "key": "2", "desc": "向目标方向发射火球\n爆炸并伤害范围敌人", "mpCost": 7, "cooldown": 0.8, "type": "projectile", "base": 16, "perLevel": 9, "radius": 38, "speed": 235, "unlockLevel": 1, "sfx": "fire_cast"},
-    {"id": "whirlwind", "name": "旋风斩", "icon": "skill_whirlwind", "key": "3", "desc": "旋转 1.4 秒\n持续斩击周围所有敌人", "mpCost": 12, "cooldown": 5.0, "type": "whirlwind", "base": 7, "perLevel": 4, "radius": 58, "duration": 1.4, "tick": 0.2, "unlockLevel": 3, "sfx": "whirlwind"}
+    {"id": "whirlwind", "name": "旋风斩", "icon": "skill_whirlwind", "key": "3", "desc": "旋转 1.4 秒\n持续斩击周围所有敌人", "mpCost": 12, "cooldown": 5.0, "type": "whirlwind", "base": 7, "perLevel": 4, "radius": 58, "duration": 1.4, "tick": 0.2, "unlockLevel": 3, "sfx": "whirlwind"},
+    {"id": "froststep", "name": "霜影步", "icon": "skill_passive", "key": "4", "desc": "向目标方向疾冲\n冰冻并伤害沿途敌人\n冲刺时短暂无敌", "mpCost": 8, "cooldown": 4.0, "type": "dash", "base": 12, "perLevel": 7, "radius": 30, "speed": 430, "duration": 0.16, "unlockLevel": 2, "sfx": "swing"}
   ]
 }

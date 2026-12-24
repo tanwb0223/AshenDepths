@@ -7,7 +7,9 @@ namespace AshenDepths;
 /// <summary>Title screen with animated embers and main buttons.</summary>
 public partial class MainMenu : Control
 {
-    private Button _continue, _new, _quit;
+    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo;
+    private bool _hasSave;
+    private bool _confirming;
     private float _t;
 
     private struct Ember { public Vector2 Pos; public float Speed; public float Phase; public float Size; public Color Color; }
@@ -34,30 +36,92 @@ public partial class MainMenu : Control
         }
 
         _continue = UiKit.MakeButton("继续旅程", () => Game.I.ContinueGame(), 120, 26);
-        _continue.Position = new Vector2(260, 200);
+        _continue.Position = new Vector2(260, 188);
         AddChild(_continue);
 
-        _new = UiKit.MakeButton("新的旅程", () => Game.I.StartNewGame(), 120, 26);
-        _new.Position = new Vector2(260, 234);
+        _new = UiKit.MakeButton("新的旅程", OnNewGame, 120, 26);
+        _new.Position = new Vector2(260, 220);
         AddChild(_new);
 
-        _quit = UiKit.MakeButton("退出游戏", () => GetTree().Quit(), 120, 26);
-        _quit.Position = new Vector2(260, 268);
+        _settings = UiKit.MakeButton("设置", () => Game.I.Ui.OpenSettings(), 120, 26);
+        _settings.Position = new Vector2(260, 252);
+        AddChild(_settings);
+
+        _quit = UiKit.MakeButton("退出游戏", () => Game.I.QuitGame(), 120, 26);
+        _quit.Position = new Vector2(260, 284);
         AddChild(_quit);
+
+        _confirmYes = UiKit.MakeButton("确认覆盖", () =>
+        {
+            _confirming = false;
+            RefreshButtons();
+            QueueRedraw();
+            Game.I.StartNewGame();
+        }, 100, 26);
+        _confirmYes.Position = new Vector2(200, 202);
+        _confirmYes.Visible = false;
+        AddChild(_confirmYes);
+
+        _confirmNo = UiKit.MakeButton("取消", () => SetConfirm(false), 100, 26);
+        _confirmNo.Position = new Vector2(340, 202);
+        _confirmNo.Visible = false;
+        AddChild(_confirmNo);
+    }
+
+    private void OnNewGame()
+    {
+        if (Game.I.HasSave())
+        {
+            SetConfirm(true);
+            return;
+        }
+        Game.I.StartNewGame();
+    }
+
+    private void SetConfirm(bool on)
+    {
+        _confirming = on;
+        RefreshButtons();
+        QueueRedraw();
+    }
+
+    private void RefreshButtons()
+    {
+        _continue.Visible = !_confirming && _hasSave;
+        _new.Visible = !_confirming;
+        _settings.Visible = !_confirming;
+        _quit.Visible = !_confirming;
+        _confirmYes.Visible = _confirming;
+        _confirmNo.Visible = _confirming;
     }
 
     public void SetHasSave(bool v)
     {
-        _continue.Visible = v;
+        _hasSave = v;
+        _confirming = false;
+        RefreshButtons();
         if (v)
         {
-            _new.Position = new Vector2(260, 234);
-            _quit.Position = new Vector2(260, 268);
+            _continue.Position = new Vector2(260, 188);
+            _new.Position = new Vector2(260, 220);
+            _settings.Position = new Vector2(260, 252);
+            _quit.Position = new Vector2(260, 284);
         }
         else
         {
-            _new.Position = new Vector2(260, 214);
-            _quit.Position = new Vector2(260, 248);
+            _new.Position = new Vector2(260, 206);
+            _settings.Position = new Vector2(260, 238);
+            _quit.Position = new Vector2(260, 270);
+        }
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (!_confirming || !Visible) return;
+        if (@event is InputEventKey k && k.Pressed && !k.Echo && (k.PhysicalKeycode == Key.Escape || k.Keycode == Key.Escape))
+        {
+            SetConfirm(false);
+            GetViewport().SetInputAsHandled();
         }
     }
 
@@ -97,9 +161,18 @@ public partial class MainMenu : Control
         DrawRect(new Rect2(260, 132, 120, 1), new Color(0.3f, 0.24f, 0.14f, 0.8f));
         UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 138, new Color("#c8a860"), 12, outline: true, align: 1);
 
-        UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1/2/3 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-4 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "I 背包 · C 角色 · K 技能 · Esc 菜单", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "像素 ARPG · 全部美术与音频由 AI 生成", 320, 350, new Color("#56526a"), 12, align: 1);
+
+        if (_confirming)
+        {
+            DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.72f));
+            var box = new Rect2(160, 132, 320, 116);
+            DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), box);
+            UiKit.DrawText(this, "已有存档", 320, 146, UiKit.Gold, 16, outline: true, align: 1);
+            UiKit.DrawText(this, "开始新的旅程将覆盖当前存档进度，确定继续吗？", 320, 172, UiKit.TextCol, 12, false, 1);
+        }
     }
 }
 
@@ -141,25 +214,24 @@ public partial class PauseMenu : Control
         ProcessMode = ProcessModeEnum.Always;
 
         var resume = UiKit.MakeButton("继续游戏", () => Game.I.Ui.Resume(), 140, 26);
-        resume.Position = new Vector2(250, 170);
+        resume.Position = new Vector2(250, 136);
         AddChild(resume);
+        var settings = UiKit.MakeButton("设置", () => Game.I.Ui.OpenSettings(), 140, 26);
+        settings.Position = new Vector2(250, 168);
+        AddChild(settings);
         var save = UiKit.MakeButton("保存并返回主菜单", () => { Game.I.Ui.Resume(); Game.I.BackToMenu(true); }, 140, 26);
-        save.Position = new Vector2(250, 204);
+        save.Position = new Vector2(250, 200);
         AddChild(save);
-        var quit = UiKit.MakeButton("保存并退出游戏", () =>
-        {
-            Game.I.Save();
-            GetTree().Quit();
-        }, 140, 26);
-        quit.Position = new Vector2(250, 238);
+        var quit = UiKit.MakeButton("保存并退出游戏", () => Game.I.QuitGame(), 140, 26);
+        quit.Position = new Vector2(250, 232);
         AddChild(quit);
     }
 
     public override void _Draw()
     {
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.7f));
-        UiKit.DrawText(this, "暂 停", 320, 104, UiKit.Gold, 36, outline: true, align: 1);
-        UiKit.DrawText(this, "按 Esc 继续游戏", 320, 276, UiKit.Muted, 12, outline: true, align: 1);
+        UiKit.DrawText(this, "暂 停", 320, 92, UiKit.Gold, 36, outline: true, align: 1);
+        UiKit.DrawText(this, "按 Esc 继续游戏", 320, 280, UiKit.Muted, 12, outline: true, align: 1);
     }
 }
 

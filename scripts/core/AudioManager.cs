@@ -25,8 +25,7 @@ public partial class AudioManager : Node
         ProcessMode = ProcessModeEnum.Always;
         EnsureBus("Music");
         EnsureBus("Sfx");
-        AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Music"), -3f);
-        AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Sfx"), 0f);
+        GameSettings.ApplyAudio();
 
         for (int i = 0; i < PoolSize; i++)
         {
@@ -47,10 +46,17 @@ public partial class AudioManager : Node
         // Release stream/playback references before Godot's final ResourceDB cleanup,
         // otherwise active BGM reports leaked AudioStreamWAV / AudioStreamPlaybackWAV on exit.
         if (what != NotificationExitTree && what != NotificationPredelete) return;
+        Shutdown();
+    }
+
+    /// <summary>Stops all playback and drops stream references (used before quitting and on exit).</summary>
+    public void Shutdown()
+    {
         if (_musicA != null) { _musicA.Stop(); _musicA.Stream = null; }
         if (_musicB != null) { _musicB.Stop(); _musicB.Stream = null; }
         foreach (var p in _pool) { p.Stop(); p.Stream = null; }
         _sfx.Clear();
+        _curMusic = "";
     }
 
     private static void EnsureBus(string name)
@@ -59,6 +65,16 @@ public partial class AudioManager : Node
         int idx = AudioServer.BusCount;
         AudioServer.AddBus(idx);
         AudioServer.SetBusName(idx, name);
+    }
+
+    /// <summary>Sets a bus volume from a linear 0..1 slider value (0 mutes the bus).</summary>
+    public void SetBusLinear(string name, float linear)
+    {
+        int idx = AudioServer.GetBusIndex(name);
+        if (idx < 0) return;
+        linear = Mathf.Clamp(linear, 0f, 1f);
+        AudioServer.SetBusMute(idx, linear <= 0.001f);
+        AudioServer.SetBusVolumeDb(idx, Mathf.LinearToDb(Mathf.Max(0.0001f, linear)));
     }
 
     public AudioStream GetSfx(string name)

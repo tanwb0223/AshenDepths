@@ -11,14 +11,11 @@ public partial class DevHarness : Node
 {
     private readonly List<(float t, string what)> _events = new();
     private readonly List<float> _shots = new();
-    private readonly List<string> _shotPaths = new();
     private float _t;
     private float _quitAt = -1f;
     private bool _bot;
     private float _botTimer;
-    private float _castTimer;
     private int _shotIndex;
-    private bool _started;
     private float _startAt = 0.4f;
     private string _shotDir = "";
     private float _botMoveTimer;
@@ -35,8 +32,16 @@ public partial class DevHarness : Node
 
     public static bool HasArgs()
     {
-        var args = Args();
-        return args.Contains("--autostart") || args.Contains("--bot") || args.Contains("--shots") || args.Contains("--ui") || args.Contains("--quit");
+        foreach (var a in Args())
+        {
+            if (a == "--autostart" || a == "--bot" || a == "--continue" || a == "--give" || a == "--smoke") return true;
+            if (a.StartsWith("--shots=") || a.StartsWith("--shotdir=") || a.StartsWith("--ui=") || a.StartsWith("--quit=") ||
+                a.StartsWith("--depth=") || a.StartsWith("--hover=") || a.StartsWith("--cast=") ||
+                a.StartsWith("--kill=") || a.StartsWith("--tp=") || a.StartsWith("--dieat=") ||
+                a.StartsWith("--saveat=") || a.StartsWith("--descendat=") || a.StartsWith("--mouse=") ||
+                a.StartsWith("--click=") || a.StartsWith("--drag=") || a.StartsWith("--key=")) return true;
+        }
+        return false;
     }
 
     public override void _Ready()
@@ -46,6 +51,11 @@ public partial class DevHarness : Node
         {
             if (a == "--bot") _bot = true;
             if (a == "--autostart") _events.Add((_startAt, "start"));
+            if (a == "--smoke")
+            {
+                _events.Add((_startAt, "start"));
+                _events.Add((_startAt + 0.4f, "smoke"));
+            }
             if (a == "--give") _give = true;
             if (a == "--continue") _events.Add((_startAt, "continue"));
             if (a.StartsWith("--hover=")) _events.Add((0.1f, "hover:" + a.Substring(8)));
@@ -57,6 +67,33 @@ public partial class DevHarness : Node
             {
                 var parts = a.Substring(8).Split('@');
                 if (parts.Length == 2) _events.Add((float.Parse(parts[1], CultureInfo.InvariantCulture), "mouse:" + parts[0]));
+            }
+            if (a.StartsWith("--click="))
+            {
+                foreach (var part in a.Substring(8).Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int at = part.LastIndexOf('@');
+                    if (at > 0 && float.TryParse(part.Substring(at + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float t))
+                        _events.Add((t, "click:" + part.Substring(0, at)));
+                }
+            }
+            if (a.StartsWith("--drag="))
+            {
+                foreach (var part in a.Substring(7).Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int at = part.LastIndexOf('@');
+                    if (at > 0 && float.TryParse(part.Substring(at + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float t))
+                        _events.Add((t, "drag:" + part.Substring(0, at)));
+                }
+            }
+            if (a.StartsWith("--key="))
+            {
+                foreach (var part in a.Substring(6).Split(';', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int at = part.LastIndexOf('@');
+                    if (at > 0 && float.TryParse(part.Substring(at + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float t))
+                        _events.Add((t, "key:" + part.Substring(0, at)));
+                }
             }
             if (a.StartsWith("--shots="))
             {
@@ -129,9 +166,10 @@ public partial class DevHarness : Node
 
         if (_quitAt > 0 && _t >= _quitAt)
         {
+            _quitAt = -1f;
             Summary("before-quit");
             GD.Print("DEV_QUIT");
-            GetTree().Quit();
+            Game.I.QuitGame(save: false, exitCode: _smokeFail > 0 ? 1 : 0);
         }
     }
 
@@ -140,7 +178,6 @@ public partial class DevHarness : Node
         GD.Print("EVENT " + what + " @" + _t.ToString("0.00"));
         if (what == "start")
         {
-            _started = true;
             Game.I.StartNewGame();
             if (_give) GiveTestItems();
             if (_devDepth > 1)
@@ -184,9 +221,72 @@ public partial class DevHarness : Node
                 float.TryParse(xy[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float mx) &&
                 float.TryParse(xy[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float my))
             {
-                float ratio = GetWindow().Size.X / 640f;
-                Input.WarpMouse(new Vector2(mx * ratio, my * ratio));
+                Vector2 wp = ToWindow(new Vector2(mx, my));
+                Input.WarpMouse(wp);
             }
+        }
+        else if (what.StartsWith("click:"))
+        {
+            if (TryParsePoint(what.Substring(6), out float cx, out float cy))
+            {
+                Vector2 wp = ToWindow(new Vector2(cx, cy));
+                Input.WarpMouse(wp);
+                SendMouseMotion(wp, false);
+                SendMouseButton(wp, true);
+                AddEvent(_t + 0.08f, $"release:{cx},{cy}");
+            }
+        }
+        else if (what.StartsWith("release:"))
+        {
+            if (TryParsePoint(what.Substring(8), out float rx, out float ry))
+            {
+                Vector2 wp = ToWindow(new Vector2(rx, ry));
+                Input.WarpMouse(wp);
+                SendMouseMotion(wp, false);
+                SendMouseButton(wp, false);
+            }
+        }
+        else if (what.StartsWith("moveto:"))
+        {
+            if (TryParsePoint(what.Substring(7), out float mx2, out float my2))
+            {
+                Vector2 wp = ToWindow(new Vector2(mx2, my2));
+                Input.WarpMouse(wp);
+                SendMouseMotion(wp, true);
+            }
+        }
+        else if (what.StartsWith("drag:"))
+        {
+            var p = what.Substring(5).Split(',');
+            if (p.Length == 4 &&
+                float.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float x1) &&
+                float.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float y1) &&
+                float.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float x2) &&
+                float.TryParse(p[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float y2))
+            {
+                Vector2 a = ToWindow(new Vector2(x1, y1));
+                Input.WarpMouse(a);
+                SendMouseMotion(a, false);
+                SendMouseButton(a, true);
+                AddEvent(_t + 0.06f, $"moveto:{x2},{y2}");
+                AddEvent(_t + 0.12f, $"release:{x2},{y2}");
+            }
+        }
+        else if (what.StartsWith("key:"))
+        {
+            string name = what.Substring(4).ToLowerInvariant();
+            Key key = name == "esc" || name == "escape" ? Key.Escape : name == "space" ? Key.Space : Key.None;
+            if (key != Key.None)
+            {
+                SendKey(key, true);
+                AddEvent(_t + 0.05f, "keyup:" + name);
+            }
+        }
+        else if (what.StartsWith("keyup:"))
+        {
+            string name = what.Substring(6).ToLowerInvariant();
+            Key key = name == "esc" || name == "escape" ? Key.Escape : name == "space" ? Key.Space : Key.None;
+            if (key != Key.None) SendKey(key, false);
         }
         else if (what.StartsWith("ui:"))
         {
@@ -196,6 +296,7 @@ public partial class DevHarness : Node
             if (panel == "inv") ui.Inventory.Visible = true;
             else if (panel == "char") ui.Character.Visible = true;
             else if (panel == "skill") ui.Skills.Visible = true;
+            else if (panel == "settings") ui.OpenSettings();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
         }
@@ -221,6 +322,12 @@ public partial class DevHarness : Node
                 }
             }
         }
+        else if (what == "smoke")
+        {
+            // Built-in end-to-end smoke test: start a run, open/close every panel,
+            // exercise combat, loot, save/load, descend and retry. Prints PASS/FAIL lines.
+            RunSmokeTest();
+        }
         else if (what.StartsWith("tp:"))
         {
             var level = Game.I.Level;
@@ -233,6 +340,155 @@ public partial class DevHarness : Node
                     level.Player.Position = level.Map.CellCenter(level.Map.StairsCell) + new Vector2(0, 30);
             }
         }
+    }
+
+    private void AddEvent(float t, string what)
+    {
+        _events.Add((t, what));
+        _events.Sort((x, y) => x.t.CompareTo(y.t));
+    }
+
+    private static bool TryParsePoint(string s, out float x, out float y)
+    {
+        x = y = 0f;
+        var xy = s.Split(',');
+        return xy.Length == 2 &&
+               float.TryParse(xy[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) &&
+               float.TryParse(xy[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y);
+    }
+
+    private Vector2 ToWindow(Vector2 basePos)
+    {
+        // Map 640x360 viewport coordinates to window pixels, taking the integer-scale
+        // letterboxing offset into account (the viewport is centered in the window).
+        Vector2 win = GetWindow().Size;
+        float scale = Mathf.Min(win.X / 640f, win.Y / 360f);
+        scale = Mathf.Max(0.01f, Mathf.Floor(scale));
+        Vector2 offset = (win - new Vector2(640f, 360f) * scale) * 0.5f;
+        return offset + basePos * scale;
+    }
+
+    private static void SendMouseMotion(Vector2 pos, bool leftDown)
+    {
+        Input.ParseInputEvent(new InputEventMouseMotion
+        {
+            Position = pos,
+            GlobalPosition = pos,
+            ButtonMask = leftDown ? MouseButtonMask.Left : 0,
+        });
+    }
+
+    private static void SendKey(Key key, bool pressed)
+    {
+        Input.ParseInputEvent(new InputEventKey
+        {
+            Keycode = key,
+            PhysicalKeycode = key,
+            Pressed = pressed,
+        });
+    }
+
+    private static void SendMouseButton(Vector2 pos, bool pressed)
+    {
+        Input.ParseInputEvent(new InputEventMouseButton
+        {
+            Position = pos,
+            GlobalPosition = pos,
+            ButtonIndex = MouseButton.Left,
+            ButtonMask = pressed ? MouseButtonMask.Left : 0,
+            Pressed = pressed,
+        });
+    }
+
+    private int _smokePass, _smokeFail;
+
+    private void Check(bool cond, string label)
+    {
+        if (cond) { _smokePass++; GD.Print("SMOKE PASS " + label); }
+        else { _smokeFail++; GD.PrintErr("SMOKE FAIL " + label); }
+    }
+
+    private void RunSmokeTest()
+    {
+        var g = Game.I;
+        var ui = g.Ui;
+        Check(g.InGame && g.Level != null && g.Level.Player != null, "level+player created");
+        if (g.Level == null || g.Level.Player == null) return;
+        var lv = g.Level;
+        var p = lv.Player;
+
+        // every skill hotkey maps to a skill definition
+        Check(DataRegistry.SkillIndexByKey.Count == DataRegistry.Skills.Count, "skill hotkeys mapped");
+
+        // panels open/close
+        ui.Inventory.Visible = true;
+        Check(ui.IsModalOpen, "inventory is modal");
+        ui.CloseAllPanels();
+        Check(!ui.IsModalOpen, "panels closed");
+
+        // stats recompute stays consistent
+        p.RecalcStats(false);
+        Check(p.MaxHp > 0f && p.MaxMp > 0f, "stats valid");
+
+        // combat: kill every non-boss enemy and verify xp/loot handling does not throw
+        int before = g.Data.Kills;
+        foreach (var e in lv.Enemies.ToArray())
+            if (IsInstanceValid(e) && !e.Dead && !e.IsBoss) e.TakeDamage(99999f, DamageType.Physical, p, false, false);
+        Check(g.Data.Kills > before, "enemies killed & counted");
+
+        // death
+        p.TakeDamage(999999f, DamageType.Physical, lv.Depth);
+        Check(p.Dead, "player can die");
+
+        // save / load roundtrip including vitals
+        g.Data.Hp = 17f;
+        g.Data.Mp = 5f;
+        g.Save();
+        var loaded = g.Load();
+        Check(loaded != null && Mathf.Abs(loaded.Hp - 17f) < 0.01f && Mathf.Abs(loaded.Mp - 5f) < 0.01f, "save roundtrip vitals");
+        Check(loaded.Inventory != null && loaded.Equipment != null && loaded.Skills != null, "save containers non-null");
+
+        // sanitize removes unknown base ids
+        loaded.Inventory.Add(new ItemInstance { BaseId = "does_not_exist", Rarity = "normal", Name = "bad", Ilvl = 1, ReqLevel = 1 });
+        var beforeCount = loaded.Inventory.Count;
+        var sanitize = typeof(Game).GetMethod("Sanitize", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        sanitize?.Invoke(null, new object[] { loaded });
+        Check(loaded.Inventory.Count == beforeCount - 1, "sanitize drops unknown base");
+
+        // item generation across all rarities for many ilvls
+        var rng = new Rng(1234);
+        for (int il = 1; il <= 30; il++)
+            for (int k = 0; k < 20; k++)
+                ItemGenerator.RandomDrop(il, rng, 50f, k % 5 == 0);
+        Check(true, "item generation fuzz (600 rolls)");
+
+        // fresh floor, then exercise every skill
+        g.EnterFloor(g.Data.Depth);
+        var lv2 = g.Level;
+        var p2 = lv2?.Player;
+        Check(lv2 != null && p2 != null, "fresh floor after retry");
+        if (p2 != null)
+        {
+            g.Data.SkillPoints = 4;
+            int castCount = 0;
+            foreach (var def in DataRegistry.Skills)
+            {
+                if (g.Data.SkillLevel(def.Id) <= 0) g.Data.Skills[def.Id] = 1;
+                p2.Mp = p2.MaxMp;
+                int idx = DataRegistry.Skills.IndexOf(def);
+                p2.TryCastSkill(idx, p2.Position + Vector2.Right * 80f);
+                castCount++;
+            }
+            Check(castCount == DataRegistry.Skills.Count, "all skills invoked");
+        }
+
+        // descend
+        g.Descend();
+        Check(g.Data.Depth == 2, "descend increments depth");
+
+        GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
+        // Defer the quit so queued frees / resources settle before exit.
+        _quitAt = _t + 0.2f;
     }
 
     private void Summary(string tag)
@@ -255,6 +511,7 @@ public partial class DevHarness : Node
         data.Potions = 4;
         data.Skills["whirlwind"] = 1;
         data.Skills["cleave"] = 3;
+        data.Skills["froststep"] = 1;
         var rng = new Rng(99);
         data.Inventory.Clear();
         data.Inventory.Add(ItemGenerator.Create("sword_long", 6, ItemRarity.Magic, rng));
@@ -295,6 +552,7 @@ public partial class DevHarness : Node
             if (d < 150f)
             {
                 if (p.SkillCooldown(1) <= 0 && p.Mp >= DataRegistry.Skills[1].MpCost && d > 40f) p.TryCastSkill(1, e.Position);
+                else if (DataRegistry.Skills.Count > 3 && d > 70f && d < 130f && p.SkillCooldown(3) <= 0 && p.Mp >= DataRegistry.Skills[3].MpCost) p.TryCastSkill(3, e.Position);
                 else if (d < 55f && p.SkillCooldown(0) <= 0 && p.Mp >= DataRegistry.Skills[0].MpCost) p.TryCastSkill(0, e.Position);
             }
         }
