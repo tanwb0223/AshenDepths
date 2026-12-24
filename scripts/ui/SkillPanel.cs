@@ -31,7 +31,7 @@ public partial class SkillPanel : Control
         {
             float y = 80 + i * RowH;
             _rowRects[i] = new Rect2(WinPos.X + 12, y - 4, WinW - 24, RowH - 4);
-            _plusRects[i] = new Rect2(WinPos.X + WinW - 38, y + 7, 20, 18);
+            _plusRects[i] = new Rect2(WinPos.X + WinW - 38, y + 6, 20, 18);
         }
     }
 
@@ -88,15 +88,15 @@ public partial class SkillPanel : Control
             var rowRect = _rowRects[i];
             DrawRect(rowRect, hov ? new Color(0.12f, 0.1f, 0.19f, 0.8f) : new Color(0.08f, 0.07f, 0.13f, 0.55f));
             DrawRect(new Rect2(rowRect.Position.X, rowRect.Position.Y, rowRect.Size.X, 1), new Color(0.22f, 0.2f, 0.32f, 0.8f));
-            var slot = new Rect2(rx + 4, y + 1, 26, 26);
+            var slot = new Rect2(rx + 4, y + 2, 26, 26);
             PanelKit.DrawSlot(this, slot, false);
             var icon = UiKit.Tex($"ui/{def.Icon}.png");
             DrawTextureRect(icon, new Rect2(slot.Position.X + 1, slot.Position.Y + 1, 24, 24), false, locked ? new Color(0.4f, 0.38f, 0.48f) : Colors.White);
 
             UiKit.DrawText(this, def.Name, rx + 36, y - 2, locked ? UiKit.Muted : UiKit.Gold, 12);
-            string lvlText = locked ? $"等级 {def.UnlockLevel} 解锁" : $"等级 {lvl}/10";
-            UiKit.DrawText(this, lvlText, rx + 36, y + 9, locked ? UiKit.Muted : UiKit.TextCol, 12);
-            UiKit.DrawText(this, $"[{def.Key}] {def.MpCost:0}法力 {def.Cooldown:0.0}秒", rx + 36, y + 21, UiKit.Muted, 12);
+            string lvlText = locked ? $"Lv{def.UnlockLevel}解锁" : $"Lv{lvl}/10";
+            UiKit.DrawText(this, lvlText, rx + 158, y - 2, locked ? UiKit.Muted : UiKit.TextCol, 12, false, 2);
+            UiKit.DrawText(this, $"[{def.Key}] {def.MpCost:0}法力 {def.Cooldown:0.0}秒", rx + 36, y + 12, UiKit.Muted, 12);
 
             var lines = def.Desc.Split('\n');
             for (int k = 0; k < lines.Length && k < 2; k++)
