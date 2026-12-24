@@ -19,6 +19,12 @@
     {"id": "boots_leather", "name": "皮靴", "slot": "boots", "icon": "boots", "tier": 1, "reqLevel": 1, "value": 14, "mods": {"armor": 3}},
     {"id": "belt_sash", "name": "腰带", "slot": "belt", "icon": "belt", "tier": 1, "reqLevel": 1, "value": 14, "mods": {"armor": 3}},
     {"id": "amulet_bone", "name": "骨制护符", "slot": "amulet", "icon": "amulet", "tier": 1, "reqLevel": 1, "value": 30, "mods": {}},
-    {"id": "ring_bronze", "name": "青铜戒指", "slot": "ring", "icon": "ring", "tier": 1, "reqLevel": 1, "value": 25, "mods": {}}
+    {"id": "ring_bronze", "name": "青铜戒指", "slot": "ring", "icon": "ring", "tier": 1, "reqLevel": 1, "value": 25, "mods": {}},
+    {"id": "apprentice_wand", "name": "学徒法杖", "slot": "weapon", "icon": "wand", "tier": 1, "reqLevel": 1, "value": 20, "dmgMin": 3, "dmgMax": 5, "aps": 1.4, "weaponType": "wand", "mods": {"spellPower": 5}},
+    {"id": "short_bow", "name": "短弓", "slot": "weapon", "icon": "sword_short", "tier": 1, "reqLevel": 1, "value": 22, "dmgMin": 4, "dmgMax": 7, "aps": 1.55, "weaponType": "bow", "mods": {}},
+    {"id": "long_bow", "name": "长弓", "slot": "weapon", "icon": "sword_long", "tier": 2, "reqLevel": 5, "value": 60, "dmgMin": 8, "dmgMax": 14, "aps": 1.45, "weaponType": "bow", "mods": {}},
+    {"id": "javelin", "name": "标枪", "slot": "weapon", "icon": "axe_hand", "tier": 1, "reqLevel": 2, "value": 28, "dmgMin": 5, "dmgMax": 10, "aps": 1.7, "weaponType": "javelin", "mods": {}},
+    {"id": "war_spear", "name": "战矛", "slot": "weapon", "icon": "sword_long", "tier": 2, "reqLevel": 5, "value": 58, "dmgMin": 8, "dmgMax": 15, "aps": 1.25, "weaponType": "spear", "mods": {}},
+    {"id": "glaive", "name": "长柄刀", "slot": "weapon", "icon": "greatsword", "tier": 2, "reqLevel": 6, "value": 75, "dmgMin": 10, "dmgMax": 18, "aps": 1.1, "weaponType": "polearm", "mods": {}}
   ]
 }

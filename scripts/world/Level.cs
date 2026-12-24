@@ -22,6 +22,8 @@ public partial class Level : Node2D
     public readonly List<Enemy> Enemies = new();
     public readonly List<Projectile> Projectiles = new();
     public readonly List<Pickup> Pickups = new();
+    public readonly List<Summon> Summons = new();
+    public readonly List<GroundZone> Zones = new();
     public readonly List<Chest> Chests = new();
     public readonly List<Torch> Torches = new();
 
@@ -265,6 +267,8 @@ public partial class Level : Node2D
         Enemies.RemoveAll(e => !IsInstanceValid(e));
         Projectiles.RemoveAll(p => !IsInstanceValid(p));
         Pickups.RemoveAll(p => !IsInstanceValid(p));
+        Summons.RemoveAll(sm => !IsInstanceValid(sm));
+        Zones.RemoveAll(z => !IsInstanceValid(z));
         Chests.RemoveAll(c => !IsInstanceValid(c));
         Torches.RemoveAll(t => !IsInstanceValid(t));
     }
@@ -662,6 +666,57 @@ public partial class Level : Node2D
         return p;
     }
 
+    public Summon SpawnSummon(Player owner, SkillDef def, float damage, DamageType type, float penetration)
+    {
+        foreach (var old in Summons)
+            if (IsInstanceValid(old) && old.SkillId == def.Id) old.QueueFree();
+        Vector2 pos = owner.Position + owner.Facing * 26f;
+        if (Map.IsBlockedAt(pos, 9f)) pos = owner.Position;
+        var sm = new Summon
+        {
+            Level = this,
+            Caster = owner,
+            Kind = string.IsNullOrEmpty(def.SummonKind) ? "turret" : def.SummonKind,
+            SkillId = def.Id,
+            Damage = damage,
+            Type = type,
+            Penetration = penetration,
+            AttackInterval = def.Tick > 0f ? def.Tick : 0.8f,
+            Range = def.Range > 0f ? def.Range : 240f,
+            Speed = def.Speed > 0f ? def.Speed : 110f,
+            Life = def.Duration > 0f ? def.Duration : 15f,
+            ProjectileSprite = type == DamageType.Fire ? "fx/fireball.png" : (type == DamageType.Physical ? "fx/arrow.png" : "fx/bolt.png"),
+            Position = pos,
+            Name = "Summon_" + def.Id,
+        };
+        _entities.AddChild(sm);
+        Summons.Add(sm);
+        return sm;
+    }
+
+    public GroundZone SpawnGroundZone(Player owner, Vector2 pos, float radius, float duration, float tick, float tickDamage, float burstDamage, DamageType type, float penetration, bool burst, float delay)
+    {
+        var z = new GroundZone
+        {
+            Level = this,
+            Caster = owner,
+            Position = pos,
+            Radius = radius,
+            Duration = duration,
+            TickInterval = tick,
+            Damage = tickDamage,
+            BurstDamage = burstDamage,
+            Type = type,
+            Penetration = penetration,
+            Burst = burst,
+            Delay = delay,
+            Name = "GroundZone",
+        };
+        AddChild(z);
+        Zones.Add(z);
+        return z;
+    }
+
     private Vector2 Scatter(Vector2 pos)
     {
         for (int i = 0; i < 8; i++)
@@ -698,11 +753,12 @@ public partial class Level : Node2D
         return p;
     }
 
-    public void DropLoot(Vector2 pos, int ilvl, float magicFind, bool boss, bool elite)
+    public void DropLoot(Vector2 pos, int ilvl, float magicFind, bool boss, bool elite, float goldFind = 0f, float potionFind = 0f)
     {
         if (boss || Rng.Chance(0.72f))
         {
             int amount = Rng.Range(3, 8) * Math.Max(1, ilvl) * (boss ? 14 : elite ? 4 : 1) + (boss ? 80 : 0);
+            amount = Mathf.RoundToInt(amount * (1f + Mathf.Max(0f, goldFind) / 100f));
             DropGold(pos, amount);
         }
         if (boss)
@@ -710,7 +766,7 @@ public partial class Level : Node2D
             DropPotion(pos);
             DropPotion(pos);
         }
-        else if (Rng.Chance(elite ? 0.32f : 0.1f))
+        else if (Rng.Chance(elite ? 0.32f : 0.1f) || (potionFind > 0f && Rng.Chance(potionFind / 100f)))
         {
             DropPotion(pos);
         }
@@ -728,12 +784,16 @@ public partial class Level : Node2D
     {
         Game.I.Data.Kills++;
         var stats = Game.I.Data.ComputeStats();
-        DropLoot(e.Position, e.Mlvl, stats.MagicFind, e.IsBoss, e.Elite);
+        DropLoot(e.Position, e.Mlvl, stats.MagicFind, e.IsBoss, e.Elite, stats.GoldFind, stats.PotionFindPct);
+        if (stats.LifeOnKill > 0f && Player != null && IsInstanceValid(Player) && !Player.Dead)
+            Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + stats.LifeOnKill);
         if (e.IsBoss)
         {
             BossDefeated = true;
             Shake(6f, 0.5f);
-            Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启。", new Color("#ffd84a"));
+            // D2-style quest reward: bosses grant extra skill points
+            Game.I.Data.SkillPoints += 2;
+            Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
             Stairs?.Refresh();
             if (Depth == 3 && !Game.I.Data.DefeatedWarden)
             {

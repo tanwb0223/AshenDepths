@@ -91,6 +91,10 @@ public static class ItemGenerator
         "axe" => "斧",
         "mace" => "锤",
         "wand" => "法杖",
+        "bow" => "弓",
+        "javelin" => "标枪",
+        "spear" => "长矛",
+        "polearm" => "长柄",
         _ => "",
     };
 
@@ -101,6 +105,10 @@ public static class ItemGenerator
         "axe" => "伤害加成 +8%",
         "mace" => "伤害 +2 · 暴击伤害 +10%",
         "wand" => "法术强度 +6 · 法力回复 +0.5/秒",
+        "bow" => "远程武器 · 伤害基于敏捷",
+        "javelin" => "投掷/近战 · 伤害基于敏捷",
+        "spear" => "长柄武器 · 伤害基于敏捷",
+        "polearm" => "长柄武器 · 伤害基于力量",
         _ => "",
     };
 

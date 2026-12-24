@@ -1,0 +1,97 @@
+{
+  "classes": [
+    {
+      "id": "warrior",
+      "name": "灰烬武士",
+      "archetype": "野蛮人原型",
+      "primaryStat": "力量",
+      "desc": "近战坦克与武器输出\n以力量碾碎敌人",
+      "baseStr": 18,
+      "baseDex": 12,
+      "baseVit": 16,
+      "baseEnergy": 8,
+      "hpPerLevel": 10,
+      "mpPerLevel": 2,
+      "starterSkill": "w_bash",
+      "trees": [
+        {
+          "id": "combat",
+          "name": "战斗技能",
+          "color": "#e06a4a"
+        },
+        {
+          "id": "mastery",
+          "name": "战斗精通",
+          "color": "#e0b050"
+        },
+        {
+          "id": "warcry",
+          "name": "呐喊",
+          "color": "#8a9aef"
+        }
+      ]
+    },
+    {
+      "id": "mage",
+      "name": "秘术师",
+      "archetype": "法师原型",
+      "primaryStat": "精力",
+      "desc": "三系元素法术与控场\n以精力驾驭毁灭",
+      "baseStr": 8,
+      "baseDex": 12,
+      "baseVit": 10,
+      "baseEnergy": 18,
+      "hpPerLevel": 5,
+      "mpPerLevel": 6,
+      "starterSkill": "m_fire_bolt",
+      "trees": [
+        {
+          "id": "fire",
+          "name": "火焰法术",
+          "color": "#ff7a3c"
+        },
+        {
+          "id": "lightning",
+          "name": "闪电法术",
+          "color": "#ffe066"
+        },
+        {
+          "id": "cold",
+          "name": "冰霜法术",
+          "color": "#7ad7ff"
+        }
+      ]
+    },
+    {
+      "id": "hunter",
+      "name": "猎影者",
+      "archetype": "亚马逊原型",
+      "primaryStat": "敏捷",
+      "desc": "远程弓箭与标枪\n以敏捷猎杀目标",
+      "baseStr": 12,
+      "baseDex": 18,
+      "baseVit": 14,
+      "baseEnergy": 10,
+      "hpPerLevel": 7,
+      "mpPerLevel": 3,
+      "starterSkill": "h_magic_arrow",
+      "trees": [
+        {
+          "id": "bow",
+          "name": "弓与弩",
+          "color": "#9ae05a"
+        },
+        {
+          "id": "javelin",
+          "name": "标枪与长矛",
+          "color": "#e0c070"
+        },
+        {
+          "id": "passive",
+          "name": "被动与魔法",
+          "color": "#c58cff"
+        }
+      ]
+    }
+  ]
+}

@@ -100,9 +100,9 @@ public partial class Game : Node
         AudioManager.I?.PlayMusic("title");
     }
 
-    public void StartNewGame()
+    public void StartNewGame(string classId = "warrior")
     {
-        Data = SaveData.CreateNew();
+        Data = SaveData.CreateNew(classId);
         Data.FloorSeed = new Random().Next(1, 999999);
         InGame = true;
         _autosaveTimer = 0f;
@@ -110,7 +110,8 @@ public partial class Game : Node
         Ui.HideMenu();
         EnterFloor(1);
         Save();
-        Ui.Hud.AddMessage("欢迎来到灰烬深渊。击败深处的守望者！", new Color("#ffd84a"));
+        var cls = DataRegistry.ClassFor(Data.ClassId);
+        Ui.Hud.AddMessage($"欢迎来到灰烬深渊 · {cls?.Name}！击败深处的守望者！", new Color("#ffd84a"));
         Ui.Hud.AddMessage("WASD 或 鼠标左键 移动 · 点击敌人攻击", new Color("#9a96ac"));
     }
 
@@ -276,7 +277,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 2;
+    public const int SaveVersion = 3;
 
     public SaveData Load()
     {
@@ -298,6 +299,41 @@ public partial class Game : Node
             // Hp/Mp <= 0 means "unspecified" -> spawn at full health; embers start at 0.
             if (d.Hp <= 0f) { d.Hp = -1f; d.Mp = -1f; }
             if (d.Embers < 0) d.Embers = 0;
+            d.Version = 2;
+        }
+        if (d.Version < 3)
+        {
+            // v2 -> v3: class & skill-tree system.
+            // Existing characters become warriors; old generic skills are refunded into
+            // skill points (never lost), while mapped warrior skills keep their ranks.
+            var cls = DataRegistry.ClassFor("warrior");
+            string oldClass = string.IsNullOrEmpty(d.ClassId) || !DataRegistry.ClassMap.ContainsKey(d.ClassId)
+                ? "warrior" : d.ClassId;
+            d.ClassId = oldClass;
+            cls = DataRegistry.ClassFor(d.ClassId);
+            // v2 attributes started from a flat base of 10; preserve allocated points on top of class base
+            d.Strength = cls.BaseStr + Math.Max(0, d.Strength - 10);
+            d.Dexterity = cls.BaseDex + Math.Max(0, d.Dexterity - 10);
+            d.Vitality = cls.BaseVit + Math.Max(0, d.Vitality - 10);
+            d.Energy = cls.BaseEnergy + Math.Max(0, d.Energy - 10);
+
+            var oldSkills = new Dictionary<string, int>(d.Skills ?? new Dictionary<string, int>());
+            d.Skills = new Dictionary<string, int>();
+            int refund = 0;
+            foreach (var kv in oldSkills)
+            {
+                if (kv.Value <= 0) continue;
+                // legacy skill id remap (v2 whirlwind -> warrior w_whirlwind)
+                string mappedId = kv.Key == "whirlwind" ? "w_whirlwind" : kv.Key;
+                if (DataRegistry.SkillMap.TryGetValue(mappedId, out var def) && def.ClassId == d.ClassId)
+                    d.Skills[def.Id] = Math.Clamp(kv.Value, 1, def.MaxRank > 0 ? def.MaxRank : 20);
+                else
+                    refund += kv.Value; // legacy / other-class skill: refund invested points
+            }
+            d.SkillPoints += refund;
+            if (!string.IsNullOrEmpty(cls.StarterSkill) && d.SkillLevel(cls.StarterSkill) <= 0)
+                d.Skills[cls.StarterSkill] = 1;
+            d.Version = 3;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
@@ -349,11 +385,23 @@ public partial class Game : Node
         }
         foreach (var k in badSlots) d.Equipment.Remove(k);
 
+        // validate class & skills: unknown ids are dropped; other-class skills are refunded;
+        // ranks are clamped to the skill's maxRank (20).
+        if (string.IsNullOrEmpty(d.ClassId) || !DataRegistry.ClassMap.ContainsKey(d.ClassId))
+            d.ClassId = DataRegistry.Classes.Count > 0 ? DataRegistry.Classes[0].Id : "warrior";
         var badSkills = new List<string>();
         foreach (var kv in d.Skills)
         {
-            if (!DataRegistry.SkillMap.ContainsKey(kv.Key)) { badSkills.Add(kv.Key); continue; }
-            d.Skills[kv.Key] = Math.Clamp(kv.Value, 0, 10);
+            if (!DataRegistry.SkillMap.TryGetValue(kv.Key, out var def)) { badSkills.Add(kv.Key); continue; }
+            if (!string.IsNullOrEmpty(def.ClassId) && def.ClassId != d.ClassId)
+            {
+                d.SkillPoints += Math.Max(0, kv.Value);
+                badSkills.Add(kv.Key);
+                continue;
+            }
+            if (kv.Value <= 0) { badSkills.Add(kv.Key); continue; }
+            int maxRank = def.MaxRank > 0 ? def.MaxRank : 20;
+            d.Skills[kv.Key] = Math.Min(kv.Value, maxRank);
         }
         foreach (var k in badSkills) d.Skills.Remove(k);
 

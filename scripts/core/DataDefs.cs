@@ -92,6 +92,45 @@ public class MonsterDef
 
 public class MonstersFile { public List<MonsterDef> Monsters; }
 
+public class SkillSynergyDef
+{
+    public string Skill;
+    public float PerRank;
+}
+
+public class ClassTreeDef
+{
+    public string Id;
+    public string Name;
+    public string Color = "#c8a860";
+}
+
+public class ClassDef
+{
+    public string Id;
+    public string Name;
+    public string Archetype;
+    public string PrimaryStat;
+    public string Desc;
+    public int BaseStr = 10, BaseDex = 10, BaseVit = 10, BaseEnergy = 10;
+    public int HpPerLevel = 8;
+    public int MpPerLevel = 2;
+    public string StarterSkill;
+    public List<ClassTreeDef> Trees = new();
+    public string TreeColor(string treeId)
+    {
+        foreach (var t in Trees) if (t.Id == treeId) return t.Color;
+        return "#c8a860";
+    }
+    public string TreeName(string treeId)
+    {
+        foreach (var t in Trees) if (t.Id == treeId) return t.Name;
+        return treeId;
+    }
+}
+
+public class ClassesFile { public List<ClassDef> Classes; }
+
 public class SkillDef
 {
     public string Id;
@@ -99,6 +138,7 @@ public class SkillDef
     public string Icon;
     public string Key;
     public string Desc;
+    // legacy fields (kept for compatibility with older data / generic primitives)
     public string Type;
     public string Sfx;
     public float MpCost;
@@ -111,6 +151,45 @@ public class SkillDef
     public float Duration;
     public float Tick;
     public int UnlockLevel;
+
+    // ---- class / skill-tree extension (v3) ----
+    public string ClassId;
+    public string Tree;
+    public int Row;
+    /// <summary>active | passive | aura | summon</summary>
+    public string Kind = "active";
+    public int MaxRank = 20;
+    public int ReqLevel = 1;
+    public string[] Prereq;
+    public List<SkillSynergyDef> Synergies = new();
+    public string DamageType = "physical";
+    /// <summary>weapon | spell | none</summary>
+    public string Scale = "none";
+    public float WeaponCoeff;
+    /// <summary>Effect engine: melee_strike, melee_arc, leap, projectile, beam, nova, ground_aoe, whirlwind, teleport, debuff_aoe, summon, dash.</summary>
+    public string Effect;
+    public int Hits = 1;
+    public int Count = 1;
+    public float Spread;
+    public float Distance;
+    public float Range;
+    public float Delay;
+    public float Stun;
+    public float Slow;
+    public float Knockback;
+    public bool Fear;
+    public float WeakenPct;
+    public bool Pierce;
+    public bool Homing;
+    public bool UsesAr;
+    public bool Burst;
+    public string SummonKind;
+    public string Sprite;
+    public float DefenseBuffPct;
+    public bool DefenseZero;
+    public bool Frenzy;
+    public Dictionary<string, float> Passive;
+    public Dictionary<string, Dictionary<string, float>> PassiveWeapon;
 }
 
 public class SkillsFile { public List<SkillDef> Skills; }
@@ -185,6 +264,13 @@ public static class DataRegistry
     public static Dictionary<string, ActorMeta> Actors = new();
     public static Dictionary<string, int> IconIndex = new();
     public static CraftingDefs Crafting = new();
+    public static List<ClassDef> Classes = new();
+    public static Dictionary<string, ClassDef> ClassMap = new();
+    public static Dictionary<string, List<SkillDef>> SkillsByClass = new();
+    public static Dictionary<string, Dictionary<string, List<SkillDef>>> SkillsByClassTree = new();
+    public static Dictionary<string, List<SkillDef>> ActiveSkillsByClass = new();
+    public static Dictionary<string, Dictionary<string, int>> ActiveIndexByClassKey = new();
+    public static Dictionary<string, int> SkillIndexMap = new();
     public static bool Loaded;
 
     private static readonly JsonSerializerOptions Opts = new()
@@ -219,14 +305,60 @@ public static class DataRegistry
         Uniques = LoadJson<UniquesFile>("res://data/uniques.json").Uniques;
         foreach (var m in LoadJson<MonstersFile>("res://data/monsters.json").Monsters)
             Monsters[m.Id] = m;
+        Classes = LoadJson<ClassesFile>("res://data/classes.json").Classes;
+        ClassMap.Clear();
+        foreach (var c in Classes) ClassMap[c.Id] = c;
+
         var sf = LoadJson<SkillsFile>("res://data/skills.json");
         Skills = sf.Skills;
         SkillIndexByKey.Clear();
+        SkillMap.Clear();
+        SkillIndexMap.Clear();
+        SkillsByClass.Clear();
+        SkillsByClassTree.Clear();
+        ActiveSkillsByClass.Clear();
+        ActiveIndexByClassKey.Clear();
         for (int i = 0; i < Skills.Count; i++)
         {
-            SkillMap[Skills[i].Id] = Skills[i];
-            var key = KeyFromString(Skills[i].Key);
-            if (key != Key.None) SkillIndexByKey[key] = i;
+            var def = Skills[i];
+            SkillMap[def.Id] = def;
+            SkillIndexMap[def.Id] = i;
+            if (string.IsNullOrEmpty(def.ClassId)) continue;
+            if (!SkillsByClass.TryGetValue(def.ClassId, out var list))
+            {
+                list = new List<SkillDef>();
+                SkillsByClass[def.ClassId] = list;
+                SkillsByClassTree[def.ClassId] = new Dictionary<string, List<SkillDef>>();
+            }
+            list.Add(def);
+            if (!SkillsByClassTree[def.ClassId].TryGetValue(def.Tree, out var tlist))
+            {
+                tlist = new List<SkillDef>();
+                SkillsByClassTree[def.ClassId][def.Tree] = tlist;
+            }
+            tlist.Add(def);
+        }
+        foreach (var kv in SkillsByClassTree)
+            foreach (var t in kv.Value.Values)
+                t.Sort((a, b) => a.Row != b.Row ? a.Row.CompareTo(b.Row) : a.ReqLevel.CompareTo(b.ReqLevel));
+
+        foreach (var cls in Classes)
+        {
+            var actives = new List<SkillDef>();
+            var keyMap = new Dictionary<string, int>();
+            if (SkillsByClass.TryGetValue(cls.Id, out var clsSkills))
+            {
+                foreach (var def in clsSkills)
+                {
+                    if (!IsCastable(def) || string.IsNullOrEmpty(def.Key)) continue;
+                    actives.Add(def);
+                }
+            }
+            actives.Sort((a, b) => KeyOrder(a.Key).CompareTo(KeyOrder(b.Key)));
+            ActiveSkillsByClass[cls.Id] = actives;
+            foreach (var def in actives)
+                keyMap[def.Key] = SkillIndexMap[def.Id];
+            ActiveIndexByClassKey[cls.Id] = keyMap;
         }
         Names = LoadJson<NamesDef>("res://data/names.json");
         Actors = LoadJson<Dictionary<string, ActorMeta>>("res://art/actors/actors.json");
@@ -234,10 +366,94 @@ public static class DataRegistry
         Crafting = LoadJson<CraftingDefs>("res://data/crafting.json");
     }
 
-    private static Key KeyFromString(string s) => s switch
+    private static int KeyOrder(string key) => int.TryParse(key, out int n) ? (n == 0 ? 10 : n) : 99;
+
+    public static bool IsCastable(SkillDef def) => def != null && (def.Kind == "active" || def.Kind == "summon");
+
+    public static ClassDef ClassFor(string classId)
+    {
+        if (!string.IsNullOrEmpty(classId) && ClassMap.TryGetValue(classId, out var c)) return c;
+        return Classes.Count > 0 ? Classes[0] : null;
+    }
+
+    public static List<SkillDef> ClassSkills(string classId)
+        => SkillsByClass.TryGetValue(classId, out var list) ? list : new List<SkillDef>();
+
+    public static List<SkillDef> TreeSkills(string classId, string treeId)
+        => SkillsByClassTree.TryGetValue(classId, out var map) && map.TryGetValue(treeId, out var list) ? list : new List<SkillDef>();
+
+    public static List<SkillDef> ActiveSkills(string classId)
+        => ActiveSkillsByClass.TryGetValue(classId, out var list) ? list : new List<SkillDef>();
+
+    /// <summary>Global index into <see cref="Skills"/> for the given class hotkey string ("1".."9","0"), or -1.</summary>
+    public static int ActiveIndexForKey(string classId, string key)
+    {
+        if (string.IsNullOrEmpty(key)) return -1;
+        if (ActiveIndexByClassKey.TryGetValue(classId, out var map) && map.TryGetValue(key, out int idx)) return idx;
+        if (string.IsNullOrEmpty(classId) && ActiveIndexByClassKey.TryGetValue("warrior", out var wmap) && wmap.TryGetValue(key, out idx)) return idx;
+        return -1;
+    }
+
+    /// <summary>Synergy bonus in percent for a skill from invested points in its synergy partners.</summary>
+    public static float SynergyPercent(SkillDef def, SaveData data)
+    {
+        if (def?.Synergies == null || data == null) return 0f;
+        float total = 0f;
+        foreach (var syn in def.Synergies)
+        {
+            if (syn == null || string.IsNullOrEmpty(syn.Skill)) continue;
+            if (SkillMap.ContainsKey(syn.Skill))
+                total += data.SkillLevel(syn.Skill) * syn.PerRank;
+        }
+        return total;
+    }
+
+    /// <summary>Whether a point can currently be invested in the skill (class, level, prerequisites, max rank).</summary>
+    public static bool CanInvest(SaveData data, SkillDef def, out string reason)
+    {
+        reason = null;
+        if (data == null || def == null) { reason = "无效技能"; return false; }
+        if (!string.IsNullOrEmpty(def.ClassId) && def.ClassId != data.ClassId) { reason = "非本职业技能"; return false; }
+        if (data.Level < def.ReqLevel) { reason = $"需要等级 {def.ReqLevel}"; return false; }
+        int rank = data.SkillLevel(def.Id);
+        if (rank >= (def.MaxRank > 0 ? def.MaxRank : 20)) { reason = "已达等级上限"; return false; }
+        if (rank <= 0 && def.Prereq != null)
+        {
+            foreach (var p in def.Prereq)
+            {
+                if (string.IsNullOrEmpty(p)) continue;
+                if (data.SkillLevel(p) <= 0)
+                {
+                    string pname = SkillMap.TryGetValue(p, out var pd) ? pd.Name : p;
+                    reason = $"前置未满足：{pname}";
+                    return false;
+                }
+            }
+        }
+        if (data.SkillPoints <= 0) { reason = "技能点不足"; return false; }
+        return true;
+    }
+
+    /// <summary>Spends one skill point on a skill, returning true on success.</summary>
+    public static bool InvestSkill(SaveData data, SkillDef def, out string reason)
+    {
+        if (!CanInvest(data, def, out reason)) return false;
+        data.SkillPoints--;
+        data.Skills[def.Id] = data.SkillLevel(def.Id) + 1;
+        return true;
+    }
+
+    public static Key KeyFromString(string s) => s switch
     {
         "0" => Key.Key0, "1" => Key.Key1, "2" => Key.Key2, "3" => Key.Key3, "4" => Key.Key4,
         "5" => Key.Key5, "6" => Key.Key6, "7" => Key.Key7, "8" => Key.Key8, "9" => Key.Key9,
         _ => Key.None,
+    };
+
+    public static string KeyToString(Key k) => k switch
+    {
+        Key.Key0 => "0", Key.Key1 => "1", Key.Key2 => "2", Key.Key3 => "3", Key.Key4 => "4",
+        Key.Key5 => "5", Key.Key6 => "6", Key.Key7 => "7", Key.Key8 => "8", Key.Key9 => "9",
+        _ => null,
     };
 }

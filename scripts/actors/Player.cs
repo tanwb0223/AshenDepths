@@ -60,8 +60,13 @@ public partial class Player : Node2D
     private float _burnTime, _burnDps, _burnTick;
     private float _poisonTime, _poisonDps, _poisonTick;
     private float _chillTime;
+    private int _frenzyStacks;
+    private float _frenzyTime;
+    private float _guardTime, _guardPct;
+    private float _berserkTime;
 
-    public float MoveSpeed => 98f * Stats.MoveSpeed / 100f * (_chillTime > 0f ? 0.8f : 1f);
+    public float MoveSpeed => 98f * Stats.MoveSpeed / 100f * (_chillTime > 0f ? 0.8f : 1f) * (1f + _frenzyStacks * 5f / 100f);
+    public bool IsMoving => _movedThisFrame;
 
     public override void _Ready()
     {
@@ -131,7 +136,8 @@ public partial class Player : Node2D
 
     public float SkillCooldown(int index) => index >= 0 && index < _skillCd.Length ? _skillCd[index] : 0f;
     /// <summary>Seconds between basic attacks (weapon attack speed + attackSpeed bonus).</summary>
-    public float AttackInterval => Mathf.Max(0.2f, 1f / Mathf.Max(0.2f, Stats.WeaponAps * (1f + Stats.AttackSpeed / 100f)));
+    public float AttackInterval => Mathf.Max(0.15f, 1f / Mathf.Max(0.2f, Stats.WeaponAps * (1f + (Stats.AttackSpeed + _frenzyStacks * 8f) / 100f)));
+    public int FrenzyStacks => _frenzyStacks;
     public float AttackCooldownFrac => Mathf.Clamp(_attackCd, 0f, 1f);
     public float PotionCooldown => _potionCd;
     public bool IsWhirling => _whirlTimer > 0;
@@ -158,6 +164,13 @@ public partial class Player : Node2D
         for (int i = 0; i < _skillCd.Length; i++) _skillCd[i] = Mathf.Max(0f, _skillCd[i] - dt);
         _potionCd = Mathf.Max(0f, _potionCd - dt);
         _invulnTimer = Mathf.Max(0f, _invulnTimer - dt);
+        if (_frenzyTime > 0f)
+        {
+            _frenzyTime -= dt;
+            if (_frenzyTime <= 0f) _frenzyStacks = 0;
+        }
+        if (_guardTime > 0f) _guardTime = Mathf.Max(0f, _guardTime - dt);
+        if (_berserkTime > 0f) _berserkTime = Mathf.Max(0f, _berserkTime - dt);
         if (_flash > 0f)
         {
             _flash = Mathf.Max(0f, _flash - dt * 5.5f);
@@ -306,8 +319,9 @@ public partial class Player : Node2D
             if (_whirlTickTimer <= 0f && _whirlDef != null)
             {
                 _whirlTickTimer = Mathf.Max(0.1f, _whirlDef.Tick);
-                var dmg = CalcPhysicalSkill(_whirlDef, _whirlLvl, 0.7f);
-                foreach (var e in Level.EnemiesInRadius(Position, _whirlDef.Radius))
+                var whirlType = Combat.ParseType(_whirlDef.DamageType);
+                var dmg = CalcSkillDamage(_whirlDef, _whirlLvl, whirlType);
+                foreach (var e in Level.EnemiesInRadius(Position, _whirlDef.Radius > 0f ? _whirlDef.Radius : 58f))
                     ApplyPlayerDamage(e, dmg, isSkill: true);
             }
             if (_whirlTimer <= 0f)
@@ -519,7 +533,15 @@ public partial class Player : Node2D
     private float RollWeapon() => Level.Rng.Range(Stats.WeaponMin, Stats.WeaponMax);
 
     /// <summary>防御值（暗黑2 Defense）：供敌人命中判定使用。</summary>
-    public float Defense => Stats != null ? Stats.Armor : 0f;
+    public float Defense
+    {
+        get
+        {
+            if (Stats == null) return 0f;
+            if (_berserkTime > 0f) return 0f;
+            return Stats.Armor * (1f + (_guardTime > 0f ? _guardPct / 100f : 0f));
+        }
+    }
 
     /// <summary>
     /// 暗黑2 武器类型主属性加成：
@@ -531,6 +553,8 @@ public partial class Player : Node2D
         {
             "dagger" => 1f + Stats.Dexterity * 0.012f,
             "wand" => 1f + Stats.Energy * 0.01f,
+            "bow" or "crossbow" or "javelin" or "spear" => 1f + Stats.Dexterity * 0.012f,
+            "polearm" => 1f + Stats.Strength * 0.012f,
             _ => 1f + Stats.Strength * 0.01f,
         };
     }
@@ -546,6 +570,50 @@ public partial class Player : Node2D
     {
         // 增伤独立乘区（More）
         dmg *= 1f + Stats.DamageMore / 100f;
+    }
+
+    public float ElementPct(DamageType type) => type switch
+    {
+        DamageType.Fire => Stats.FireDmgPct,
+        DamageType.Cold => Stats.ColdDmgPct,
+        DamageType.Lightning => Stats.LightningDmgPct,
+        DamageType.Poison => Stats.PoisonDmgPct,
+        _ => 0f,
+    };
+
+    private float SynergyMult(SkillDef def) => 1f + DataRegistry.SynergyPercent(def, Data) / 100f;
+
+    /// <summary>Unified skill damage calculation (weapon-scaled or spell-scaled) with D2 multipliers & synergy.</summary>
+    public DamageInfo CalcSkillDamage(SkillDef def, int lvl, DamageType type, float coeffOverride = -1f, bool rollCrit = true)
+    {
+        bool weaponScale = def.Scale == "weapon";
+        float elem = 1f + ElementPct(type) / 100f;
+        float synergy = SynergyMult(def);
+        float dmg;
+        if (weaponScale)
+        {
+            float coeff = coeffOverride >= 0f ? coeffOverride : (def.WeaponCoeff > 0f ? def.WeaponCoeff : 1f);
+            dmg = (def.Base + def.PerLevel * (lvl - 1)) + RollWeapon() * coeff;
+            dmg *= WeaponStatMultiplier() * (1f + Stats.DamagePct / 100f) * elem * synergy;
+        }
+        else
+        {
+            dmg = (def.Base + def.PerLevel * (lvl - 1) + Stats.SpellPower)
+                  * (1f + Stats.Energy * 0.012f) * (1f + Stats.DamagePct / 100f) * elem * synergy;
+        }
+        dmg *= 1f + Stats.DamageMore / 100f;
+        bool crit = rollCrit && RollCrit();
+        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
+        return new DamageInfo
+        {
+            Amount = dmg,
+            Type = type,
+            IsCrit = crit,
+            IsSkill = true,
+            UsesAr = def.UsesAr,
+            Penetration = Stats.Penetration,
+            CrushingChance = weaponScale ? Stats.CrushingBlow : 0f,
+        };
     }
 
     public DamageInfo CalcBasic()
@@ -566,56 +634,28 @@ public partial class Player : Node2D
     }
 
     public DamageInfo CalcPhysicalSkill(SkillDef def, int lvl, float weaponCoeff)
-    {
-        float dmg = (def.Base + def.PerLevel * (lvl - 1)) + RollWeapon() * weaponCoeff;
-        dmg *= WeaponStatMultiplier() * (1f + Stats.DamagePct / 100f);
-        ApplyCritAndMore(ref dmg);
-        bool crit = RollCrit();
-        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
-        return new DamageInfo
-        {
-            Amount = dmg,
-            Type = DamageType.Physical,
-            IsCrit = crit,
-            IsSkill = true,
-            UsesAr = true,
-            Penetration = Stats.Penetration,
-            CrushingChance = Stats.CrushingBlow,
-        };
-    }
+        => CalcSkillDamage(def, lvl, Combat.ParseType(def.DamageType), weaponCoeff);
 
     public DamageInfo CalcSpellSkill(SkillDef def, int lvl, DamageType type = DamageType.Fire)
-    {
-        float dmg = (def.Base + def.PerLevel * (lvl - 1) + Stats.SpellPower) * (1f + Stats.Energy * 0.012f) * (1f + Stats.DamagePct / 100f);
-        ApplyCritAndMore(ref dmg);
-        bool crit = RollCrit();
-        if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
-        return new DamageInfo
-        {
-            Amount = dmg,
-            Type = type,
-            IsCrit = crit,
-            IsSkill = true,
-            UsesAr = false,
-            Penetration = Stats.Penetration,
-            CrushingChance = 0f, // 压碎打击仅物理命中触发
-        };
-    }
+        => CalcSkillDamage(def, lvl, type);
 
     public void TryCastSkill(int index, Vector2 aimWorld)
     {
         if (Dead || index < 0 || index >= DataRegistry.Skills.Count) return;
         var def = DataRegistry.Skills[index];
+        if (def.ClassId != Data.ClassId) return;
+        if (!DataRegistry.IsCastable(def)) return;
         int lvl = Data.SkillLevel(def.Id);
         if (lvl <= 0)
         {
-            Game.I.Notify($"{def.Name} 尚未解锁（{def.UnlockLevel} 级解锁）", UiKit.Muted);
+            Game.I.Notify($"{def.Name} 尚未学习（需要等级 {def.ReqLevel} 与前置技能）", UiKit.Muted);
             AudioManager.I?.PlaySfx("error", -8f);
             return;
         }
-        if (index < 0 || index >= _skillCd.Length) return;
+        if (index >= _skillCd.Length) return;
         if (_skillCd[index] > 0f) return;
-        if (Mp < def.MpCost)
+        float cost = Mathf.Max(0f, def.MpCost * (1f + Stats.ManaCostPct / 100f));
+        if (Mp < cost)
         {
             Game.I.Notify("法力不足", new Color("#7c9cff"));
             AudioManager.I?.PlaySfx("error", -10f);
@@ -626,28 +666,22 @@ public partial class Player : Node2D
         Vector2 aim = aimWorld - Position;
         if (aim.LengthSquared() < 1f) aim = Facing;
         aim = aim.Normalized();
-        Mp -= def.MpCost;
+        Mp -= cost;
         _skillCd[index] = def.Cooldown;
         Facing = aim;
         StopPath();
         AttackTarget = null;
         Interact = null;
 
-        if (def.Type == "dash")
+        if (def.Effect == "whirlwind")
         {
-            StartDash(def, lvl, aim);
-            return;
-        }
-
-        if (def.Type == "whirlwind")
-        {
-            _whirlTimer = def.Duration;
+            _whirlTimer = def.Duration > 0f ? def.Duration : 1.4f;
             _whirlTickTimer = 0f;
             _whirlDef = def;
             _whirlLvl = lvl;
             if (_whirlFx != null && IsInstanceValid(_whirlFx)) _whirlFx.QueueFree();
             _whirlFx = Level.SpawnFx("fx/whirlwind.png", Position + new Vector2(0, -10), 6, 6, 13f, 0f, 1f, loop: true);
-            AudioManager.I?.PlaySfx(def.Sfx, -3f);
+            AudioManager.I?.PlaySfx(string.IsNullOrEmpty(def.Sfx) ? "whirlwind" : def.Sfx, -3f);
             return;
         }
 
@@ -663,26 +697,290 @@ public partial class Player : Node2D
 
     private void ExecuteSkill(int index, SkillDef def, int lvl, Vector2 aim)
     {
-        switch (def.Type)
+        var type = Combat.ParseType(def.DamageType);
+        switch (def.Effect)
         {
-            case "melee_arc":
+            case "melee_strike": DoMeleeStrike(def, lvl, aim, type); break;
+            case "melee_arc": DoMeleeArc(def, lvl, aim, type); break;
+            case "leap": DoLeap(def, lvl, aim, type); break;
+            case "projectile": DoProjectile(def, lvl, aim, type); break;
+            case "beam": DoBeam(def, lvl, aim, type); break;
+            case "nova": DoNova(def, lvl, aim, type); break;
+            case "ground_aoe": DoGroundAoe(def, lvl, aim, type); break;
+            case "teleport": DoTeleport(def, aim); break;
+            case "debuff_aoe": DoDebuffAoe(def, aim); break;
+            case "summon": DoSummon(def, lvl, aim, type); break;
+            case "dash": StartDash(def, lvl, aim); break;
+        }
+    }
+
+    /// <summary>Development/test helper: executes a skill effect immediately without cost or cooldown.</summary>
+    public void RunSkillEffectForTest(SkillDef def, int lvl, Vector2 aimWorld)
+    {
+        if (def == null) return;
+        Vector2 aim = aimWorld - Position;
+        if (aim.LengthSquared() < 1f) aim = Facing;
+        ExecuteSkill(0, def, Math.Max(1, lvl), aim.Normalized());
+    }
+
+    /// <summary>Development/test helper: clears active cast locks so consecutive test casts can run.</summary>
+    public void ResetCastStateForTest()
+    {
+        _attackTimer = -1f;
+        _whirlTimer = 0f;
+        _dashTimer = 0f;
+        _animLocked = false;
+        if (_skillCd != null) System.Array.Clear(_skillCd, 0, _skillCd.Length);
+    }
+
+    private void PlaySkillSfx(SkillDef def, float db = -4f)
+    {
+        AudioManager.I?.PlaySfx(string.IsNullOrEmpty(def.Sfx) ? "swing" : def.Sfx, db, 0.06f);
+    }
+
+    private void DoMeleeArc(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float radius = def.Radius > 0f ? def.Radius : 64f;
+        float arc = def.Arc > 0f ? def.Arc : 110f;
+        var targets = Level.EnemiesInArc(Position, aim, radius, arc);
+        foreach (var e in targets)
+        {
+            var dmg = CalcSkillDamage(def, lvl, type);
+            float dealt = ApplyPlayerDamage(e, dmg, true);
+            if (dealt > 0f)
             {
-                var dmg = CalcPhysicalSkill(def, lvl, 1.0f);
-                foreach (var e in Level.EnemiesInArc(Position, aim, def.Radius, def.Arc))
-                    ApplyPlayerDamage(e, dmg, isSkill: true);
-                Level.SpawnFx("fx/cleave.png", Position + aim * 12f + new Vector2(0, -10), 4, 4, 16f, aim.Angle(), 1f);
-                AudioManager.I?.PlaySfx(def.Sfx, -3f);
-                break;
-            }
-            case "projectile":
-            {
-                var dmg = CalcSpellSkill(def, lvl);
-                Vector2 start = Position + aim * 16f + new Vector2(0, -10);
-                Level.SpawnProjectile(start, aim * def.Speed, true, dmg.Amount, dmg.Type, dmg.IsCrit, def.Radius, 7f, "fx/fireball.png", 2, 2, 10f, 2.5f);
-                AudioManager.I?.PlaySfx(def.Sfx, -4f);
-                break;
+                if (def.Stun > 0f) e.ApplyStun(def.Stun);
+                if (def.Knockback > 0f) e.Knockback(def.Knockback, e.Position - Position);
             }
         }
+        Level.SpawnFx("fx/cleave.png", Position + aim * 12f + new Vector2(0, -10), 4, 4, 16f, aim.Angle(), 1f);
+        PlaySkillSfx(def);
+    }
+
+    private void DoMeleeStrike(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float radius = def.Radius > 0f ? def.Radius : 60f;
+        var targets = Level.EnemiesInArc(Position, aim, radius, 130f);
+        if (targets.Count == 0 && AttackTarget != null && IsInstanceValid(AttackTarget) && !AttackTarget.Dead
+            && AttackTarget.Position.DistanceTo(Position) <= radius + AttackTarget.Radius)
+            targets.Add(AttackTarget);
+        // keep a stable order by distance
+        for (int i = 0; i < targets.Count; i++)
+            for (int j = i + 1; j < targets.Count; j++)
+                if (targets[j].Position.DistanceSquaredTo(Position) < targets[i].Position.DistanceSquaredTo(Position))
+                    (targets[i], targets[j]) = (targets[j], targets[i]);
+
+        int hits = Math.Max(1, def.Hits);
+        bool anyHit = false;
+        for (int i = 0; i < hits; i++)
+        {
+            Enemy target = targets.Count > 0 ? targets[i % targets.Count] : null;
+            if (target == null || !IsInstanceValid(target) || target.Dead) continue;
+            var dmg = CalcSkillDamage(def, lvl, type);
+            float dealt = ApplyPlayerDamage(target, dmg, true);
+            if (dealt > 0f)
+            {
+                anyHit = true;
+                if (def.Stun > 0f) target.ApplyStun(def.Stun);
+                if (def.Knockback > 0f) target.Knockback(def.Knockback, target.Position - Position);
+            }
+        }
+        if (anyHit)
+        {
+            if (def.Frenzy)
+            {
+                _frenzyStacks = Mathf.Min(3, _frenzyStacks + 1);
+                _frenzyTime = 4f;
+            }
+            if (def.DefenseBuffPct > 0f)
+            {
+                _guardTime = def.Duration > 0f ? def.Duration : 2f;
+                _guardPct = def.DefenseBuffPct;
+            }
+            if (def.DefenseZero)
+                _berserkTime = def.Duration > 0f ? def.Duration : 3f;
+        }
+        Level.SpawnFx("fx/slash.png", Position + aim * 16f + new Vector2(0, -10), 4, 4, 20f, aim.Angle(), 0.9f);
+        PlaySkillSfx(def, -6f);
+    }
+
+    private void DoLeap(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float dist = def.Distance > 0f ? def.Distance : 150f;
+        Vector2 dest = Position;
+        for (float t = dist; t >= 12f; t -= 10f)
+        {
+            Vector2 cand = Position + aim * t;
+            if (!Level.Map.IsBlockedAt(cand, 8f)) { dest = cand; break; }
+        }
+        Position = dest;
+        Facing = aim;
+        float radius = def.Radius > 0f ? def.Radius : 56f;
+        foreach (var e in Level.EnemiesInRadius(Position, radius))
+        {
+            var dmg = CalcSkillDamage(def, lvl, type);
+            float dealt = ApplyPlayerDamage(e, dmg, true);
+            if (dealt > 0f)
+            {
+                if (def.Stun > 0f) e.ApplyStun(def.Stun);
+                if (def.Knockback > 0f) e.Knockback(def.Knockback, e.Position - Position);
+            }
+        }
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, new Color("#e0a050"), loop: true, fadeOut: 0.35f, endScale: radius / 40f);
+        Level.SpawnParticles(Position + new Vector2(0, -6), 12, new Color("#c8a070"), 30f, 110f, 0.45f, 2f, 200f);
+        Level.Shake(2.5f, 0.2f);
+        PlaySkillSfx(def, -3f);
+    }
+
+    private void DoProjectile(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        int count = Mathf.Max(1, def.Count);
+        float spreadRad = Mathf.DegToRad(def.Spread);
+        string sprite;
+        int cols, frames, fps;
+        if (!string.IsNullOrEmpty(def.Sprite))
+        {
+            sprite = def.Sprite;
+            cols = 2; frames = 2; fps = 10;
+        }
+        else if (def.Scale == "weapon")
+        {
+            sprite = "fx/arrow.png"; cols = 1; frames = 1; fps = 1;
+        }
+        else if (type == DamageType.Fire)
+        {
+            sprite = "fx/fireball.png"; cols = 2; frames = 2; fps = 10;
+        }
+        else
+        {
+            sprite = "fx/bolt.png"; cols = 2; frames = 2; fps = 10;
+        }
+        float explodeR = def.Pierce ? 0f : (def.Radius > 0f ? def.Radius : 0f);
+        float hitR = def.Pierce ? 10f : 6f;
+        float speed = def.Speed > 0f ? def.Speed : 240f;
+        for (int i = 0; i < count; i++)
+        {
+            float offset = count == 1 ? 0f : (-spreadRad * 0.5f + spreadRad * i / (count - 1));
+            Vector2 dir = aim.Rotated(offset);
+            var dmg = CalcSkillDamage(def, lvl, type);
+            Vector2 start = Position + dir * 16f + new Vector2(0, -10);
+            var pr = Level.SpawnProjectile(start, dir * speed, true, dmg.Amount, dmg.Type, dmg.IsCrit, explodeR, hitR,
+                sprite, cols, frames, fps, 2.4f);
+            if (pr != null)
+            {
+                pr.Penetration = dmg.Penetration;
+                pr.Pierce = def.Pierce || (Stats.PierceChance > 0f && Level.Rng.Chance(Stats.PierceChance / 100f));
+                pr.Homing = def.Homing;
+                pr.SlowDuration = def.Slow;
+                pr.StunDuration = def.Stun;
+                pr.UsesAr = def.UsesAr;
+            }
+        }
+        PlaySkillSfx(def, -6f);
+    }
+
+    private void DoBeam(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float speed = def.Speed > 0f ? def.Speed : 600f;
+        float range = def.Range > 0f ? def.Range : 220f;
+        float life = Mathf.Clamp(range / speed, 0.05f, 1.5f);
+        var dmg = CalcSkillDamage(def, lvl, type);
+        var pr = Level.SpawnProjectile(Position + new Vector2(0, -10) + aim * 12f, aim * speed, true, dmg.Amount, type,
+            dmg.IsCrit, 0f, def.Radius > 0f ? def.Radius : 10f, string.IsNullOrEmpty(def.Sprite) ? "fx/bolt.png" : def.Sprite, 2, 2, 10f, life);
+        if (pr != null)
+        {
+            pr.Pierce = true;
+            pr.Penetration = dmg.Penetration;
+            pr.UsesAr = false;
+        }
+        PlaySkillSfx(def, -5f);
+    }
+
+    private void DoNova(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float radius = def.Radius > 0f ? def.Radius : 80f;
+        var dmg = CalcSkillDamage(def, lvl, type);
+        foreach (var e in Level.EnemiesInRadius(Position, radius))
+        {
+            float dealt = ApplyPlayerDamage(e, dmg, true);
+            if (dealt > 0f && IsInstanceValid(e) && !e.Dead)
+            {
+                if (def.Slow > 0f) e.ApplySlow(def.Slow);
+                if (def.Stun > 0f) e.ApplyStun(def.Stun);
+            }
+        }
+        Color col = Combat.TypeColor(type);
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, col, loop: true, fadeOut: 0.3f, endScale: radius / 36f);
+        Level.SpawnParticles(Position + new Vector2(0, -8), 16, col, 40f, 140f, 0.4f, 2f, 30f);
+        Level.Shake(2f, 0.16f);
+        PlaySkillSfx(def, -4f);
+    }
+
+    private void DoGroundAoe(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        float range = def.Range > 0f ? def.Range : 140f;
+        Vector2 target = Position + aim * range;
+        if (Level.Map.IsBlockedAt(target, 8f))
+        {
+            for (float t = range; t >= 10f; t -= 10f)
+            {
+                Vector2 cand = Position + aim * t;
+                if (!Level.Map.IsBlockedAt(cand, 8f)) { target = cand; break; }
+            }
+        }
+        var dmg = CalcSkillDamage(def, lvl, type);
+        float tickDamage = def.Burst ? dmg.Amount * 0.25f : dmg.Amount;
+        float burstDamage = def.Burst ? dmg.Amount : 0f;
+        float radius = def.Radius > 0f ? def.Radius : 48f;
+        float duration = def.Duration > 0f ? def.Duration : 4f;
+        float tick = def.Tick > 0f ? def.Tick : 0.5f;
+        Level.SpawnGroundZone(this, target, radius, duration, tick, tickDamage, burstDamage, type, Stats.Penetration, def.Burst, def.Delay);
+        PlaySkillSfx(def, -5f);
+    }
+
+    private void DoTeleport(SkillDef def, Vector2 aim)
+    {
+        float dist = def.Distance > 0f ? def.Distance : 150f;
+        Vector2 dest = Position;
+        for (float t = dist; t >= 12f; t -= 10f)
+        {
+            Vector2 cand = Position + aim * t;
+            if (!Level.Map.IsBlockedAt(cand, 8f)) { dest = cand; break; }
+        }
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#9a8aff"), loop: true, fadeOut: 0.25f, endScale: 1.5f);
+        Position = dest;
+        Facing = aim;
+        StopPath();
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#9a8aff"), loop: true, fadeOut: 0.3f, endScale: 1.7f);
+        Level.SpawnParticles(Position + new Vector2(0, -8), 8, new Color("#b090ff"), 20f, 70f, 0.4f, 2f, -20f);
+        PlaySkillSfx(def, -5f);
+    }
+
+    private void DoDebuffAoe(SkillDef def, Vector2 aim)
+    {
+        float radius = def.Radius > 0f ? def.Radius : 130f;
+        float synergy = SynergyMult(def);
+        foreach (var e in Level.EnemiesInRadius(Position, radius))
+        {
+            if (e == null || !IsInstanceValid(e) || e.Dead) continue;
+            if (def.Fear) e.ApplyFear(def.Duration > 0f ? def.Duration : 3f);
+            if (def.Slow > 0f) e.ApplySlow(def.Slow);
+            if (def.WeakenPct > 0f)
+                e.ApplyWeaken(def.Duration > 0f ? def.Duration : 6f, Mathf.Min(60f, def.WeakenPct * synergy));
+            if (def.Stun > 0f) e.ApplyStun(def.Stun);
+        }
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, new Color("#ffb040"), loop: true, fadeOut: 0.35f, endScale: radius / 38f);
+        Level.Shake(2f, 0.15f);
+        PlaySkillSfx(def, -3f);
+    }
+
+    private void DoSummon(SkillDef def, int lvl, Vector2 aim, DamageType type)
+    {
+        var dmg = CalcSkillDamage(def, lvl, type);
+        Level.SpawnSummon(this, def, dmg.Amount, type, Stats.Penetration);
+        Color col = string.IsNullOrEmpty(def.SummonKind) || def.SummonKind == "turret" ? new Color("#ff9a3c") : new Color("#e8d070");
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.6f, col, loop: true, fadeOut: 0.35f, endScale: 1.8f);
+        PlaySkillSfx(def, -4f);
     }
 
     private void StartDash(SkillDef def, int lvl, Vector2 aim)
@@ -701,7 +999,7 @@ public partial class Player : Node2D
         AttackTarget = null;
         Interact = null;
         Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#7ad7ff"), loop: true, fadeOut: 0.3f, endScale: 1.6f);
-        AudioManager.I?.PlaySfx(def.Sfx, -4f);
+        PlaySkillSfx(def, -4f);
     }
 
     private void UpdateDash(float dt)
@@ -712,12 +1010,12 @@ public partial class Player : Node2D
         bool moved = TryMove(_dashDir * _dashSpeed * dt);
         if (_dashDef != null)
         {
-            var dmg = CalcSpellSkill(_dashDef, _dashLvl, DamageType.Cold);
+            var dmg = CalcSkillDamage(_dashDef, _dashLvl, DamageType.Cold);
             foreach (var e in Level.EnemiesInRadius(Position, _dashDef.Radius))
             {
                 if (e == null || !IsInstanceValid(e) || e.Dead || _dashHit.Contains(e)) continue;
                 _dashHit.Add(e);
-                ApplyPlayerDamage(e, dmg, isSkill: true);
+                ApplyPlayerDamage(e, dmg, true);
             }
         }
         Level.SpawnParticles(Position + new Vector2(0, -8), 2, new Color("#8ad8ff"), 8f, 36f, 0.35f, 2f, -20f);
@@ -729,22 +1027,42 @@ public partial class Player : Node2D
         }
     }
 
-    public void ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill)
+    public float ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill)
     {
-        if (e == null || !IsInstanceValid(e) || e.Dead) return;
-        // 暗黑2 命中判定：普攻/物理技能需要过 AR vs 防御；法术自动命中
+        if (e == null || !IsInstanceValid(e) || e.Dead) return 0f;
+        // 暗黑2 命中判定：普攻/物理武器技能需要过 AR vs 防御；法术自动命中
         if (dmg.UsesAr && !e.RollHitFromPlayer(this))
         {
             Level.FloatingText(e.Position + new Vector2(0, -e.Def.Size * 16f), "未命中", UiKit.Muted, 12);
-            return;
+            return 0f;
         }
         float dealt = e.TakeDamage(dmg.Amount, dmg.Type, this, dmg.IsCrit, isSkill, dmg.Penetration, dmg.CrushingChance);
         if (dealt > 0f)
         {
             if (Stats.LifeLeech > 0f) Hp = Mathf.Min(MaxHp, Hp + dealt * Stats.LifeLeech / 100f);
             if (Stats.ManaLeech > 0f) Mp = Mathf.Min(MaxMp, Mp + dealt * Stats.ManaLeech / 100f);
+            if (Stats.StunChance > 0f && dmg.Type == DamageType.Physical && IsInstanceValid(e) && !e.Dead
+                && Level.Rng.Chance(Stats.StunChance / 100f))
+                e.ApplyStun(0.7f);
         }
+        return dealt;
     }
+
+    /// <summary>Passive avoidance (Dodge / Avoid / Evade) rolled before block.</summary>
+    private bool RollAvoid(float baseChance)
+    {
+        float chance = baseChance + (_movedThisFrame ? Stats.EvadeChance : 0f);
+        if (chance <= 0f || Level == null || Level.Rng == null) return false;
+        if (Level.Rng.Chance(Mathf.Clamp(chance, 0f, 75f) / 100f))
+        {
+            Level.FloatingText(Position + new Vector2(0, -32), "闪避", new Color("#9ad0ff"), 12);
+            return true;
+        }
+        return false;
+    }
+
+    public bool TryAvoidMelee() => Stats != null && RollAvoid(Stats.DodgeChance);
+    public bool TryAvoidProjectile() => Stats != null && RollAvoid(Stats.AvoidChance);
 
     /// <summary>暗黑2 格挡：副手有盾时按格挡几率完全抵消一次攻击。</summary>
     public bool TryBlock()
@@ -794,6 +1112,19 @@ public partial class Player : Node2D
         resist[(int)DamageType.Magic] = Stats.ResMagic;
         float final = Combat.MitigateDamage(amount, type, resist, 0f, playerTarget: true);
         if (final <= 0f) return;
+        // Energy Shield aura: absorb part of the damage with mana
+        if (Stats.ManaAbsorbPct > 0f && Mp > 0f)
+        {
+            float absorb = Mathf.Min(Mp, final * Stats.ManaAbsorbPct / 100f);
+            Mp -= absorb;
+            final -= absorb;
+            if (final <= 0.01f)
+            {
+                Level.FloatingText(Position + new Vector2(0, -32), "护盾吸收", new Color("#7c9cff"), 12);
+                return;
+            }
+            final = Mathf.Max(1f, Mathf.Round(final));
+        }
         Hp -= final;
         _flash = 1f;
         if (type == DamageType.Fire)
@@ -926,14 +1257,6 @@ public partial class Player : Node2D
             Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.5f, UiKit.Gold, loop: true, fadeOut: 0.7f, endScale: 2.6f);
             Level.FloatingText(Position + new Vector2(0, -42), "升级！", UiKit.Gold, 24);
             Game.I.Notify($"等级提升至 {Data.Level} 级！获得 5 点属性点与 1 点技能点。", UiKit.Gold);
-            foreach (var def in DataRegistry.Skills)
-            {
-                if (def.UnlockLevel == Data.Level && Data.SkillLevel(def.Id) == 0)
-                {
-                    Data.Skills[def.Id] = 1;
-                    Game.I.Notify($"解锁新技能：{def.Name}！", UiKit.Gold);
-                }
-            }
         }
     }
 
@@ -947,10 +1270,15 @@ public partial class Player : Node2D
         {
             var aim = GetGlobalMousePosition();
             Key key = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-            if (DataRegistry.SkillIndexByKey.TryGetValue(key, out int skillIdx))
+            string keyStr = DataRegistry.KeyToString(key);
+            if (keyStr != null)
             {
-                TryCastSkill(skillIdx, aim);
-                return;
+                int skillIdx = DataRegistry.ActiveIndexForKey(Data.ClassId, keyStr);
+                if (skillIdx >= 0)
+                {
+                    TryCastSkill(skillIdx, aim);
+                    return;
+                }
             }
             if (key == Key.Q) DrinkPotion();
         }

@@ -98,6 +98,12 @@ public static class HeroSprite
                 case "axe_battle": g.WeaponKind = "axe"; g.WeaponScale = 1.08f; g.WeaponTier = 3; break;
                 case "mace": g.WeaponKind = "mace"; g.WeaponScale = 0.92f; g.WeaponTier = 2; break;
                 case "wand": g.WeaponKind = "wand"; g.WeaponScale = 0.95f; g.WeaponTier = 2; break;
+                case "apprentice_wand": g.WeaponKind = "wand"; g.WeaponScale = 0.9f; g.WeaponTier = 1; break;
+                case "short_bow": g.WeaponKind = "bow"; g.WeaponScale = 0.9f; g.WeaponTier = 1; break;
+                case "long_bow": g.WeaponKind = "bow"; g.WeaponScale = 1.05f; g.WeaponTier = 2; break;
+                case "javelin": g.WeaponKind = "spear"; g.WeaponScale = 0.8f; g.WeaponTier = 1; break;
+                case "war_spear": g.WeaponKind = "spear"; g.WeaponScale = 1.05f; g.WeaponTier = 2; break;
+                case "glaive": g.WeaponKind = "axe"; g.WeaponScale = 1.05f; g.WeaponTier = 2; break;
                 default: g.WeaponKind = "sword"; g.WeaponScale = 1f; g.WeaponTier = 1; break;
             }
             if (g.WeaponTier >= 2)
@@ -355,6 +361,8 @@ public static class HeroSprite
                 case "axe": DrawAxe(P, g, hx, hy2, tx, ty); break;
                 case "mace": DrawMace(P, g, hx, hy2, tx, ty); break;
                 case "wand": DrawWand(P, g, hx, hy2, tx, ty); break;
+                case "bow": DrawBow(P, g, hx, hy2, tx, ty); break;
+                case "spear": DrawSpear(P, g, hx, hy2, tx, ty); break;
             }
             // hand on top of grip
             P.Rect(MathF.Round(hx), MathF.Round(hy2), MathF.Round(hx) + 1, MathF.Round(hy2) + 1, g.Glove);
@@ -648,6 +656,37 @@ public static class HeroSprite
         P.Put(tx - 2.4f, ty + 1f, g.MetalD);
         P.Put(tx + 2.4f, ty + 1f, g.MetalD);
         P.Put(tx, ty - 2.6f, g.MetalD);
+    }
+
+    private static void DrawBow(Pen P, Gear g, float hx, float hy, float tx, float ty)
+    {
+        float dx = tx - hx, dy = ty - hy;
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        if (len < 0.001f) return;
+        float ux = dx / len, uy = dy / len;
+        float px = -uy, py = ux;
+        // bow limbs curve around the hand
+        Vector2 mid = new Vector2(hx, hy) + new Vector2(ux, uy) * len * 0.35f;
+        Vector2 top = new Vector2(hx, hy) + new Vector2(ux, uy) * len * 0.8f + new Vector2(px, py) * 4f;
+        Vector2 bot = new Vector2(hx, hy) + new Vector2(ux, uy) * len * 0.8f - new Vector2(px, py) * 4f;
+        P.Line(mid.X, mid.Y, top.X, top.Y, g.Wood, 2);
+        P.Line(mid.X, mid.Y, top.X, top.Y, g.WoodL, 1);
+        P.Line(mid.X, mid.Y, bot.X, bot.Y, g.Wood, 2);
+        P.Line(top.X, top.Y, bot.X, bot.Y, C("#c8ccd8"), 1);
+        P.Put(top.X, top.Y, g.HasAccent ? g.Accent : g.MetalL);
+        P.Put(bot.X, bot.Y, g.HasAccent ? g.Accent : g.MetalL);
+    }
+
+    private static void DrawSpear(Pen P, Gear g, float hx, float hy, float tx, float ty)
+    {
+        float dx = tx - hx, dy = ty - hy;
+        float len = MathF.Sqrt(dx * dx + dy * dy);
+        if (len < 0.001f) return;
+        float ux = dx / len, uy = dy / len;
+        P.Line(hx - ux * 4f, hy - uy * 4f, tx - ux * 4f, ty - uy * 4f, g.Wood, 1);
+        P.Line(hx, hy, tx, ty, g.Blade, 1);
+        P.Line(hx, hy, tx, ty, g.BladeL, 1);
+        P.Put(tx, ty, g.HasAccent ? g.Accent : g.BladeL);
     }
 
     // ------------------------------------------------------------------ pixel helpers

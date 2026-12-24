@@ -21,6 +21,7 @@ public partial class DevHarness : Node
     private float _botMoveTimer;
     private int _devDepth = 1;
     private bool _give;
+    private string _cliClass = "warrior";
 
     public static string[] Args()
     {
@@ -39,7 +40,8 @@ public partial class DevHarness : Node
                 a.StartsWith("--depth=") || a.StartsWith("--hover=") || a.StartsWith("--cast=") ||
                 a.StartsWith("--kill=") || a.StartsWith("--tp=") || a.StartsWith("--dieat=") ||
                 a.StartsWith("--saveat=") || a.StartsWith("--descendat=") || a.StartsWith("--mouse=") ||
-                a.StartsWith("--click=") || a.StartsWith("--drag=") || a.StartsWith("--key=")) return true;
+                a.StartsWith("--click=") || a.StartsWith("--drag=") || a.StartsWith("--key=") ||
+                a.StartsWith("--class=")) return true;
         }
         return false;
     }
@@ -57,6 +59,7 @@ public partial class DevHarness : Node
                 _events.Add((_startAt + 0.4f, "smoke"));
             }
             if (a == "--give") _give = true;
+            if (a.StartsWith("--class=")) _cliClass = a.Substring(8);
             if (a == "--continue") _events.Add((_startAt, "continue"));
             if (a.StartsWith("--hover=")) _events.Add((0.1f, "hover:" + a.Substring(8)));
             if (a.StartsWith("--dieat=") && float.TryParse(a.Substring(8), NumberStyles.Float, CultureInfo.InvariantCulture, out float dt2)) _events.Add((dt2, "die"));
@@ -178,7 +181,7 @@ public partial class DevHarness : Node
         GD.Print("EVENT " + what + " @" + _t.ToString("0.00"));
         if (what == "start")
         {
-            Game.I.StartNewGame();
+            Game.I.StartNewGame(_cliClass);
             if (_give) GiveTestItems();
             if (_devDepth > 1)
             {
@@ -297,6 +300,7 @@ public partial class DevHarness : Node
             else if (panel == "char") ui.Character.Visible = true;
             else if (panel == "skill") ui.Skills.Visible = true;
             else if (panel == "craft") ui.Craft.Visible = true;
+            else if (panel == "class") ui.Menu.OpenClassSelect();
             else if (panel == "settings") ui.OpenSettings();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
@@ -418,8 +422,54 @@ public partial class DevHarness : Node
         var lv = g.Level;
         var p = lv.Player;
 
-        // every skill hotkey maps to a skill definition
-        Check(DataRegistry.SkillIndexByKey.Count == DataRegistry.Skills.Count, "skill hotkeys mapped");
+        // ---- class / skill-tree data integrity (3 classes x 3 trees x 10 skills = 90) ----
+        Check(DataRegistry.Classes.Count == 3 && DataRegistry.Skills.Count == 90, "3 classes / 90 skills loaded");
+        bool treesOk = true, refsOk = true, keysOk = true, kindsOk = true;
+        foreach (var cls in DataRegistry.Classes)
+        {
+            if (cls.Trees == null || cls.Trees.Count != 3) treesOk = false;
+            var cskills = DataRegistry.ClassSkills(cls.Id);
+            if (cskills.Count != 30) treesOk = false;
+            foreach (var tr in cls.Trees ?? new System.Collections.Generic.List<ClassTreeDef>())
+                if (DataRegistry.TreeSkills(cls.Id, tr.Id).Count != 10) treesOk = false;
+            var keySet = new HashSet<string>();
+            int activeCount = 0;
+            foreach (var def in cskills)
+            {
+                if (def.MaxRank != 20) kindsOk = false;
+                if (def.Kind != "active" && def.Kind != "passive" && def.Kind != "aura" && def.Kind != "summon") kindsOk = false;
+                if (def.Prereq != null)
+                    foreach (var pr in def.Prereq)
+                        if (!DataRegistry.SkillMap.ContainsKey(pr) || DataRegistry.SkillMap[pr].ClassId != cls.Id) refsOk = false;
+                if (def.Synergies != null)
+                    foreach (var sy in def.Synergies)
+                        if (!DataRegistry.SkillMap.ContainsKey(sy.Skill) || DataRegistry.SkillMap[sy.Skill].ClassId != cls.Id) refsOk = false;
+                if (def.Kind == "passive" && (def.Passive == null && (def.PassiveWeapon == null || def.PassiveWeapon.Count == 0))) kindsOk = false;
+                if (def.Kind == "active" || def.Kind == "summon")
+                {
+                    activeCount++;
+                    if (string.IsNullOrEmpty(def.Key) || !keySet.Add(def.Key)) keysOk = false;
+                }
+            }
+            if (activeCount > 10) keysOk = false;
+            if (DataRegistry.ActiveSkills(cls.Id).Count != activeCount) keysOk = false;
+            if (DataRegistry.ActiveIndexForKey(cls.Id, "1") < 0) keysOk = false;
+        }
+        Check(treesOk, "class trees: 3 classes x 3 trees x 10 skills");
+        Check(refsOk, "all prereq/synergy ids valid and same class");
+        Check(keysOk, "active hotkeys mapped per class (<=10)");
+        Check(kindsOk, "maxRank=20 and passive/aura data valid");
+
+        // three class creation & base attributes
+        bool clsCreateOk = true;
+        foreach (var cls in DataRegistry.Classes)
+        {
+            var cd0 = SaveData.CreateNew(cls.Id);
+            if (cd0.ClassId != cls.Id || cd0.Strength != cls.BaseStr || cd0.Dexterity != cls.BaseDex
+                || cd0.Vitality != cls.BaseVit || cd0.Energy != cls.BaseEnergy
+                || cd0.SkillLevel(cls.StarterSkill) != 1) clsCreateOk = false;
+        }
+        Check(clsCreateOk, "three classes created with base attributes & starter skill");
 
         // panels open/close
         ui.Inventory.Visible = true;
@@ -456,12 +506,81 @@ public partial class DevHarness : Node
         sanitize?.Invoke(null, new object[] { loaded });
         Check(loaded.Inventory.Count == beforeCount - 1, "sanitize drops unknown base");
 
-        // version migration (v1 -> v2) repairs old saves instead of crashing
+        // version migration (v1 -> v3) repairs old saves instead of crashing
         var oldSave = new SaveData { Version = 1, Hp = 0f, Embers = -5, Inventory = null, Equipment = null, Skills = null };
         var migrate = typeof(Game).GetMethod("Migrate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         migrate?.Invoke(null, new object[] { oldSave });
         sanitize?.Invoke(null, new object[] { oldSave });
-        Check(oldSave.Version == Game.SaveVersion && oldSave.Hp < 0f && oldSave.Embers == 0 && oldSave.Inventory != null && oldSave.Equipment != null && oldSave.Skills != null, "save migration v1 -> v2");
+        Check(oldSave.Version == Game.SaveVersion && oldSave.Hp < 0f && oldSave.Embers == 0 && oldSave.Inventory != null && oldSave.Equipment != null && oldSave.Skills != null && oldSave.ClassId == "warrior", "save migration v1 -> v3");
+
+        // v2 -> v3: classes + skill trees, invested points preserved (refunded or kept), attributes rebased
+        var v2 = new SaveData
+        {
+            Version = 2, Strength = 13, Dexterity = 10, Vitality = 12, Energy = 10, SkillPoints = 1, Hp = 50f, Mp = 20f,
+            Skills = new Dictionary<string, int> { ["cleave"] = 2, ["fireball"] = 3, ["froststep"] = 1, ["whirlwind"] = 2 },
+            Inventory = new List<ItemInstance>(), Equipment = new Dictionary<string, ItemInstance>(),
+        };
+        migrate?.Invoke(null, new object[] { v2 });
+        sanitize?.Invoke(null, new object[] { v2 });
+        var wcls = DataRegistry.ClassFor("warrior");
+        Check(v2.Version == 3 && v2.ClassId == "warrior"
+              && v2.SkillLevel("w_whirlwind") == 2 && v2.SkillLevel("w_bash") == 1
+              && !v2.Skills.ContainsKey("whirlwind") && !v2.Skills.ContainsKey("cleave") && !v2.Skills.ContainsKey("fireball") && !v2.Skills.ContainsKey("froststep")
+              && v2.SkillPoints == 7
+              && v2.Strength == wcls.BaseStr + 3 && v2.Vitality == wcls.BaseVit + 2,
+            "save migration v2 -> v3 preserves invested skill points & attributes");
+
+        // sanitize clamps rank to 20 and drops/refunds invalid skills
+        var rankCap = SaveData.CreateNew("warrior");
+        rankCap.Skills["w_bash"] = 99;
+        rankCap.Skills["unknown_skill_xyz"] = 5;
+        rankCap.Skills["fireball"] = 4; // mage skill in warrior save -> refunded
+        int spBefore = rankCap.SkillPoints;
+        sanitize?.Invoke(null, new object[] { rankCap });
+        Check(rankCap.SkillLevel("w_bash") == 20 && !rankCap.Skills.ContainsKey("unknown_skill_xyz")
+              && !rankCap.Skills.ContainsKey("fireball") && rankCap.SkillPoints == spBefore + 4,
+            "sanitize clamps rank 20 & refunds wrong-class skills");
+
+        // prerequisite & synergy rules
+        var prD = SaveData.CreateNew("warrior");
+        prD.Level = 4;
+        prD.SkillPoints = 20;
+        prD.Skills.Clear();
+        prD.Skills["w_bash"] = 1;
+        Check(!DataRegistry.CanInvest(prD, DataRegistry.SkillMap["w_whirlwind"], out _), "prereq/level blocks w_whirlwind");
+        prD.Level = 20;
+        Check(!DataRegistry.CanInvest(prD, DataRegistry.SkillMap["w_whirlwind"], out string prReason) && prReason.Contains("前置"), "prereq blocks w_whirlwind at level 20");
+        prD.Skills["w_frenzy"] = 1;
+        Check(DataRegistry.CanInvest(prD, DataRegistry.SkillMap["w_whirlwind"], out _), "prerequisite unlocks w_whirlwind");
+        prD.Skills["w_bash"] = 20;
+        Check(!DataRegistry.CanInvest(prD, DataRegistry.SkillMap["w_bash"], out string capReason) && capReason.Contains("上限"), "max rank 20 enforced");
+        prD.Skills["w_concentrate"] = 3;
+        prD.Skills["w_berserk"] = 2;
+        float synW = DataRegistry.SynergyPercent(DataRegistry.SkillMap["w_bash"], prD);
+        Check(Mathf.Abs(synW - (3 * 8f + 2 * 5f)) < 0.01f && prD.SkillLevel("w_bash") == 20, "synergy computed without adding ranks");
+        Check(DataRegistry.SynergyPercent(DataRegistry.SkillMap["w_double_swing"], prD) == 12f, "synergy from w_frenzy rank 1");
+
+        // passive / weapon mastery / single active aura
+        var stD = SaveData.CreateNew("warrior");
+        stD.Level = 10;
+        stD.Skills.Clear();
+        stD.Skills["w_sword_mastery"] = 10;
+        stD.Skills["w_iron_skin"] = 4;
+        var stSword = stD.ComputeStats();
+        Check(stSword.DamagePct >= 20f - 0.01f && stSword.DeadlyStrike >= 4f - 0.01f && stSword.AttackRating >= 200f - 0.01f
+              && Mathf.Abs(stSword.Armor - 12f) < 0.01f, "passive mastery & defense stats applied");
+        stD.Equipment["weapon"] = ItemGenerator.Create("axe_battle", 8, ItemRarity.Normal, new Rng(3));
+        var stAxe = stD.ComputeStats();
+        Check(stSword.DamagePct - stAxe.DamagePct >= 11.9f && stSword.AttackRating - stAxe.AttackRating >= 119f, "weapon mastery is weapon-type conditional");
+
+        var auraA = SaveData.CreateNew("warrior");
+        auraA.Skills.Clear(); auraA.Skills["w_shout"] = 4;
+        var auraB = SaveData.CreateNew("warrior");
+        auraB.Skills.Clear(); auraB.Skills["w_battle_orders"] = 2;
+        var auraBoth = SaveData.CreateNew("warrior");
+        auraBoth.Skills.Clear(); auraBoth.Skills["w_shout"] = 4; auraBoth.Skills["w_battle_orders"] = 2;
+        var sA = auraA.ComputeStats(); var sB = auraB.ComputeStats(); var sBoth = auraBoth.ComputeStats();
+        Check(sBoth.MaxHp == sA.MaxHp && sBoth.Armor == sA.Armor && sB.MaxHp > sA.MaxHp, "only strongest aura is active");
 
         // sanitize drops unknown affix rolls / removed stat keys on items
         var badItem = ItemGenerator.Create("sword_short", 5, ItemRarity.Magic, new Rng(9));
@@ -527,14 +646,15 @@ public partial class DevHarness : Node
         // equipment comparison simulation
         var cmp = g.Data.ComputeStatsWith(ItemGenerator.Create("axe_battle", 8, ItemRarity.Rare, crng));
         Check(cmp.WeaponAps > 0f && g.Data.ComputeStatsWith(null) != null, "comparison stats simulation");
-        // attribute / skill point reset (respec)
-        var rs = SaveData.CreateNew();
+        // attribute / skill point reset (respec) uses class base attributes
+        var rs = SaveData.CreateNew("mage");
+        var mcls = DataRegistry.ClassFor("mage");
         rs.StatPoints = 5; rs.Strength += 3; rs.Vitality += 2; rs.StatPoints -= 5;
         int refundStats = rs.ResetAttributes();
-        Check(refundStats == 5 && rs.StatPoints == 5 && rs.Strength == 10 && rs.Vitality == 10, "respec: attributes refunded");
-        rs.Skills["cleave"] = 4; rs.Skills["fireball"] = 1; rs.Skills["whirlwind"] = 3;
+        Check(refundStats == 5 && rs.StatPoints == 5 && rs.Strength == mcls.BaseStr && rs.Vitality == mcls.BaseVit, "respec: attributes refunded to class base");
+        rs.Skills["m_fire_bolt"] = 4; rs.Skills["fireball"] = 3; rs.Skills["m_meteor"] = 2;
         int refundSkills = rs.ResetSkills();
-        Check(refundSkills == 5 && rs.SkillPoints == 5 && rs.SkillLevel("cleave") == 1 && rs.SkillLevel("whirlwind") == 1 && rs.SkillLevel("fireball") == 1, "respec: skills refunded (keeps unlock rank 1)");
+        Check(refundSkills == 8 && rs.SkillPoints == 8 && rs.SkillLevel("m_fire_bolt") == 1 && rs.SkillLevel("fireball") == 0 && rs.SkillLevel("m_meteor") == 0, "respec: skills refunded (starter rank 1 kept, others cleared)");
         Check(SaveData.RespecCost(1) > 0, "respec cost defined");
 
         // visual equipment layers
@@ -547,24 +667,30 @@ public partial class DevHarness : Node
         var skin = HeroSprite.Get(sd);
         Check(skin != null && skin.GetWidth() == HeroSprite.Cell * HeroSprite.Cols && skin.GetHeight() == HeroSprite.Cell * HeroSprite.Rows, "hero sprite generated for equipment variants");
 
-        // fresh floor, then exercise every skill
+        // fresh floor, then exercise every active/summon skill effect for all three classes
         g.EnterFloor(g.Data.Depth);
         var lv2 = g.Level;
         var p2 = lv2?.Player;
         Check(lv2 != null && p2 != null, "fresh floor after retry");
         if (p2 != null)
         {
-            g.Data.SkillPoints = 4;
-            int castCount = 0;
-            foreach (var def in DataRegistry.Skills)
+            foreach (var cls in DataRegistry.Classes)
             {
-                if (g.Data.SkillLevel(def.Id) <= 0) g.Data.Skills[def.Id] = 1;
-                p2.Mp = p2.MaxMp;
-                int idx = DataRegistry.Skills.IndexOf(def);
-                p2.TryCastSkill(idx, p2.Position + Vector2.Right * 80f);
-                castCount++;
+                g.Data.ClassId = cls.Id;
+                p2.RecalcStats(full: true);
+                int executed = 0;
+                foreach (var def in DataRegistry.ActiveSkills(cls.Id))
+                {
+                    p2.ResetCastStateForTest();
+                    p2.Mp = p2.MaxMp;
+                    p2.RunSkillEffectForTest(def, 1, p2.Position + Vector2.Right * 90f);
+                    executed++;
+                }
+                Check(executed == DataRegistry.ActiveSkills(cls.Id).Count && executed >= 9, "all active skills execute: " + cls.Id);
             }
-            Check(castCount == DataRegistry.Skills.Count, "all skills invoked");
+            // restore warrior test state
+            g.Data.ClassId = "warrior";
+            p2.RecalcStats(full: true);
         }
 
         // descend
@@ -594,9 +720,11 @@ public partial class DevHarness : Node
         data.SkillPoints = 3;
         data.Gold = 245;
         data.Potions = 4;
-        data.Skills["whirlwind"] = 1;
-        data.Skills["cleave"] = 3;
-        data.Skills["froststep"] = 1;
+        var cls = DataRegistry.ClassFor(data.ClassId);
+        data.Skills.Clear();
+        if (cls != null && !string.IsNullOrEmpty(cls.StarterSkill)) data.Skills[cls.StarterSkill] = 3;
+        foreach (var def in DataRegistry.ActiveSkills(data.ClassId))
+            if (data.SkillLevel(def.Id) <= 0) data.Skills[def.Id] = 1;
         var rng = new Rng(99);
         data.Inventory.Clear();
         data.Inventory.Add(ItemGenerator.Create("sword_long", 6, ItemRarity.Magic, rng));
@@ -610,7 +738,12 @@ public partial class DevHarness : Node
         data.Inventory.Add(ItemGenerator.Create("amulet_bone", 5, ItemRarity.Rare, rng));
         data.Inventory.Add(ItemGenerator.Create("gloves_leather", 4, ItemRarity.Magic, rng));
         data.Inventory.Add(ItemGenerator.Create("shield_iron", 6, ItemRarity.Magic, rng));
-        data.Equipment["weapon"] = ItemGenerator.Create("sword_short", 5, ItemRarity.Rare, rng);
+        string giveWeapon = data.ClassId switch { "mage" => "apprentice_wand", "hunter" => "long_bow", _ => "sword_long" };
+        if (!DataRegistry.Bases.ContainsKey(giveWeapon)) giveWeapon = "sword_short";
+        if (DataRegistry.Bases.TryGetValue(giveWeapon, out var gb) && gb.ReqLevel <= 6)
+            data.Equipment["weapon"] = ItemGenerator.Create(giveWeapon, 5, ItemRarity.Rare, rng);
+        else
+            data.Equipment["weapon"] = ItemGenerator.Create("sword_short", 5, ItemRarity.Rare, rng);
         data.Equipment["armor"] = ItemGenerator.Create("armor_leather", 4, ItemRarity.Magic, rng);
         data.Equipment["boots"] = ItemGenerator.Create("boots_leather", 4, ItemRarity.Normal, rng);
         data.Equipment["belt"] = ItemGenerator.Create("belt_sash", 4, ItemRarity.Normal, rng);
@@ -634,11 +767,23 @@ public partial class DevHarness : Node
         {
             if (p.AttackTarget != e) p.SetAttackTarget(e);
             float d = p.Position.DistanceTo(e.Position);
-            if (d < 150f)
+            if (d < 180f)
             {
-                if (p.SkillCooldown(1) <= 0 && p.Mp >= DataRegistry.Skills[1].MpCost && d > 40f) p.TryCastSkill(1, e.Position);
-                else if (DataRegistry.Skills.Count > 3 && d > 70f && d < 130f && p.SkillCooldown(3) <= 0 && p.Mp >= DataRegistry.Skills[3].MpCost) p.TryCastSkill(3, e.Position);
-                else if (d < 55f && p.SkillCooldown(0) <= 0 && p.Mp >= DataRegistry.Skills[0].MpCost) p.TryCastSkill(0, e.Position);
+                foreach (var def in DataRegistry.ActiveSkills(Game.I.Data.ClassId))
+                {
+                    int idx = DataRegistry.SkillIndexMap.TryGetValue(def.Id, out int gi) ? gi : -1;
+                    if (idx < 0 || Game.I.Data.SkillLevel(def.Id) <= 0) continue;
+                    if (p.SkillCooldown(idx) > 0f) continue;
+                    float cost = def.MpCost * (1f + (p.Stats?.ManaCostPct ?? 0f) / 100f);
+                    if (p.Mp < cost) continue;
+                    if (def.Effect == "teleport" && d < 100f) continue;
+                    if (def.Kind == "summon" && d > 150f) continue;
+                    if (def.Effect == "ground_aoe" || def.Effect == "projectile" || def.Effect == "beam" || d < 110f)
+                    {
+                        p.TryCastSkill(idx, e.Position);
+                        break;
+                    }
+                }
             }
         }
         else

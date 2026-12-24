@@ -4,12 +4,14 @@ using Godot;
 
 namespace AshenDepths;
 
-/// <summary>Title screen with animated embers and main buttons.</summary>
+/// <summary>Title screen with animated embers, class selection and main buttons.</summary>
 public partial class MainMenu : Control
 {
-    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo;
+    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo, _back;
+    private readonly List<Button> _classButtons = new();
     private bool _hasSave;
     private bool _confirming;
+    private bool _classSelecting;
     private float _t;
 
     private struct Ember { public Vector2 Pos; public float Speed; public float Phase; public float Size; public Color Color; }
@@ -54,9 +56,7 @@ public partial class MainMenu : Control
         _confirmYes = UiKit.MakeButton("确认覆盖", () =>
         {
             _confirming = false;
-            RefreshButtons();
-            QueueRedraw();
-            Game.I.StartNewGame();
+            ShowClassSelect(true);
         }, 100, 26);
         _confirmYes.Position = new Vector2(200, 202);
         _confirmYes.Visible = false;
@@ -66,6 +66,24 @@ public partial class MainMenu : Control
         _confirmNo.Position = new Vector2(340, 202);
         _confirmNo.Visible = false;
         AddChild(_confirmNo);
+
+        // class selection buttons (one per class, laid out over the class cards)
+        var classes = DataRegistry.Classes;
+        for (int i = 0; i < classes.Count && i < 3; i++)
+        {
+            var cls = classes[i];
+            string cid = cls.Id;
+            var b = UiKit.MakeButton(cls.Name, () => ChooseClass(cid), 144, 24);
+            b.Position = new Vector2(48 + i * 200, 292);
+            b.Visible = false;
+            AddChild(b);
+            _classButtons.Add(b);
+        }
+
+        _back = UiKit.MakeButton("返回", () => ShowClassSelect(false), 64, 22);
+        _back.Position = new Vector2(560, 16);
+        _back.Visible = false;
+        AddChild(_back);
     }
 
     private void OnNewGame()
@@ -75,30 +93,52 @@ public partial class MainMenu : Control
             SetConfirm(true);
             return;
         }
-        Game.I.StartNewGame();
+        ShowClassSelect(true);
     }
 
     private void SetConfirm(bool on)
     {
         _confirming = on;
+        _classSelecting = false;
         RefreshButtons();
         QueueRedraw();
     }
 
+    public void OpenClassSelect() => ShowClassSelect(true);
+
+    private void ShowClassSelect(bool on)
+    {
+        _classSelecting = on;
+        _confirming = false;
+        RefreshButtons();
+        QueueRedraw();
+    }
+
+    private void ChooseClass(string classId)
+    {
+        _classSelecting = false;
+        RefreshButtons();
+        Game.I.StartNewGame(classId);
+    }
+
     private void RefreshButtons()
     {
-        _continue.Visible = !_confirming && _hasSave;
-        _new.Visible = !_confirming;
-        _settings.Visible = !_confirming;
-        _quit.Visible = !_confirming;
+        bool main = !_confirming && !_classSelecting;
+        _continue.Visible = main && _hasSave;
+        _new.Visible = main;
+        _settings.Visible = main;
+        _quit.Visible = main;
         _confirmYes.Visible = _confirming;
         _confirmNo.Visible = _confirming;
+        _back.Visible = _classSelecting;
+        foreach (var b in _classButtons) b.Visible = _classSelecting;
     }
 
     public void SetHasSave(bool v)
     {
         _hasSave = v;
         _confirming = false;
+        _classSelecting = false;
         RefreshButtons();
         if (v)
         {
@@ -117,10 +157,11 @@ public partial class MainMenu : Control
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!_confirming || !Visible) return;
+        if (!Visible || !(_confirming || _classSelecting)) return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo && (k.PhysicalKeycode == Key.Escape || k.Keycode == Key.Escape))
         {
-            SetConfirm(false);
+            if (_confirming) SetConfirm(false);
+            else ShowClassSelect(false);
             GetViewport().SetInputAsHandled();
         }
     }
@@ -146,6 +187,11 @@ public partial class MainMenu : Control
 
     public override void _Draw()
     {
+        if (_classSelecting)
+        {
+            DrawClassSelect();
+            return;
+        }
         DrawTexture(UiKit.Tex("ui/title_bg.png"), Vector2.Zero);
         foreach (var e in _embers)
         {
@@ -156,13 +202,12 @@ public partial class MainMenu : Control
         // title
         UiKit.DrawText(this, "灰烬深渊", 323, 63, new Color(0.02f, 0.01f, 0.04f, 0.9f), 48, false, 1);
         UiKit.DrawText(this, "灰烬深渊", 320, 60, new Color("#f2d16b"), 48, outline: true, align: 1);
-        // decorative line
         DrawRect(new Rect2(220, 130, 200, 1), new Color(0.55f, 0.45f, 0.25f, 0.9f));
         DrawRect(new Rect2(260, 132, 120, 1), new Color(0.3f, 0.24f, 0.14f, 0.8f));
         UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 138, new Color("#c8a860"), 12, outline: true, align: 1);
 
-        UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-4 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
-        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能 · F 锻造 · Esc 菜单", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-0 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · Esc 菜单", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "像素 ARPG · 全部美术与音频由 AI 生成", 320, 350, new Color("#56526a"), 12, align: 1);
 
         if (_confirming)
@@ -173,6 +218,50 @@ public partial class MainMenu : Control
             UiKit.DrawText(this, "已有存档", 320, 146, UiKit.Gold, 16, outline: true, align: 1);
             UiKit.DrawText(this, "开始新的旅程将覆盖当前存档进度，确定继续吗？", 320, 172, UiKit.TextCol, 12, false, 1);
         }
+    }
+
+    private void DrawClassSelect()
+    {
+        DrawRect(new Rect2(0, 0, 640, 360), new Color(0.025f, 0.02f, 0.045f, 0.97f));
+        UiKit.DrawText(this, "选 择 职 业", 320, 12, UiKit.Gold, 24, outline: true, align: 1);
+        var classes = DataRegistry.Classes;
+        for (int i = 0; i < classes.Count && i < 3; i++)
+        {
+            var cls = classes[i];
+            var card = new Rect2(30 + i * 200, 48, 180, 284);
+            DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), card);
+            Color accent = i == 0 ? new Color("#e06a4a") : i == 1 ? new Color("#7ad7ff") : new Color("#9ae05a");
+            DrawRect(new Rect2(card.Position.X + 8, card.Position.Y + 1, card.Size.X - 16, 2), new Color(accent.R, accent.G, accent.B, 0.85f));
+            float cx = card.Position.X + card.Size.X / 2f;
+            UiKit.DrawText(this, cls.Name, cx, card.Position.Y + 10, accent, 16, false, 1);
+            UiKit.DrawText(this, cls.Archetype, cx, card.Position.Y + 32, UiKit.Muted, 12, false, 1);
+            float y = card.Position.Y + 52;
+            UiKit.DrawText(this, $"主属性：{cls.PrimaryStat}", card.Position.X + 12, y, UiKit.TextCol, 12);
+            y += 15;
+            UiKit.DrawText(this, $"初始：力{cls.BaseStr} 敏{cls.BaseDex} 体{cls.BaseVit} 精{cls.BaseEnergy}", card.Position.X + 12, y, UiKit.TextCol, 12);
+            y += 15;
+            UiKit.DrawText(this, $"成长：生命+{cls.HpPerLevel} 法力+{cls.MpPerLevel}/级", card.Position.X + 12, y, UiKit.Muted, 12);
+            y += 20;
+            UiKit.DrawText(this, "技能树：", card.Position.X + 12, y, UiKit.Gold, 12);
+            y += 14;
+            foreach (var tree in cls.Trees)
+            {
+                Color tc = Color.FromHtml(string.IsNullOrEmpty(tree.Color) ? "#c8a860" : tree.Color);
+                UiKit.DrawText(this, "· " + tree.Name, card.Position.X + 16, y, tc, 12);
+                y += 14;
+            }
+            y += 8;
+            var dlines = (cls.Desc ?? "").Split('\n');
+            for (int k = 0; k < dlines.Length && k < 2; k++)
+            {
+                UiKit.DrawText(this, dlines[k], card.Position.X + 12, y, new Color(0.8f, 0.77f, 0.86f), 12);
+                y += 13;
+            }
+            string starter = cls.StarterSkill != null && DataRegistry.SkillMap.TryGetValue(cls.StarterSkill, out var sd) ? sd.Name : "";
+            if (!string.IsNullOrEmpty(starter))
+                UiKit.DrawText(this, $"初始技能：{starter}", card.Position.X + 12, card.Position.Y + 232, UiKit.Muted, 12);
+        }
+        UiKit.DrawText(this, "选择职业后开始新的旅程 · Esc 返回", 320, 340, UiKit.Muted, 12, false, 1);
     }
 }
 

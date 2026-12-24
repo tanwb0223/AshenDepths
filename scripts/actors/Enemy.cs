@@ -36,6 +36,8 @@ public partial class Enemy : Node2D
     private float _burnTime, _burnDps, _burnTick;
     private float _poisonTime, _poisonDps, _poisonTick;
     private float _chillTime;
+    private float _stunTime, _fearTime, _slowTime;
+    private float _weakenTime, _weakenPct;
     private Player _lastAttacker;
 
     // timers / state
@@ -67,7 +69,9 @@ public partial class Enemy : Node2D
 
     private static float R(Dictionary<string, float> d, string k) => d != null && d.TryGetValue(k, out float v) ? v : 0f;
 
-    private float CurSpeed => _speed * (_chillTime > 0f ? 0.65f : 1f);
+    private float CurSpeed => _speed * (_chillTime > 0f ? 0.65f : 1f) * (_slowTime > 0f ? 0.6f : 1f);
+
+    private float Weakened(float amount) => _weakenTime > 0f ? amount * (1f - Mathf.Clamp(_weakenPct, 0f, 80f) / 100f) : amount;
 
     // ------------------------------------------------------------------ init
 
@@ -265,6 +269,26 @@ public partial class Enemy : Node2D
         }
         _stateTime += dt;
         _movedThisFrame = false;
+
+        if (_stunTime > 0f)
+        {
+            _stunTime -= dt;
+            UpdateVisual(dt);
+            return;
+        }
+        if (_fearTime > 0f)
+        {
+            _fearTime -= dt;
+            Vector2 away = Position - player.Position;
+            if (away.LengthSquared() > 0.01f)
+            {
+                away = away.Normalized();
+                MoveDirect(away * CurSpeed * dt);
+                _facing = away;
+            }
+            UpdateVisual(dt);
+            return;
+        }
 
         if (IsBoss) UpdateBoss(dt, player);
         else if (Def.Ai == "ranged" || Def.Ranged) UpdateRanged(dt, player);
@@ -480,7 +504,7 @@ public partial class Enemy : Node2D
                 float slamMul = Def.SlamMul > 0f ? Def.SlamMul : 1.45f;
                 if (Position.DistanceTo(player.Position) <= slamR)
                 {
-                    float amount = Level.Rng.Range(_dmgMin, _dmgMax) * slamMul;
+                    float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * slamMul);
                     player.TakeDamage(amount, Combat.ParseType(Def.DmgType == "physical" ? "physical" : Def.DmgType), Mlvl);
                 }
             }
@@ -537,8 +561,9 @@ public partial class Enemy : Node2D
             Level.FloatingText(player.Position + new Vector2(0, -32), "未命中", UiKit.Muted, 12);
             return;
         }
+        if (player.TryAvoidMelee()) return;
         if (player.TryBlock()) return;
-        float amount = Level.Rng.Range(_dmgMin, _dmgMax) * mul;
+        float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * mul);
         DamageType dtype = _eliteKind == 3 ? DamageType.Fire : Combat.ParseType(Def.DmgType);
         player.TakeDamage(amount, dtype, Mlvl);
         if (_eliteKind == 2) player.ApplyPoison(amount * 0.12f, 3.5f);
@@ -550,11 +575,13 @@ public partial class Enemy : Node2D
         if (dir.LengthSquared() < 0.01f) dir = _facing;
         dir = dir.Normalized();
         Vector2 start = Position + new Vector2(0, -14) + dir * (Radius + 5f);
-        float amount = Level.Rng.Range(_dmgMin, _dmgMax);
+        float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax));
         bool fire = Def.DmgType == "fire";
         bool cold = Def.DmgType == "cold";
         bool bolt = fire || cold;
         float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
+        if (player != null && player.Stats != null)
+            speed *= Mathf.Clamp(1f - player.Stats.ProjectileSlowPct / 100f, 0.25f, 1f);
         Level.SpawnProjectile(start, dir * speed, false, amount, Combat.ParseType(Def.DmgType), false, 0f, bolt ? 5f : 4f,
             bolt ? "fx/bolt.png" : "fx/arrow.png", bolt ? 2 : 1, bolt ? 2 : 1, bolt ? 10f : 1f, 3.5f);
         AudioManager.I?.PlaySfx(bolt ? "enemy_cast" : "arrow", -10f, 0.12f);
@@ -584,13 +611,15 @@ public partial class Enemy : Node2D
         float baseAngle = dir.Angle();
         int bolts = 5;
         float speed = Def.ProjSpeed > 0f ? Def.ProjSpeed : 150f;
+        if (player != null && player.Stats != null)
+            speed *= Mathf.Clamp(1f - player.Stats.ProjectileSlowPct / 100f, 0.25f, 1f);
         var dtype = Combat.ParseType(Def.DmgType);
         for (int i = 0; i < bolts; i++)
         {
             float a = baseAngle + (i - (bolts - 1) * 0.5f) * 0.22f;
             Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
             Vector2 start = Position + new Vector2(0, -14) + d * (Radius + 4f);
-            float amount = Level.Rng.Range(_dmgMin, _dmgMax) * 0.8f;
+            float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * 0.8f);
             Level.SpawnProjectile(start, d * speed, false, amount, dtype, false, 0f, 5f, "fx/bolt.png", 2, 2, 10f, 3.5f);
         }
         AudioManager.I?.PlaySfx("enemy_cast", -6f, 0.1f);
@@ -733,6 +762,44 @@ public partial class Enemy : Node2D
         {
             _bar.QueueRedraw();
         }
+    }
+
+    // ------------------------------------------------------------------ skills / status
+
+    public void ApplyStun(float seconds)
+    {
+        if (seconds <= 0f || Dead || IsBoss) return; // bosses resist hard CC
+        _stunTime = Mathf.Max(_stunTime, seconds);
+        _state = "idle";
+        _path = null;
+        _barTimer = Mathf.Max(_barTimer, seconds);
+    }
+
+    public void ApplyFear(float seconds)
+    {
+        if (seconds <= 0f || Dead) return;
+        _fearTime = Mathf.Max(_fearTime, IsBoss ? seconds * 0.5f : seconds);
+        _state = "idle";
+        _path = null;
+    }
+
+    public void ApplySlow(float seconds)
+    {
+        if (seconds <= 0f || Dead) return;
+        _slowTime = Mathf.Max(_slowTime, seconds);
+    }
+
+    public void ApplyWeaken(float seconds, float pct)
+    {
+        if (seconds <= 0f || Dead) return;
+        _weakenTime = Mathf.Max(_weakenTime, seconds);
+        _weakenPct = Mathf.Max(_weakenPct, pct);
+    }
+
+    public void Knockback(float impulse, Vector2 dir)
+    {
+        if (impulse <= 0f || Dead || IsBoss || dir.LengthSquared() < 0.0001f) return;
+        _knock += dir.Normalized() * impulse;
     }
 
     // ------------------------------------------------------------------ damage
