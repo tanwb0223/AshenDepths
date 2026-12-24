@@ -1,0 +1,31 @@
+{
+  "difficulties": [
+    {
+      "id": "normal", "name": "普通", "order": 0,
+      "unlock": "", "unlockText": "默认解锁",
+      "desc": "标准难度，适合初次探索深渊。",
+      "monsterHp": 1.0, "monsterDmg": 1.0, "monsterDefense": 1.0, "monsterXp": 1.0, "monsterResist": 0,
+      "eliteHp": 1.0, "eliteDmg": 1.0, "bossHp": 1.0, "bossDmg": 1.0,
+      "dropChance": 1.0, "gold": 1.0, "magicFindBonus": 0, "rareBonus": 1.0, "uniqueBonus": 1.0,
+      "color": "#d8d4c8"
+    },
+    {
+      "id": "nightmare", "name": "噩梦", "order": 1,
+      "unlock": "normal", "unlockText": "在普通难度击败第 15 层灰烬守望者（完成主线终章）解锁",
+      "desc": "怪物更强、抗性更高，但掉落品质更好、独特与套装掉率提升。",
+      "monsterHp": 1.8, "monsterDmg": 1.4, "monsterDefense": 1.3, "monsterXp": 1.6, "monsterResist": 10,
+      "eliteHp": 1.5, "eliteDmg": 1.3, "bossHp": 1.4, "bossDmg": 1.3,
+      "dropChance": 1.25, "gold": 1.3, "magicFindBonus": 40, "rareBonus": 1.5, "uniqueBonus": 1.5,
+      "color": "#ffd84a"
+    },
+    {
+      "id": "hell", "name": "地狱", "order": 2,
+      "unlock": "nightmare", "unlockText": "在噩梦难度击败第 15 层灰烬守望者解锁",
+      "desc": "深渊最深处：怪物凶暴、全抗性提升，奖励最为丰厚。",
+      "monsterHp": 3.0, "monsterDmg": 1.9, "monsterDefense": 1.7, "monsterXp": 2.4, "monsterResist": 25,
+      "eliteHp": 2.0, "eliteDmg": 1.6, "bossHp": 1.9, "bossDmg": 1.6,
+      "dropChance": 1.6, "gold": 1.7, "magicFindBonus": 90, "rareBonus": 2.2, "uniqueBonus": 2.2,
+      "color": "#ff6a4a"
+    }
+  ]
+}

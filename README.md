@@ -36,6 +36,10 @@
 - **完整 UI**：主菜单、HUD（血/蓝球、技能栏、经验条、小地图、消息、目标血条、Boss 血条）、背包、角色面板、技能面板、锻造面板、祭坛面板、设置面板（音乐/音效音量、全屏切换）、通关结算、死亡界面、暂停菜单
 - **存档**：JSON 存档（`user://save.json`），下层 / 返回菜单 / 每 20 秒自动保存 / 关闭窗口时保存；新游戏覆盖旧存档前有二次确认；设置保存在 `user://settings.cfg`
 - **状态延续**：下层保留当前生命/法力（死亡后重试满血）；读档时自动迁移存档版本并校验修复（未知底材、非法槽位、失效词缀/属性、越界数值直接丢弃或修正，不会崩溃）
+- **难度等级（D2 式 普通 / 噩梦 / 地狱）**：三档难度由 `data/difficulty.json` 配置；解锁链为「普通击败第 15 层灰烬守望者（完成终章）→ 解锁噩梦；噩梦击败第 15 层守望者 → 解锁地狱」。每档可配置怪物生命/伤害/防御/经验/全抗、精英与 Boss 强度、掉落几率/金币/MF 加成/稀有与独特掉率倍率。主菜单与暂停菜单均可打开「难度选择」面板查看倍率与解锁条件并切换（暂停菜单切换后按新难度重建当前层）；HUD 右下显示当前难度与层数
+- **成就系统**：`data/achievements.json` 41 个成就，覆盖战斗与击杀 / 层数与 Boss / 装备与套装 / 技能与等级 / 锻造与镶嵌 / 剧情与任务 / NPC 与商店 / 探索与难度 / 收集进度 9 大类；统一事件钩子（击杀/精英/Boss、层数、等级、任务、对话、商店、锻造、镶嵌、装备、结局、图鉴收集）驱动一次性与累计计数两类条件；解锁时右上角 Toast + 音效，奖励金币/灰烬幂等发放；`U` 打开成就面板（分类页签、进度条、奖励、完成度）
+- **图鉴（怪物 / 装备底材 / 独特与套装 / 技能 / 宝石符文）**：`B` 打开；怪物遭遇即解锁、装备获得或鉴定即解锁、技能学习即解锁、宝石获得即解锁；未解锁显示「？？？」与解锁提示（不泄露剧透）；已解锁展示怪物属性/抗性/AI/出现深度/掉落池、底材属性与词缀范围、独特特效与套装归属、技能描述/协同/需求、宝石镶嵌属性；面板顶部显示收集进度（如 12/26 底材、3/15 怪物）
+- **掉落百科**：图鉴中的「掉落百科」标签页，按普通怪物 / 精英怪 / 守层 Boss / 宝箱 / 供奉祭坛 / 皮普货摊列出掉落内容、稀有度近似概率与当前难度/层数下的有效掉落池（复用真实掉落规则，随难度与深度动态计算）；记录玩家实际掉落统计（各物品/稀有度已获得次数与首次掉落层）
 - **音频**：25 个合成音效 + 3 段循环 BGM（地牢 / 标题 / Boss）
 
 ## 运行
@@ -70,6 +74,8 @@ Godot_v4.8-stable_mono_win64_console.exe --path . --rendering-driver opengl3
 | `F` | 锻造 / 赫拉迪姆方块面板（分解、升级、重铸、熔铸、方块配方） |
 | `G` | 宝石 / 符文镶嵌面板（打孔、镶嵌、取出宝石，显示金币/灰烬与宝石库存） |
 | `J` | 任务日志面板（主线/支线/职业线分组、目标进度、奖励预览、↑↓ 切换） |
+| `U` | 成就面板（9 大分类页签、解锁状态、进度条、奖励与完成度） |
+| `B` | 图鉴 / 掉落百科面板（怪物、装备底材、独特/套装、技能、宝石符文、掉落百科 6 个标签页） |
 | `Esc` | 关闭面板 / 暂停菜单 |
 
 ## 职业与技能树
@@ -133,6 +139,8 @@ Godot_v4.8-stable_mono_win64_console.exe --path . --rendering-driver opengl3
 | `data/sets.json` | 3 套职业套装的 2/3 件加成（`mods` 与 `specials`） |
 | `data/gems.json` | 6 种宝石/符文的镶嵌属性与掉落概率配置 |
 | `data/story.json` | 剧情数据：6 章节（名称/深度区间/Boss/旁白/结算对话）、6 NPC（出现规则/问候入口条件链）、6 层生成规则（主位/流浪位候选与概率）、23 任务（目标/奖励/前置/职业限制）、皮普商店、116 个对话节点（文本/选项/条件/动作/once） |
+| `data/difficulty.json` | 三档难度（普通/噩梦/地狱）：解锁条件、怪物生命/伤害/防御/经验/全抗、精英与 Boss 倍率、掉落/金币/MF/稀有/独特倍率、配色 |
+| `data/achievements.json` | 41 个成就：分类、名称、描述、条件类型（counter/max/flag）、事件、参数、目标值、奖励（金币/灰烬） |
 | `data/monsters.json` | 怪物属性、AI 类型、抗性、掉落权重、出现深度；Boss 变体参数（`tint`、`slamRadius`、`slamMul`、`addId`、`volleyInterval`） |
 | `data/skills.json` | 90 个技能定义：职业/树/行、类型、热键、需求等级、前置、上限 20、协同、效果原语、武器/法术缩放、伤害类型、被动与武器精通属性 |
 | `data/classes.json` | 三职业：名称/原型/主属性/初始属性/每级生命法力成长/初始技能/三系技能树（含配色） |
@@ -173,14 +181,14 @@ Godot_v4.8-stable_mono_win64_console.exe --path . --rendering-driver opengl3 -- 
 | `--depth=N` | 直接进入第 N 层 |
 | `--class=warrior\|mage\|hunter` | 新游戏使用指定职业（配合 `--autostart`） |
 | `--tp=boss\|stairs` | 传送玩家到 Boss 或楼梯旁 |
-| `--ui=inv@2,char@4,skill@6,craft@8,gem@9,quest@10,shop@11,dialogue@12,ending@13,class@14,none@15` | 定时切换界面（`gem` 宝石面板、`quest` 任务日志、`shop` 皮普商店、`dialogue` 与首位 NPC 对话、`ending` 真结局画面、`class` 职业选择） |
+| `--ui=inv@2,char@4,skill@6,craft@8,gem@9,quest@10,shop@11,dialogue@12,ending@13,achievement@14,codex@15,drops@16,difficulty@17,class@18,none@19` | 定时切换界面（`achievement` 成就、`codex` 图鉴、`drops` 掉落百科、`difficulty` 难度选择、`ending` 真结局、`class` 职业选择等） |
 | `--hover=inv:1` | 强制悬停某件物品（用于 Tooltip 截图） |
 | `--shots=3,8,15` / `--shotdir=DIR` | 定时截图 |
 | `--dieat=5` / `--saveat=4` / `--descendat=5` | 触发死亡/存档/下层事件 |
 | `--click=x,y@t` / `--drag=x1,y1,x2,y2@t` | 定时合成鼠标点击/拖拽（多组用 `;` 分隔，用于 UI 自动化） |
 | `--key=esc@t` | 定时合成按键（支持 `esc`、`space`） |
 | `--continue` | 从存档继续 |
-| `--smoke` | 运行内置端到端冒烟测试（三职业与 90 技能、v1→v5 存档迁移链（含 v4→v5 与 v3→v5）、前置/协同/被动/精通/光环、技能释放、独特/套装特效与职业限制、镶嵌打孔与宝石属性、剧情数据完整性/引用与对话可达性、任务接取与 Boss 自动完成/章节推进/终局与无尽/支线与职业线/条件求值/NPC 生成规则/商店数据、存档容错、深层怪物与新精英词缀、面板/战斗/死亡/存读档/物品生成/伤害公式/锻造合成/属性技能重置/装备外观/Boss 变体/切层），失败时以退出码 1 结束；测试使用独立存档 `save.smoke.json`，不会污染正式存档 |
+| `--smoke` | 运行内置端到端冒烟测试（三职业与 90 技能、v1→v6 存档迁移链（含 v5→v6）、前置/协同/被动/精通/光环、技能释放、独特/套装特效与职业限制、镶嵌打孔与宝石属性、剧情数据/任务/对话/终局与无尽、难度倍率与解锁链/难度切换、成就解锁与幂等/进度/参数过滤/派生与事件钩子、图鉴解锁与持久化、掉落百科数据一致性与统计、存档容错、深层怪物与新精英词缀、面板/战斗/死亡/存读档/物品生成/伤害公式/锻造合成/属性技能重置/装备外观/Boss 变体/切层），失败时以退出码 1 结束；测试使用独立存档 `save.smoke.json`，不会污染正式存档 |
 | `--quit=20` | 指定时间后退出 |
 
 ```powershell
@@ -200,13 +208,13 @@ audio/                      程序合成的音效与音乐
 fonts/zpix.ttf              中文像素字体
 scripts/
   Main.cs                   程序入口
-  core/                     Game（流程/存档/自动保存）、AudioManager、数据注册表、物品生成、Crafting（锻造/方块）、Story（剧情/任务/对话引擎）、UI 工具、DevHarness
+  core/                     Game（流程/存档/自动保存）、AudioManager、数据注册表、物品生成、Crafting（锻造/方块）、Story（剧情/任务/对话引擎）、Difficulty（难度）、Achievements（成就）、Codex（图鉴）、DropStats（掉落百科/统计）、UI 工具、DevHarness
   actors/                   Player、Enemy、HeroSprite（按装备实时生成主角外观）
   world/                    Dungeon、Level、Projectile、GroundZone（地面持续区域）、Summon（召唤物）
   combat/                   DamageType、暗黑2式伤害公式
   world/                    Dungeon 生成器、Level（地图/实体/输入/特效）、Projectile、Props（掉落/宝箱/楼梯/火盆/祭坛/营火）、Npc（NPC 实体与精灵）
   fx/                       AnimFx 序列帧特效
-  ui/                       HUD、GameUi、背包/角色/技能/锻造/宝石/任务日志/商店/对话/祭坛面板、菜单、结算与真结局界面
+  ui/                       HUD、GameUi、背包/角色/技能/锻造/宝石/任务日志/商店/对话/祭坛面板、难度选择/成就/图鉴/掉落百科面板、菜单、结算与真结局界面
 tools/                      素材与音频生成脚本
 ```
 
@@ -223,10 +231,11 @@ tools/                      素材与音频生成脚本
 ## 存档
 
 - 路径：Godot 的 `user://save.json`（Windows 通常为 `%APPDATA%\Godot\app_userdata\灰烬深渊 Ashen Depths\save.json`）
-- 保存内容：职业 `ClassId`、等级、经验、属性点、技能点、属性分配、九十个技能等级、背包与装备（物品实例及词缀、物品镶嵌孔与已镶嵌宝石）、宝石/符文库存、金币、灰烬、药水、深度、当前层种子、击杀数、游戏时长、当前生命/法力、通关标记；v5 新增剧情字段：`Chapter`（1–6，6=无尽）、`StoryFlags`（旗标/旁白记录/结局选择）、`Quests`（任务状态 active/done 与目标进度）、`NpcTalks`（对话计数）、`EndingSeen`、`UnlockedEndless`
-- 版本与迁移：存档带 `Version`（当前 v5）；读档先执行 `Migrate`（v1→v2 补齐生命/法力/灰烬；v2→v3 转为职业与技能树：旧存档默认灰烬武士，保留已投入技能点——`whirlwind` 映射为武士「旋风斩」并保留等级，旧通用技能 `cleave/fireball/froststep` 与跨职业技能按已投入等级退还为技能点，属性保留已分配点数并叠加到职业基础属性；v3→v4 仅新增宝石库存/镶嵌字段，不改动任何点数或技能；v4→v5 新增剧情字段：保留全部 v4 字段与点数，按深度/`DefeatedWarden` 推导 `Chapter` 并补齐已过章节主线，`DefeatedWarden=true` 视为 `mq0`/`mq1` 已完成且 `Chapter >= 2`，不预设支线/职业任务），再执行 `Sanitize` 校验
+- 保存内容：职业 `ClassId`、等级、经验、属性点、技能点、属性分配、九十个技能等级、背包与装备（物品实例及词缀、物品镶嵌孔与已镶嵌宝石）、宝石/符文库存、金币、灰烬、药水、深度、当前层种子、击杀数、游戏时长、当前生命/法力、通关标记；v5 剧情字段：`Chapter`（1–6，6=无尽）、`StoryFlags`（旗标/旁白记录/结局选择）、`Quests`（任务状态 active/done 与目标进度）、`NpcTalks`（对话计数）、`EndingSeen`、`UnlockedEndless`；v6 新增：`Difficulty`（当前难度）、`UnlockedDifficulties`（已解锁难度）、`Achievements` / `AchievementProgress`（成就与进度）、`SeenMonsters` / `SeenBases` / `SeenUniques` / `SeenSkills` / `SeenGems`（图鉴解锁）、`DropCounts` / `DropFirstDepth` / `RarityCounts`（掉落统计）
+- 版本与迁移：存档带 `Version`（当前 v6）；读档先执行 `Migrate`（v1→v2 补齐生命/法力/灰烬；v2→v3 转为职业与技能树：旧存档默认灰烬武士，保留已投入技能点——`whirlwind` 映射为武士「旋风斩」并保留等级，旧通用技能 `cleave/fireball/froststep` 与跨职业技能按已投入等级退还为技能点，属性保留已分配点数并叠加到职业基础属性；v3→v4 仅新增宝石库存/镶嵌字段，不改动任何点数或技能；v4→v5 新增剧情字段：保留全部 v4 字段与点数，按深度/`DefeatedWarden` 推导 `Chapter` 并补齐已过章节主线，`DefeatedWarden=true` 视为 `mq0`/`mq1` 已完成且 `Chapter >= 2`，不预设支线/职业任务；v5→v6 新增难度/成就/图鉴/掉落统计字段：保留全部 v5 字段与点数，默认普通难度，已完成终章/无尽解锁的旧档视为已通关普通并解锁噩梦），再执行 `Sanitize` 校验
 - v4 容错：物品孔数按稀有度夹紧（普通1/魔法2/稀有3/独特2），未知宝石 ID 与超出孔数的镶嵌移除，宝石库存删除未知项；穿戴了职业限定但职业不符的装备会退回背包
 - v5 容错：`Chapter` 夹紧 1..6；`StoryFlags` 去重并限制 256 条；未知任务 ID 丢弃；任务状态非 active/done 归一为 active；目标进度夹紧到 [0, count]（equip/skill/level 类不落盘）；`NpcTalks` 仅保留有效 NPC 并夹紧 0..999
+- v6 容错：非法 `Difficulty` 回退到已解锁难度（优先最高已解锁）；`UnlockedDifficulties` 仅保留有效且去重，始终含 normal；`Achievements` 仅保留有效且去重；`AchievementProgress` 夹紧到目标值；图鉴列表仅保留有效 ID 并去重；掉落统计删除非法/非正键并夹紧数值
 - 技能校验：未知技能 ID 丢弃，跨职业技能退还为技能点，技能等级夹紧到 20；未知 `ClassId` 回退为 `warrior`
 - 写入方式：先写 `save.json.tmp` 再原子重命名，避免写入中断损坏存档
 - 容错校验：未知底材、非法装备槽、失效词缀、未知属性键、非有限数值全部丢弃或修正；技能等级、金币、灰烬、药水等越界值自动夹紧，不会崩溃

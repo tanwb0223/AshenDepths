@@ -7,7 +7,7 @@ namespace AshenDepths;
 /// <summary>Title screen with animated embers, class selection and main buttons.</summary>
 public partial class MainMenu : Control
 {
-    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo, _back;
+    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo, _back, _difficulty;
     private readonly List<Button> _classButtons = new();
     private bool _hasSave;
     private bool _confirming;
@@ -37,20 +37,24 @@ public partial class MainMenu : Control
             });
         }
 
-        _continue = UiKit.MakeButton("继续旅程", () => Game.I.ContinueGame(), 120, 26);
+        _continue = UiKit.MakeButton("继续旅程", () => Game.I.ContinueGame(), 120, 24);
         _continue.Position = new Vector2(260, 188);
         AddChild(_continue);
 
-        _new = UiKit.MakeButton("新的旅程", OnNewGame, 120, 26);
+        _new = UiKit.MakeButton("新的旅程", OnNewGame, 120, 24);
         _new.Position = new Vector2(260, 220);
         AddChild(_new);
 
-        _settings = UiKit.MakeButton("设置", () => Game.I.Ui.OpenSettings(), 120, 26);
-        _settings.Position = new Vector2(260, 252);
+        _difficulty = UiKit.MakeButton("难度选择", () => Game.I.Ui.OpenDifficulty(false), 120, 24);
+        _difficulty.Position = new Vector2(260, 252);
+        AddChild(_difficulty);
+
+        _settings = UiKit.MakeButton("设置", () => Game.I.Ui.OpenSettings(), 120, 24);
+        _settings.Position = new Vector2(260, 250);
         AddChild(_settings);
 
-        _quit = UiKit.MakeButton("退出游戏", () => Game.I.QuitGame(), 120, 26);
-        _quit.Position = new Vector2(260, 284);
+        _quit = UiKit.MakeButton("退出游戏", () => Game.I.QuitGame(), 120, 24);
+        _quit.Position = new Vector2(260, 280);
         AddChild(_quit);
 
         _confirmYes = UiKit.MakeButton("确认覆盖", () =>
@@ -128,6 +132,7 @@ public partial class MainMenu : Control
         _new.Visible = main;
         _settings.Visible = main;
         _quit.Visible = main;
+        _difficulty.Visible = main;
         _confirmYes.Visible = _confirming;
         _confirmNo.Visible = _confirming;
         _back.Visible = _classSelecting;
@@ -142,16 +147,18 @@ public partial class MainMenu : Control
         RefreshButtons();
         if (v)
         {
-            _continue.Position = new Vector2(260, 188);
-            _new.Position = new Vector2(260, 220);
-            _settings.Position = new Vector2(260, 252);
-            _quit.Position = new Vector2(260, 284);
+            _continue.Position = new Vector2(260, 160);
+            _new.Position = new Vector2(260, 190);
+            _difficulty.Position = new Vector2(260, 220);
+            _settings.Position = new Vector2(260, 250);
+            _quit.Position = new Vector2(260, 280);
         }
         else
         {
-            _new.Position = new Vector2(260, 206);
+            _new.Position = new Vector2(260, 178);
+            _difficulty.Position = new Vector2(260, 208);
             _settings.Position = new Vector2(260, 238);
-            _quit.Position = new Vector2(260, 270);
+            _quit.Position = new Vector2(260, 268);
         }
     }
 
@@ -207,7 +214,7 @@ public partial class MainMenu : Control
         UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 138, new Color("#c8a860"), 12, outline: true, align: 1);
 
         UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-0 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
-        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · G 宝石 · Esc", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · G 宝石 · J 任务 · U 成就 · B 图鉴", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "像素 ARPG · 全部美术与音频由 AI 生成", 320, 350, new Color("#56526a"), 12, align: 1);
 
         if (_confirming)
@@ -303,24 +310,29 @@ public partial class PauseMenu : Control
         ProcessMode = ProcessModeEnum.Always;
 
         var resume = UiKit.MakeButton("继续游戏", () => Game.I.Ui.Resume(), 140, 26);
-        resume.Position = new Vector2(250, 136);
+        resume.Position = new Vector2(250, 142);
         AddChild(resume);
         var settings = UiKit.MakeButton("设置", () => Game.I.Ui.OpenSettings(), 140, 26);
-        settings.Position = new Vector2(250, 168);
+        settings.Position = new Vector2(250, 172);
         AddChild(settings);
+        var diff = UiKit.MakeButton("难度选择", () => Game.I.Ui.OpenDifficulty(true), 140, 26);
+        diff.Position = new Vector2(250, 202);
+        AddChild(diff);
         var save = UiKit.MakeButton("保存并返回主菜单", () => { Game.I.Ui.Resume(); Game.I.BackToMenu(true); }, 140, 26);
-        save.Position = new Vector2(250, 200);
+        save.Position = new Vector2(250, 232);
         AddChild(save);
         var quit = UiKit.MakeButton("保存并退出游戏", () => Game.I.QuitGame(), 140, 26);
-        quit.Position = new Vector2(250, 232);
+        quit.Position = new Vector2(250, 262);
         AddChild(quit);
     }
 
     public override void _Draw()
     {
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.7f));
-        UiKit.DrawText(this, "暂 停", 320, 92, UiKit.Gold, 36, outline: true, align: 1);
-        UiKit.DrawText(this, "按 Esc 继续游戏", 320, 280, UiKit.Muted, 12, outline: true, align: 1);
+        UiKit.DrawText(this, "暂 停", 320, 88, UiKit.Gold, 32, outline: true, align: 1);
+        var df = Difficulty.Current;
+        UiKit.DrawText(this, $"当前难度：{df.Name}", 320, 120, Color.FromHtml(string.IsNullOrEmpty(df.Color) ? "#ffd84a" : df.Color), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "按 Esc 继续游戏", 320, 300, UiKit.Muted, 12, outline: true, align: 1);
     }
 }
 

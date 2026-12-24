@@ -28,6 +28,8 @@ public partial class Enemy : Node2D
 
     /// <summary>防御值（暗黑2 Defense）：决定玩家物理攻击的命中率。</summary>
     public float Defense => _defense;
+    /// <summary>Minimum attack damage after depth/difficulty/elite scaling (for tests & UI).</summary>
+    public float DmgMinTest => _dmgMin;
 
     /// <summary>怪物攻击准确率（简化自动生成）：随层数成长，精英额外加成。</summary>
     public float AttackRating => 25f + Mlvl * 12f + (Elite ? 25f : 0f);
@@ -81,19 +83,33 @@ public partial class Enemy : Node2D
         Mlvl = depth;
         Elite = elite;
         IsBoss = def.Boss;
-        float hpMul = 1f + 0.25f * (depth - 1);
-        float dmgMul = 1f + 0.17f * (depth - 1);
-        float xpMul = 1f + 0.28f * (depth - 1);
+        var diff = Difficulty.Current;
+        float hpMul = (1f + 0.25f * (depth - 1)) * (diff?.MonsterHp ?? 1f);
+        float dmgMul = (1f + 0.17f * (depth - 1)) * (diff?.MonsterDmg ?? 1f);
+        float xpMul = (1f + 0.28f * (depth - 1)) * (diff?.MonsterXp ?? 1f);
         MaxHp = Mathf.Round(def.Hp * hpMul);
         _dmgMin = def.DmgMin * dmgMul;
         _dmgMax = def.DmgMax * dmgMul;
-        _defense = def.Armor;
-        _resist[0] = R(def.Resist, "physical");
-        _resist[1] = R(def.Resist, "fire");
-        _resist[2] = R(def.Resist, "cold");
-        _resist[3] = R(def.Resist, "lightning");
-        _resist[4] = R(def.Resist, "poison");
-        _resist[5] = R(def.Resist, "magic");
+        _defense = def.Armor * (diff?.MonsterDefense ?? 1f);
+        _resist[0] = Difficulty.ResValue(diff, R(def.Resist, "physical"));
+        _resist[1] = Difficulty.ResValue(diff, R(def.Resist, "fire"));
+        _resist[2] = Difficulty.ResValue(diff, R(def.Resist, "cold"));
+        _resist[3] = Difficulty.ResValue(diff, R(def.Resist, "lightning"));
+        _resist[4] = Difficulty.ResValue(diff, R(def.Resist, "poison"));
+        _resist[5] = Difficulty.ResValue(diff, R(def.Resist, "magic"));
+        // elites / bosses get extra difficulty scaling
+        if (elite)
+        {
+            MaxHp = Mathf.Round(MaxHp * (diff?.EliteHp ?? 1f));
+            _dmgMin *= diff?.EliteDmg ?? 1f;
+            _dmgMax *= diff?.EliteDmg ?? 1f;
+        }
+        if (def.Boss)
+        {
+            MaxHp = Mathf.Round(MaxHp * (diff?.BossHp ?? 1f));
+            _dmgMin *= diff?.BossDmg ?? 1f;
+            _dmgMax *= diff?.BossDmg ?? 1f;
+        }
         _speed = def.Speed;
         Radius = 7f * def.Size;
         _attackRange = def.AttackRange;
@@ -208,6 +224,7 @@ public partial class Enemy : Node2D
         AddChild(_sprite);
         _bar = new DrawNode { OnDraw = DrawBar, ZIndex = 5 };
         AddChild(_bar);
+        Codex.OnMonsterEncountered(Def.Id);
     }
 
     private void DrawBar(DrawNode d)

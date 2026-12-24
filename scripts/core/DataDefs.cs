@@ -489,6 +489,47 @@ public class StoryFile
     public Dictionary<string, DialogueNodeDef> Dialogues = new();
 }
 
+// ---------------------------------------------------------------- difficulty / achievements / drops DTOs
+
+public class DifficultyDef
+{
+    public string Id;
+    public string Name;
+    public int Order;
+    /// <summary>Difficulty id that must be cleared to unlock this one ("" = unlocked by default).</summary>
+    public string Unlock;
+    public string UnlockText;
+    public string Desc;
+    public float MonsterHp = 1f, MonsterDmg = 1f, MonsterDefense = 1f, MonsterXp = 1f, MonsterResist = 0f;
+    public float EliteHp = 1f, EliteDmg = 1f, BossHp = 1f, BossDmg = 1f;
+    public float DropChance = 1f, Gold = 1f, MagicFindBonus = 0f, RareBonus = 1f, UniqueBonus = 1f;
+    public string Color = "#d8d4c8";
+}
+
+public class DifficultiesFile { public List<DifficultyDef> Difficulties; }
+
+public class AchievementRewardDef
+{
+    public int Gold;
+    public int Embers;
+}
+
+public class AchievementDef
+{
+    public string Id;
+    public string Category = "combat";
+    public string Name;
+    public string Desc;
+    /// <summary>counter (accumulate) | max (highest value) | flag (binary)</summary>
+    public string Kind = "counter";
+    public string Event;
+    public string Param;
+    public int Target = 1;
+    public AchievementRewardDef Reward;
+}
+
+public class AchievementsFile { public List<AchievementDef> Achievements; }
+
 // ---------------------------------------------------------------- registry
 
 public static class DataRegistry
@@ -514,6 +555,10 @@ public static class DataRegistry
     public static Dictionary<string, int> IconIndex = new();
     public static CraftingDefs Crafting = new();
     public static StoryFile StoryData = new();
+    public static List<DifficultyDef> Difficulties = new();
+    public static Dictionary<string, DifficultyDef> DifficultyMap = new();
+    public static List<AchievementDef> Achievements = new();
+    public static Dictionary<string, AchievementDef> AchievementMap = new();
     public static Dictionary<string, NpcDef> NpcMap = new();
     public static Dictionary<string, QuestDef> QuestMap = new();
     public static Dictionary<string, ChapterDef> ChapterMap = new();
@@ -637,6 +682,13 @@ public static class DataRegistry
         IconIndex = LoadJson<Dictionary<string, int>>("res://art/items/items.json");
         Crafting = LoadJson<CraftingDefs>("res://data/crafting.json");
         StoryData = LoadJson<StoryFile>("res://data/story.json");
+        Difficulties = LoadJson<DifficultiesFile>("res://data/difficulty.json").Difficulties ?? new List<DifficultyDef>();
+        Difficulties.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : string.CompareOrdinal(a.Id, b.Id));
+        DifficultyMap.Clear();
+        foreach (var d in Difficulties) DifficultyMap[d.Id] = d;
+        Achievements = LoadJson<AchievementsFile>("res://data/achievements.json").Achievements ?? new List<AchievementDef>();
+        AchievementMap.Clear();
+        foreach (var a in Achievements) AchievementMap[a.Id] = a;
         NpcMap.Clear();
         foreach (var n in StoryData.Npcs ?? new List<NpcDef>()) NpcMap[n.Id] = n;
         QuestMap.Clear();
@@ -649,6 +701,21 @@ public static class DataRegistry
     public static QuestDef Quest(string id) => id != null && QuestMap.TryGetValue(id, out var q) ? q : null;
     public static ChapterDef Chapter(int id) => ChapterMap.TryGetValue(id.ToString(), out var c) ? c : null;
     public static DialogueNodeDef Dialogue(string id) => id != null && StoryData.Dialogues != null && StoryData.Dialogues.TryGetValue(id, out var n) ? n : null;
+
+    public static DifficultyDef DifficultyFor(string id)
+    {
+        if (!string.IsNullOrEmpty(id) && DifficultyMap.TryGetValue(id, out var d)) return d;
+        return Difficulties.Count > 0 ? Difficulties[0] : new DifficultyDef { Id = "normal", Name = "普通" };
+    }
+
+    public static AchievementDef Achievement(string id) => id != null && AchievementMap.TryGetValue(id, out var a) ? a : null;
+
+    public static DifficultyDef NextDifficulty(string id)
+    {
+        for (int i = 0; i < Difficulties.Count - 1; i++)
+            if (Difficulties[i].Id == id) return Difficulties[i + 1];
+        return null;
+    }
 
     private static int KeyOrder(string key) => int.TryParse(key, out int n) ? (n == 0 ? 10 : n) : 99;
 

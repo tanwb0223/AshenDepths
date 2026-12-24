@@ -47,8 +47,22 @@ public class SaveData
 {
     public const int InventorySize = 40;
 
-    public int Version = 5;
+    public int Version = 6;
     public string ClassId = "warrior";
+    public string Difficulty = "normal";
+    public List<string> UnlockedDifficulties = new() { "normal" };
+    public List<string> Achievements = new();
+    public Dictionary<string, int> AchievementProgress = new();
+    // ---- codex (图鉴) ----
+    public List<string> SeenMonsters = new();
+    public List<string> SeenBases = new();
+    public List<string> SeenUniques = new();
+    public List<string> SeenSkills = new();
+    public List<string> SeenGems = new();
+    // ---- drop statistics (掉落百科) ----
+    public Dictionary<string, int> DropCounts = new();
+    public Dictionary<string, int> DropFirstDepth = new();
+    public Dictionary<string, int> RarityCounts = new();
     public int Level = 1;
     public int Xp = 0;
     public int StatPoints = 0;
@@ -90,7 +104,8 @@ public class SaveData
     public static SaveData CreateNew(string classId = "warrior")
     {
         var cls = DataRegistry.ClassFor(classId);
-        var d = new SaveData { ClassId = cls?.Id ?? "warrior" };
+        var d = new SaveData { ClassId = cls?.Id ?? "warrior", Difficulty = "normal" };
+        d.UnlockedDifficulties = new List<string> { "normal" };
         if (cls != null)
         {
             d.Strength = cls.BaseStr;

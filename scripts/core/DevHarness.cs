@@ -304,6 +304,10 @@ public partial class DevHarness : Node
             else if (panel == "class") ui.Menu.OpenClassSelect();
             else if (panel == "quest") ui.QuestLog.Visible = true;
             else if (panel == "ending") ui.ShowEnding();
+            else if (panel == "achievement") ui.OpenAchievement();
+            else if (panel == "codex") ui.OpenCodex(null);
+            else if (panel == "drops") ui.OpenCodex("drop");
+            else if (panel == "difficulty") ui.OpenDifficulty(false);
             else if (panel == "shop") ui.OpenShop("pip");
             else if (panel == "dialogue" && Game.I.Level != null && Game.I.Level.Npcs.Count > 0) ui.OpenDialogue(Game.I.Level.Npcs[0]);
             else if (panel == "dialogue2" && Game.I.Level != null && Game.I.Level.Npcs.Count > 1) ui.OpenDialogue(Game.I.Level.Npcs[1]);
@@ -760,7 +764,7 @@ public partial class DevHarness : Node
         rwD.Quests["sq_moen_1"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
         int g0 = rwD.Gold, e0 = rwD.Embers, x0 = rwD.Xp;
         Story.CompleteQuest("sq_moen_1");
-        Check(Story.IsQuestDone("sq_moen_1") && rwD.Gold == g0 + 100 && rwD.Xp == x0 + 100, "side quest reward granted on complete");
+        Check(Story.IsQuestDone("sq_moen_1") && rwD.Gold >= g0 + 100 && rwD.Xp == x0 + 100, "side quest reward granted on complete");
         // mq1 reward item granted into inventory
         var uniqD = SaveData.CreateNew("warrior");
         Story.Override = uniqD;
@@ -1085,6 +1089,237 @@ public partial class DevHarness : Node
             p2.RecalcStats(full: true);
         }
 
+        // ---- v6: difficulty / achievements / codex / drop stats ----
+        Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
+              && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
+            "difficulty data: normal / nightmare / hell loaded");
+        Check(DataRegistry.Achievements.Count >= 35 && DataRegistry.Achievements.Count <= 45, "achievements data loaded (~30-40)");
+        bool achRefs = true;
+        foreach (var a in DataRegistry.Achievements)
+        {
+            if (string.IsNullOrEmpty(a.Id) || string.IsNullOrEmpty(a.Name) || string.IsNullOrEmpty(a.Event)) achRefs = false;
+            if (a.Target <= 0) achRefs = false;
+        }
+        Check(achRefs, "achievement defs have id/name/event/target");
+
+        // difficulty multipliers applied to enemies (same floor, different difficulty)
+        var eDiffSave = SaveData.CreateNew("warrior");
+        eDiffSave.Difficulty = "normal";
+        Story.Override = eDiffSave;
+        var monDef = DataRegistry.Monsters["shaman"];
+        var enN = new Enemy { Level = null };
+        enN.Init(monDef, 1, false, new Rng(1));
+        float hpN = enN.MaxHp, dmgN = enN.DmgMinTest, defN = enN.Defense, xpN = enN.XpValue;
+        eDiffSave.Difficulty = "hell";
+        var enH = new Enemy { Level = null };
+        enH.Init(monDef, 1, false, new Rng(1));
+        var dNormal = Difficulty.Get("normal"); var dHell = Difficulty.Get("hell");
+        float ratioHp = enH.MaxHp / Mathf.Max(1f, hpN);
+        float ratioDmg = enH.DmgMinTest / Mathf.Max(0.01f, dmgN);
+        float ratioDef = enH.Defense / Mathf.Max(0.01f, defN);
+        float ratioXp = enH.XpValue / Mathf.Max(1f, xpN);
+        Check(Mathf.Abs(ratioHp - dHell.MonsterHp / dNormal.MonsterHp) < 0.02f
+              && Mathf.Abs(ratioDmg - dHell.MonsterDmg / dNormal.MonsterDmg) < 0.02f
+              && Mathf.Abs(ratioDef - dHell.MonsterDefense / dNormal.MonsterDefense) < 0.02f
+              && Mathf.Abs(ratioXp - dHell.MonsterXp / dNormal.MonsterXp) < 0.06f,
+            "difficulty scales monster hp/dmg/defense/xp");
+        // boss & elite scaling
+        var bossDef = DataRegistry.Monsters["warden"];
+        eDiffSave.Difficulty = "normal";
+        var bn = new Enemy { Level = null }; bn.Init(bossDef, 3, false, new Rng(1));
+        eDiffSave.Difficulty = "nightmare";
+        var bnm = new Enemy { Level = null }; bnm.Init(bossDef, 3, false, new Rng(1));
+        Check(bnm.MaxHp > bn.MaxHp * 1.2f && bnm.DmgMinTest > bn.DmgMinTest * 1.1f, "difficulty scales boss hp/dmg");
+        // resist scaling
+        eDiffSave.Difficulty = "hell";
+        var enRes = new Enemy { Level = null }; enRes.Init(DataRegistry.Monsters["shaman"], 2, false, new Rng(1));
+        Check(Difficulty.Get("hell").MonsterResist > 0 && enRes != null, "difficulty resist config present");
+        // drop rarity weights with difficulty
+        eDiffSave.Difficulty = "normal";
+        var rwN = DropStats.RarityWeights(0f, false);
+        eDiffSave.Difficulty = "hell";
+        var rwH = DropStats.RarityWeights(0f, false);
+        Check(rwH.unique / rwH.normal > rwN.unique / rwN.normal * 1.5f && rwH.rare / rwH.normal > rwN.rare / rwN.normal * 1.5f,
+            "difficulty increases rare/unique drop weights");
+        Check(DropStats.ItemDropChance(false, false, 0f, 5) > 0f && DropStats.ItemDropChance(true, false, 0f, 5) == 1f, "drop chance helpers");
+
+        // difficulty unlock chain + switch
+        var dSave = SaveData.CreateNew("warrior");
+        Story.Override = dSave;
+        Check(!Difficulty.IsUnlocked("nightmare") && Difficulty.IsUnlocked("normal"), "nightmare locked by default");
+        Check(!Difficulty.SwitchTo("nightmare", false), "cannot switch to locked difficulty");
+        dSave.Difficulty = "normal";
+        Difficulty.MarkCleared();
+        Check(Difficulty.IsUnlocked("nightmare") && !Difficulty.IsUnlocked("hell"), "clearing normal unlocks nightmare");
+        dSave.Difficulty = "nightmare";
+        Difficulty.MarkCleared();
+        Check(Difficulty.IsUnlocked("hell"), "clearing nightmare unlocks hell");
+        Check(Difficulty.SwitchTo("hell", false) && dSave.Difficulty == "hell", "switch to unlocked difficulty");
+        Check(!Difficulty.SwitchTo("bogus", false), "invalid difficulty rejected");
+
+        // v5 -> v6 migration preserves v5 fields & adds new ones
+        var v5 = SaveData.CreateNew("mage");
+        v5.Version = 5;
+        v5.Chapter = 4; v5.Depth = 12; v5.Gold = 777; v5.Embers = 88; v5.SkillPoints = 2;
+        v5.Skills["fireball"] = 5; v5.Gems["ruby"] = 3;
+        v5.Quests["mq1"] = new QuestState { State = "done" };
+        v5.Quests["mq3"] = new QuestState { State = "done" };
+        v5.StoryFlags.Add("ending_seen");
+        v5.NpcTalks["moen"] = 4;
+        v5.EndingSeen = true; v5.UnlockedEndless = true;
+        v5.Difficulty = null; v5.UnlockedDifficulties = null;
+        migrate?.Invoke(null, new object[] { v5 });
+        sanitize?.Invoke(null, new object[] { v5 });
+        Check(v5.Version == Game.SaveVersion && v5.ClassId == "mage" && v5.Chapter == 4 && v5.Depth == 12
+              && v5.Gold == 777 && v5.Embers == 88 && v5.SkillPoints == 2 && v5.SkillLevel("fireball") == 5
+              && v5.Gems["ruby"] == 3 && v5.Quests["mq1"].State == "done" && v5.NpcTalks["moen"] == 4
+              && v5.EndingSeen && v5.UnlockedEndless && v5.StoryFlags.Contains("ending_seen")
+              && v5.Difficulty == "normal" && v5.UnlockedDifficulties.Contains("normal") && v5.UnlockedDifficulties.Contains("nightmare")
+              && v5.Achievements != null && v5.SeenMonsters != null && v5.DropCounts != null,
+            "v5 -> v6 migration preserves v5 fields and initializes v6");
+        // v6 sanitize clamps invalid difficulty / unknown ids
+        var v6bad = SaveData.CreateNew("warrior");
+        v6bad.Version = 6;
+        v6bad.Difficulty = "nightmare";
+        v6bad.UnlockedDifficulties = new List<string> { "normal", "bogus", "normal" };
+        v6bad.Achievements = new List<string> { "ach_kill_1", "bad_ach", "ach_kill_1" };
+        v6bad.SeenMonsters = new List<string> { "skeleton", "ghost" };
+        v6bad.DropCounts = new Dictionary<string, int> { ["bad"] = -1, ["sword_short"] = 4 };
+        sanitize?.Invoke(null, new object[] { v6bad });
+        Check(v6bad.Difficulty == "normal" && v6bad.UnlockedDifficulties.Count == 1
+              && v6bad.Achievements.Count == 1 && v6bad.SeenMonsters.Count == 1 && v6bad.SeenMonsters[0] == "skeleton"
+              && !v6bad.DropCounts.ContainsKey("bad") && v6bad.DropCounts["sword_short"] == 4,
+            "v6 sanitize clamps difficulty/achievements/codex/drop stats");
+
+        // achievements: unlock, idempotency, reward granted once, progress
+        var achD = SaveData.CreateNew("warrior");
+        Story.Override = achD;
+        achD.Gold = 0;
+        Achievements.OnEvent("kill", null, 1);
+        Check(Achievements.IsUnlocked("ach_kill_1") && achD.Gold == 20, "achievement unlocks on event and grants reward");
+        int goldAfter = achD.Gold;
+        Achievements.OnEvent("kill", null, 5);
+        Check(Achievements.Unlock("ach_kill_1") == false && achD.Gold == goldAfter, "achievement unlock is idempotent (no double reward)");
+        Achievements.OnEvent("kill", null, 94);
+        Check(Achievements.IsUnlocked("ach_kill_100") && Achievements.Progress("ach_kill_100") == 100, "counter achievement reaches target");
+        Achievements.OnValue("depth", 10);
+        Check(Achievements.IsUnlocked("ach_depth_5") && Achievements.IsUnlocked("ach_depth_10") && !Achievements.IsUnlocked("ach_depth_15"), "max-value achievements unlock at thresholds");
+        Achievements.OnEvent("boss_kill", "warden");
+        Check(Achievements.IsUnlocked("ach_boss_warden") && !Achievements.IsUnlocked("ach_boss_butcher"), "param-filtered achievement");
+        achD.Equipment["ring1"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], new Rng(3));
+        achD.Equipment["weapon"] = ItemGenerator.Create("sword_short", 5, ItemRarity.Rare, new Rng(4));
+        Achievements.RefreshDerived();
+        Check(Achievements.IsUnlocked("ach_equip_unique") && Achievements.IsUnlocked("ach_equip_rare"), "derived equip achievements");
+        // set flag achievement
+        var setAch = SaveData.CreateNew("warrior");
+        Story.Override = setAch;
+        setAch.Level = 14;
+        setAch.Equipment["weapon"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["set_war_blade"], new Rng(1));
+        setAch.Equipment["armor"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["set_war_plate"], new Rng(2));
+        setAch.Equipment["helm"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["set_war_helm"], new Rng(3));
+        Achievements.RefreshDerived();
+        Check(Achievements.IsUnlocked("ach_set_2") && Achievements.IsUnlocked("ach_set_3"), "set bonus achievements");
+
+        // codex unlocks: monster encountered, item obtained, skill learned, gem obtained
+        var codexD = SaveData.CreateNew("warrior");
+        Story.Override = codexD;
+        codexD.SeenMonsters.Clear(); codexD.SeenBases.Clear(); codexD.SeenUniques.Clear(); codexD.SeenSkills.Clear(); codexD.SeenGems.Clear();
+        Codex.OnMonsterEncountered("skeleton");
+        Codex.OnMonsterEncountered("skeleton");
+        var cb = ItemGenerator.Create("sword_long", 5, ItemRarity.Rare, new Rng(6));
+        Codex.OnItemObtained(cb);
+        var cu = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["windwhisper"], new Rng(7));
+        Codex.OnItemObtained(cu);
+        Codex.OnSkillLearned("w_bash");
+        Codex.OnGemObtained("ruby");
+        Check(codexD.SeenMonsters.Count == 1 && codexD.SeenBases.Count == 2 && codexD.SeenUniques.Count == 1
+              && codexD.SeenSkills.Count == 1 && codexD.SeenGems.Count == 1, "codex unlocks are recorded without duplicates");
+        Check(Codex.IsMonsterSeen("skeleton") && !Codex.IsMonsterSeen("golem") && Codex.IsBaseSeen("sword_long")
+              && Codex.IsUniqueSeen("windwhisper") && Codex.IsSkillSeen("w_bash") && Codex.IsGemSeen("ruby"),
+            "codex lookup helpers");
+        // codex unlocks persist through save/load
+        codexD.SeenMonsters.Add("golem");
+        var codexJson = System.Text.Json.JsonSerializer.Serialize(codexD, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        var codexBack = System.Text.Json.JsonSerializer.Deserialize<SaveData>(codexJson, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        Check(codexBack != null && codexBack.SeenMonsters.Contains("golem") && codexBack.SeenMonsters.Contains("skeleton")
+              && codexBack.SeenBases.Contains("sword_long") && codexBack.SeenGems.Contains("ruby"),
+            "codex state persists via JSON roundtrip");
+
+        // drop encyclopedia: stats recording + consistency with real drop rules
+        var dropD = SaveData.CreateNew("warrior");
+        Story.Override = dropD;
+        dropD.Depth = 5;
+        dropD.DropCounts.Clear(); dropD.DropFirstDepth.Clear(); dropD.RarityCounts.Clear();
+        DropStats.OnItemObtained(ItemGenerator.Create("sword_long", 5, ItemRarity.Rare, new Rng(8)), "test");
+        DropStats.OnItemObtained(ItemGenerator.Create("sword_long", 5, ItemRarity.Rare, new Rng(9)), "test");
+        DropStats.OnItemObtained(ItemGenerator.MakeUnique(DataRegistry.UniqueMap["bloodmoon"], new Rng(10)), "test");
+        DropStats.OnGemObtained("ruby");
+        Check(DropStats.CountOf("sword_long") == 2 && DropStats.FirstDepthOf("sword_long") == 5
+              && DropStats.CountOf("unique:bloodmoon") == 1 && DropStats.CountOf("ruby") == 1
+              && DropStats.RarityCount("rare") == 2 && DropStats.RarityCount("unique") == 1
+              && DropStats.TotalItemsObtained() == 3, "drop stats record counts/first depth/rarity");
+        Check(DropStats.GemPool().Count == DataRegistry.GemList.Count
+              && Mathf.Abs(DropStats.GemPool()[0].prob + DropStats.GemPool()[1].prob + DropStats.GemPool()[2].prob
+                            + DropStats.GemPool()[3].prob + DropStats.GemPool()[4].prob + DropStats.GemPool()[5].prob - 1f) < 0.01f,
+            "gem pool probabilities sum to 1");
+        Check(DropStats.BasePool(5).Count > 0 && DropStats.BasePool(5).TrueForAll(b => b.ReqLevel <= 5)
+              && DropStats.UniquePool(10, "warrior").Count > 0 && DropStats.UniquePool(10, "hunter").Count > 0,
+            "drop pools respect ilvl / class rules");
+        var chN = DropStats.RarityChances(0f, false);
+        Check(Mathf.Abs(chN.normal + chN.magic + chN.rare + chN.unique - 1f) < 0.001f, "rarity chances sum to 1");
+
+        // drop stats persist via save/load
+        var dropJson = System.Text.Json.JsonSerializer.Serialize(dropD, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        var dropBack = System.Text.Json.JsonSerializer.Deserialize<SaveData>(dropJson, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        Check(dropBack != null && dropBack.DropCounts["sword_long"] == 2 && dropBack.DropFirstDepth["sword_long"] == 5 && dropBack.RarityCounts["rare"] == 2,
+            "drop stats persist via JSON roundtrip");
+
+        // Story hooks fire achievements during real events
+        var hookD = SaveData.CreateNew("warrior");
+        Story.Override = hookD;
+        hookD.Achievements.Clear(); hookD.AchievementProgress.Clear();
+        hookD.Quests["mq1"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        Story.CompleteQuest("mq1");
+        Check(Achievements.IsUnlocked("ach_quest_1") && Achievements.IsUnlocked("ach_main_3") == false, "quest completion fires achievement hook");
+        hookD.Quests["mq2"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        Story.CompleteQuest("mq2");
+        hookD.Quests["mq3"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        Story.CompleteQuest("mq3");
+        Check(Achievements.IsUnlocked("ach_main_3"), "3 main quests unlock chapter achievement");
+        Story.OnCraft("upgrade");
+        Check(Achievements.IsUnlocked("ach_craft_1"), "craft hook fires achievement");
+        Story.OnSocket("ruby");
+        Story.OnSocket("ruby");
+        Story.OnSocket("ruby");
+        Check(Achievements.IsUnlocked("ach_socket_3"), "socket hook fires achievement");
+        Story.OnShopBuy("pip");
+        Story.OnShopBuy("pip");
+        Story.OnShopBuy("pip");
+        Check(Achievements.IsUnlocked("ach_shop_3"), "shop hook fires achievement");
+        Story.OnDialogueClosed("moen");
+        Check(Achievements.IsUnlocked("ach_npc_talk_1"), "npc talk hook fires achievement");
+        Story.Override = null;
+
+        // UI panels open/close without error (achievement / codex / difficulty)
+        ui.OpenAchievement();
+        Check(ui.Achievement.Visible && ui.IsModalOpen, "achievement panel opens (modal)");
+        ui.CloseAllPanels();
+        ui.OpenCodex("drop");
+        Check(ui.Codex.Visible && ui.Codex.CurrentTab == "drop" && ui.IsModalOpen, "codex drop tab opens (modal)");
+        ui.CloseAllPanels();
+        ui.OpenCodex("monster");
+        Check(ui.Codex.Visible && ui.Codex.CurrentTab == "monster", "codex monster tab opens");
+        ui.CloseAllPanels();
+        ui.OpenDifficulty(false);
+        Check(ui.DiffPanel.Visible && ui.IsModalOpen, "difficulty panel opens (modal)");
+        ui.DiffPanel.Close();
+        Check(!ui.IsModalOpen, "panels closed after difficulty");
+
+        // restore live state for remaining regression checks
+        g.Data.ClassId = "warrior"; g.Data.Difficulty = "normal"; g.Data.Chapter = 1; g.Data.Depth = 1;
+        g.Data.Quests.Clear(); g.Data.StoryFlags.Clear();
+        Story.Override = null;
+
         // descend
         g.Descend();
         Check(g.Data.Depth == 2, "descend increments depth");
@@ -1147,6 +1382,7 @@ public partial class DevHarness : Node
         data.Equipment["boots"] = ItemGenerator.Create("boots_leather", 4, ItemRarity.Normal, rng);
         data.Equipment["belt"] = ItemGenerator.Create("belt_sash", 4, ItemRarity.Normal, rng);
         if (Game.I.Level != null && Game.I.Level.Player != null) Game.I.Level.Player.RecalcStats(full: true);
+        Game.I.SyncCodexFromSave();
     }
 
     private void BotUpdate(float dt)

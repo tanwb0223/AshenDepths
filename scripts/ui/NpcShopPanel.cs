@@ -118,6 +118,8 @@ public partial class NpcShopPanel : Control
                 var item = ItemGenerator.Create(ItemGenerator.RandomBase(ilvl, rng), ilvl, rarity, rng);
                 data.Gold -= it.Price;
                 data.Inventory.Add(item);
+                Codex.OnItemObtained(item);
+                DropStats.OnItemObtained(item, "shop");
                 Game.I.Notify($"购买：{item.DisplayName}（-{it.Price} 金）", item.RarityColor);
                 AudioManager.I?.PlaySfx("pickup", -7f, 0.05f);
                 break;

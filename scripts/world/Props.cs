@@ -89,6 +89,8 @@ public partial class Pickup : Node2D
             }
             _collected = true;
             data.Inventory.Add(Item);
+            Codex.OnItemObtained(Item);
+            DropStats.OnItemObtained(Item, "pickup");
             AudioManager.I?.PlaySfx("pickup", -6f, 0.08f);
             if (Item.RarityEnum >= ItemRarity.Rare)
                 Game.I.Notify($"获得：{Item.DisplayName}（{Item.BaseName}）", Item.RarityColor);

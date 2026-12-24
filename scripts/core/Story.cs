@@ -188,6 +188,8 @@ public static class Story
             if (cdef != null && !string.IsNullOrEmpty(cdef.Intro) && Game.I?.Ui?.Hud != null)
                 Game.I.Ui.Hud.AddMessage(cdef.Intro, new Color("#e8d8a8"));
         }
+        Achievements.OnValue("depth", depth);
+        Achievements.OnValue("chapter", Chapter);
         // depth objectives count as reached once the floor is entered
         foreach (var q in DataRegistry.StoryData.Quests ?? new List<QuestDef>())
         {
@@ -246,6 +248,10 @@ public static class Story
         // Boss auto-complete is deferred until after the death dialogue closes
         // (see Level.HandleBossStory -> Story.Tick), so notifications follow the lines.
         if (changedAny && !boss) Tick();
+        // achievements: kill counters (boss / elite / any)
+        if (boss) Achievements.OnEvent("boss_kill", monsterId);
+        if (elite) Achievements.OnEvent("elite_kill");
+        if (!boss) Achievements.OnEvent("kill");
     }
 
     public static void OnCraft(string action)
@@ -263,6 +269,7 @@ public static class Story
             }
         }
         if (changed) Tick();
+        Achievements.OnEvent("craft", action);
     }
 
     public static void OnSocket(string gemId)
@@ -280,11 +287,13 @@ public static class Story
             }
         }
         if (changed) Tick();
+        Achievements.OnEvent("socket");
     }
 
     public static void OnShopBuy(string shopNpc)
     {
         if (Data == null) return;
+        Achievements.OnEvent("shop_buy");
         bool changed = false;
         foreach (var q in DataRegistry.StoryData.Quests ?? new List<QuestDef>())
         {
@@ -300,9 +309,25 @@ public static class Story
         if (changed) Tick();
     }
 
-    public static void OnEquipChanged() => Tick();
-    public static void OnLevelUp(int level) => Tick();
-    public static void OnSkillChanged() => Tick();
+    public static void OnEquipChanged()
+    {
+        Tick();
+        Achievements.RefreshDerived();
+    }
+
+    public static void OnLevelUp(int level)
+    {
+        Tick();
+        Achievements.OnValue("level", level);
+    }
+
+    public static void OnSkillChanged()
+    {
+        Tick();
+        if (Data == null) return;
+        foreach (var def in DataRegistry.ClassSkills(Data.ClassId))
+            if (Data.SkillLevel(def.Id) >= 20) { Achievements.OnEvent("skill_max"); break; }
+    }
 
     private static bool SetProgress(QuestDef q, int index, int value)
     {
@@ -418,6 +443,8 @@ public static class Story
             }
         }
         GrantReward(q.Rewards, q);
+        Achievements.OnEvent("quest_done");
+        if (q.Type == "main") Achievements.OnEvent("main_quest_done");
         return true;
     }
 
@@ -536,6 +563,8 @@ public static class Story
     public static void GiveItem(ItemInstance item)
     {
         if (item == null || Data == null) return;
+        Codex.OnItemObtained(item);
+        DropStats.OnItemObtained(item, "reward");
         Game.I?.Notify($"获得：{item.DisplayName}（{item.BaseName}）", item.RarityColor);
         if (Data.Inventory.Count < SaveData.InventorySize)
         {
@@ -708,6 +737,10 @@ public static class Story
         }
         SetFlag("ending_seen");
         if (Data.Chapter < 6) Data.Chapter = 6;
+        // difficulty: clearing the final boss on the current difficulty unlocks the next one
+        string curDiff = string.IsNullOrEmpty(Data.Difficulty) ? "normal" : Data.Difficulty;
+        Achievements.OnEvent("difficulty_clear", curDiff);
+        Difficulty.MarkCleared();
     }
 
     // ------------------------------------------------------------------ NPC selection
@@ -818,6 +851,7 @@ public static class Story
         if (Data == null || string.IsNullOrEmpty(npcId)) return;
         Data.NpcTalks ??= new Dictionary<string, int>();
         Data.NpcTalks[npcId] = Math.Min(999, (Data.NpcTalks.TryGetValue(npcId, out int c) ? c : 0) + 1);
+        Achievements.OnEvent("npc_talk");
         // talk objectives: talking to the target NPC completes the objective
         bool changed = false;
         foreach (var q in DataRegistry.StoryData.Quests ?? new List<QuestDef>())

@@ -19,6 +19,9 @@ public partial class GameUi : CanvasLayer
     public QuestLogPanel QuestLog;
     public NpcShopPanel Shop;
     public EndingScreen Ending;
+    public DifficultyPanel DiffPanel;
+    public AchievementPanel Achievement;
+    public CodexPanel Codex;
     public VictoryScreen Victory;
     public SettingsPanel Settings;
 
@@ -37,6 +40,9 @@ public partial class GameUi : CanvasLayer
         (QuestLog != null && QuestLog.Visible) ||
         (Shop != null && Shop.Visible) ||
         (Ending != null && Ending.Visible) ||
+        (DiffPanel != null && DiffPanel.Visible) ||
+        (Achievement != null && Achievement.Visible) ||
+        (Codex != null && Codex.Visible) ||
         (Victory != null && Victory.Visible) ||
         (Settings != null && Settings.Visible) ||
         MenuVisible;
@@ -98,6 +104,15 @@ public partial class GameUi : CanvasLayer
         AddChild(Ending);
         Ending.Build();
 
+
+        Achievement = new AchievementPanel { Name = "AchievementPanel", Visible = false };
+        AddChild(Achievement);
+        Achievement.Build();
+
+        Codex = new CodexPanel { Name = "CodexPanel", Visible = false };
+        AddChild(Codex);
+        Codex.Build();
+
         Victory = new VictoryScreen { Name = "Victory", Visible = false };
         AddChild(Victory);
         Victory.Build();
@@ -109,6 +124,11 @@ public partial class GameUi : CanvasLayer
         Settings = new SettingsPanel { Name = "Settings", Visible = false };
         AddChild(Settings);
         Settings.Build();
+
+        // Difficulty panel is added last so it draws above the main menu when opened from there.
+        DiffPanel = new DifficultyPanel { Name = "DifficultyPanel", Visible = false };
+        AddChild(DiffPanel);
+        DiffPanel.Build();
     }
 
     public void ShowMenu(bool hasSave)
@@ -124,6 +144,9 @@ public partial class GameUi : CanvasLayer
         if (QuestLog != null) QuestLog.Visible = false;
         if (Shop != null) Shop.Visible = false;
         if (Ending != null) Ending.Visible = false;
+        if (DiffPanel != null) DiffPanel.Visible = false;
+        if (Achievement != null) Achievement.Visible = false;
+        if (Codex != null) Codex.Visible = false;
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
         Hud.Visible = false;
@@ -168,6 +191,8 @@ public partial class GameUi : CanvasLayer
         if (Gem != null) Gem.Visible = false;
         if (QuestLog != null) QuestLog.Visible = false;
         if (Shop != null) Shop.Visible = false;
+        if (Achievement != null) Achievement.Visible = false;
+        if (Codex != null) Codex.Visible = false;
     }
 
     public void BeginAutoDialogue(string nodeId, string speakerNpcId, System.Action onClose)
@@ -245,6 +270,32 @@ public partial class GameUi : CanvasLayer
     {
         if (Ending != null) Ending.Visible = false;
         GetTree().Paused = false;
+    }
+
+    public void OpenDifficulty(bool fromPause)
+    {
+        if (DiffPanel == null) return;
+        string cur = fromPause ? (Game.I?.Data?.Difficulty ?? "normal") : (Game.I?.NewGameDifficulty ?? "normal");
+        if (fromPause)
+        {
+            DiffPanel.Open(cur, (id) => { Difficulty.SwitchTo(id, rebuildFloor: true); }, true);
+        }
+        else
+        {
+            DiffPanel.Open(cur, (id) => { Game.I.NewGameDifficulty = id; }, false);
+        }
+    }
+
+    public void OpenAchievement()
+    {
+        CloseAllPanels();
+        if (Achievement != null) { Achievement.Visible = true; AudioManager.I?.PlaySfx("ui_click", -8f, 0.03f); }
+    }
+
+    public void OpenCodex(string tab = null)
+    {
+        CloseAllPanels();
+        Codex?.Open(tab);
     }
 
     public void OpenAltar()
@@ -327,14 +378,14 @@ public partial class GameUi : CanvasLayer
                 if (key == Key.Escape) HideVictory();
                 return;
             }
-            if (Dialogue.Visible || Shop.Visible || Ending.Visible) return;
+            if (Dialogue.Visible || Shop.Visible || Ending.Visible || DiffPanel.Visible) return;
             if (key == Key.Escape)
             {
                 if (Pause.Visible)
                 {
                     Resume();
                 }
-                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible || QuestLog.Visible)
+                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible || QuestLog.Visible || Achievement.Visible || Codex.Visible)
                 {
                     CloseAllPanels();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
@@ -352,6 +403,8 @@ public partial class GameUi : CanvasLayer
             else if (key == Key.F) Toggle(Craft);
             else if (key == Key.G) Toggle(Gem);
             else if (key == Key.J) Toggle(QuestLog);
+            else if (key == Key.U) Toggle(Achievement);
+            else if (key == Key.B) Toggle(Codex);
         }
     }
 }

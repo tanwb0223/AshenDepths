@@ -111,6 +111,7 @@ public static class Crafting
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = upgraded;
+                Codex.OnItemObtained(upgraded);
                 message = $"稀有度提升：{upgraded.DisplayName}（{ItemGenerator.RarityName(target)}）";
                 Story.OnCraft("upgrade");
                 return true;
@@ -122,6 +123,7 @@ public static class Crafting
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = rerolled;
+                Codex.OnItemObtained(rerolled);
                 message = $"重铸词缀：{rerolled.DisplayName}";
                 Story.OnCraft("reroll");
                 return true;
@@ -134,6 +136,7 @@ public static class Crafting
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = unique;
+                Codex.OnItemObtained(unique);
                 message = $"熔铸成功：{unique.DisplayName}！";
                 Story.OnCraft("forge");
                 return true;
@@ -347,6 +350,7 @@ public static class Crafting
         for (int i = indices.Count - 1; i >= 0; i--) data.Inventory.RemoveAt(indices[i]);
         if (data.Inventory.Count < SaveData.InventorySize) data.Inventory.Add(result);
         else { message = "背包已满，无法获得合成结果"; return false; }
+        Codex.OnItemObtained(result);
         message = $"{def.Name}：获得 {result.DisplayName}";
         Story.OnCraft("cube");
         return true;

@@ -15,6 +15,8 @@ public partial class Game : Node
     public GameUi Ui;
     public Level Level;
     public bool InGame;
+    /// <summary>Difficulty chosen in the main-menu difficulty panel for the next new game.</summary>
+    public string NewGameDifficulty = "normal";
     private float _autosaveTimer;
     private bool _enterPending;
     private int _pendingDepth;
@@ -103,7 +105,13 @@ public partial class Game : Node
     public void StartNewGame(string classId = "warrior")
     {
         Data = SaveData.CreateNew(classId);
+        string wantDiff = string.IsNullOrEmpty(NewGameDifficulty) ? "normal" : NewGameDifficulty;
+        if (!DataRegistry.DifficultyMap.ContainsKey(wantDiff)) wantDiff = "normal";
+        Data.Difficulty = wantDiff;
+        if (Data.UnlockedDifficulties == null) Data.UnlockedDifficulties = new List<string> { "normal" };
+        if (!Data.UnlockedDifficulties.Contains(wantDiff)) Data.UnlockedDifficulties.Add(wantDiff);
         Story.OnNewGame();
+        SyncCodexFromSave();
         Data.FloorSeed = new Random().Next(1, 999999);
         InGame = true;
         _autosaveTimer = 0f;
@@ -116,7 +124,7 @@ public partial class Game : Node
         Ui.Hud.AddMessage("WASD 或 鼠标左键 移动 · 点击敌人攻击", new Color("#9a96ac"));
     }
 
-    public void ContinueGame()
+    public void ContinueGame(string difficultyOverride = null)
     {
         try
         {
@@ -128,7 +136,11 @@ public partial class Game : Node
             Data = SaveData.CreateNew();
             Data.FloorSeed = new Random().Next(1, 999999);
         }
+        if (!string.IsNullOrEmpty(difficultyOverride) && DataRegistry.DifficultyMap.ContainsKey(difficultyOverride)
+            && Data.UnlockedDifficulties != null && Data.UnlockedDifficulties.Contains(difficultyOverride))
+            Data.Difficulty = difficultyOverride;
         Story.OnLoad();
+        SyncCodexFromSave();
         InGame = true;
         _autosaveTimer = 0f;
         GetTree().Paused = false;
@@ -141,6 +153,18 @@ public partial class Game : Node
             Data.Mp = -1f;
         }
         Ui.Hud.AddMessage($"继续旅程 · 第 {Data.Depth} 层", new Color("#ffd84a"));
+    }
+
+    /// <summary>Backfills codex unlocks from existing save state (skills / inventory / equipment).</summary>
+    public void SyncCodexFromSave()
+    {
+        if (Data == null) return;
+        foreach (var kv in Data.Skills) if (kv.Value > 0) Codex.OnSkillLearned(kv.Key);
+        foreach (var it in Data.Inventory) if (it != null) Codex.OnItemObtained(it);
+        foreach (var it in Data.EquippedItems()) if (it != null) Codex.OnItemObtained(it);
+        foreach (var kv in Data.Gems) if (kv.Value > 0) Codex.OnGemObtained(kv.Key);
+        Achievements.RefreshDerived();
+        Achievements.RefreshCodex();
     }
 
     /// <summary>Captures the live player's vitals into the save data so floors keep current HP/MP.</summary>
@@ -172,6 +196,7 @@ public partial class Game : Node
         Ui.BindLevel(level);
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
         Story.OnFloorEntered(depth);
+        Achievements.RefreshDerived();
     }
 
     /// <summary>Defers a floor change to the end of the frame so the caller (old Level/Player) finishes cleanly.</summary>
@@ -280,7 +305,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 5;
+    public const int SaveVersion = 6;
 
     public SaveData Load()
     {
@@ -371,6 +396,28 @@ public partial class Game : Node
                     d.Quests[mains[mi]] = new QuestState { State = "done" };
             }
             d.Version = 5;
+        }
+        if (d.Version < 6)
+        {
+            // v5 -> v6: difficulty, achievements, codex and drop statistics (additive; all v5 fields preserved)
+            d.Difficulty = string.IsNullOrEmpty(d.Difficulty) || !DataRegistry.DifficultyMap.ContainsKey(d.Difficulty)
+                ? "normal" : d.Difficulty;
+            d.UnlockedDifficulties ??= new List<string>();
+            if (!d.UnlockedDifficulties.Contains("normal")) d.UnlockedDifficulties.Insert(0, "normal");
+            // legacy saves that already completed the ending / final boss are treated as having cleared normal
+            bool cleared = d.EndingSeen || d.UnlockedEndless || (d.Quests != null && d.Quests.ContainsKey("mq5") && d.Quests["mq5"] != null && d.Quests["mq5"].State == "done");
+            if (cleared && !d.UnlockedDifficulties.Contains("nightmare")) d.UnlockedDifficulties.Add("nightmare");
+            d.Achievements ??= new List<string>();
+            d.AchievementProgress ??= new Dictionary<string, int>();
+            d.SeenMonsters ??= new List<string>();
+            d.SeenBases ??= new List<string>();
+            d.SeenUniques ??= new List<string>();
+            d.SeenSkills ??= new List<string>();
+            d.SeenGems ??= new List<string>();
+            d.DropCounts ??= new Dictionary<string, int>();
+            d.DropFirstDepth ??= new Dictionary<string, int>();
+            d.RarityCounts ??= new Dictionary<string, int>();
+            d.Version = 6;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
@@ -524,7 +571,84 @@ public partial class Game : Node
             kv.Value.Progress = cleanProg;
         }
         foreach (var k in badQuests) d.Quests.Remove(k);
+
+        // ---- v6 difficulty / achievements / codex / drop stats sanitize ----
+        if (string.IsNullOrEmpty(d.Difficulty) || !DataRegistry.DifficultyMap.ContainsKey(d.Difficulty))
+            d.Difficulty = "normal";
+        d.UnlockedDifficulties ??= new List<string>();
+        var cleanDiffs = new List<string>();
+        foreach (var id in d.UnlockedDifficulties)
+        {
+            if (string.IsNullOrEmpty(id) || !DataRegistry.DifficultyMap.ContainsKey(id) || cleanDiffs.Contains(id)) continue;
+            cleanDiffs.Add(id);
+        }
+        if (!cleanDiffs.Contains("normal")) cleanDiffs.Insert(0, "normal");
+        // if the saved difficulty is not unlocked, fall back to the highest unlocked difficulty
+        if (!cleanDiffs.Contains(d.Difficulty))
+        {
+            string best = "normal";
+            foreach (var id in cleanDiffs)
+                if (DataRegistry.DifficultyFor(id).Order >= DataRegistry.DifficultyFor(best).Order) best = id;
+            d.Difficulty = best;
+        }
+        d.UnlockedDifficulties = cleanDiffs;
+
+        d.Achievements ??= new List<string>();
+        var cleanAch = new List<string>();
+        foreach (var id in d.Achievements)
+        {
+            if (string.IsNullOrEmpty(id) || !DataRegistry.AchievementMap.ContainsKey(id) || cleanAch.Contains(id)) continue;
+            cleanAch.Add(id);
+        }
+        d.Achievements = cleanAch;
+        d.AchievementProgress ??= new Dictionary<string, int>();
+        var badAchProg = new List<string>();
+        foreach (var kv in d.AchievementProgress)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || !DataRegistry.AchievementMap.TryGetValue(kv.Key, out var ad)) { badAchProg.Add(kv.Key); continue; }
+            d.AchievementProgress[kv.Key] = Math.Clamp(kv.Value, 0, Math.Max(1, ad.Target));
+        }
+        foreach (var k in badAchProg) d.AchievementProgress.Remove(k);
+
+        d.SeenMonsters = CleanIdList(d.SeenMonsters, id => DataRegistry.Monsters.ContainsKey(id));
+        d.SeenBases = CleanIdList(d.SeenBases, id => DataRegistry.Bases.ContainsKey(id));
+        d.SeenUniques = CleanIdList(d.SeenUniques, id => DataRegistry.UniqueMap.ContainsKey(id));
+        d.SeenSkills = CleanIdList(d.SeenSkills, id => DataRegistry.SkillMap.ContainsKey(id));
+        d.SeenGems = CleanIdList(d.SeenGems, id => DataRegistry.GemMap.ContainsKey(id));
+
+        d.DropCounts ??= new Dictionary<string, int>();
+        d.DropFirstDepth ??= new Dictionary<string, int>();
+        d.RarityCounts ??= new Dictionary<string, int>();
+        var badDropKeys = new List<string>();
+        foreach (var kv in d.DropCounts)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || kv.Value <= 0) { badDropKeys.Add(kv.Key); continue; }
+            d.DropCounts[kv.Key] = Math.Min(kv.Value, 999999);
+        }
+        foreach (var k in badDropKeys) d.DropCounts.Remove(k);
+        foreach (var k in new List<string>(d.DropFirstDepth.Keys))
+        {
+            if (string.IsNullOrEmpty(k) || d.DropFirstDepth[k] <= 0) d.DropFirstDepth.Remove(k);
+            else d.DropFirstDepth[k] = Math.Min(d.DropFirstDepth[k], 9999);
+        }
+        foreach (var k in new List<string>(d.RarityCounts.Keys))
+        {
+            if (string.IsNullOrEmpty(k) || d.RarityCounts[k] <= 0) d.RarityCounts.Remove(k);
+            else d.RarityCounts[k] = Math.Min(d.RarityCounts[k], 999999);
+        }
         d.Version = SaveVersion;
+    }
+
+    private static List<string> CleanIdList(List<string> src, System.Func<string, bool> valid)
+    {
+        var outList = new List<string>();
+        if (src == null) return outList;
+        foreach (var id in src)
+        {
+            if (string.IsNullOrEmpty(id) || !valid(id) || outList.Contains(id)) continue;
+            outList.Add(id);
+        }
+        return outList;
     }
 
     private static bool SlotAccepts(string slot, ItemInstance it)

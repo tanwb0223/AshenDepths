@@ -164,6 +164,8 @@ public partial class AltarPanel : Control
                 }
                 if (item.RarityEnum < ItemRarity.Magic) item = ItemGenerator.Create(ItemGenerator.RandomBase(data.Depth + 1, rng), data.Depth + 1, ItemRarity.Magic, rng);
                 data.Inventory.Add(item);
+                Codex.OnItemObtained(item);
+                DropStats.OnItemObtained(item, "altar");
                 AudioManager.I?.PlaySfx("chest_open", -6f);
                 Game.I.Notify($"祭坛赐予：{item.DisplayName}（{item.BaseName}）", item.RarityColor);
                 if (level != null && IsInstanceValid(level))

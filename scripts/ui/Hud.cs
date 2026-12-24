@@ -21,6 +21,37 @@ public partial class Hud : Control
     private HudOverlay _overlay;
     public float QuestFlash;
 
+    // achievement toast (top-right)
+    private string _toastTitle;
+    private string _toastDesc;
+    private float _toastTime;
+    public bool ToastVisible => _toastTime > 0f;
+    public string ToastTitle => _toastTitle;
+    public string ToastDesc => _toastDesc;
+
+    public void ShowAchievementToast(AchievementDef def)
+    {
+        if (def == null) return;
+        _toastTitle = def.Name;
+        _toastDesc = def.Desc;
+        _toastTime = 4.5f;
+    }
+
+    public void DrawToast(CanvasItem ci)
+    {
+        if (_toastTime <= 0f || string.IsNullOrEmpty(_toastTitle)) return;
+        float a = Mathf.Clamp(_toastTime > 4f ? (4.5f - _toastTime) / 0.5f : Mathf.Min(1f, _toastTime / 0.6f), 0f, 1f);
+        var r = new Rect2(470, 96, 162, 34);
+        ci.DrawRect(r, new Color(0.06f, 0.05f, 0.1f, 0.92f * a));
+        ci.DrawRect(new Rect2(r.Position.X, r.Position.Y, r.Size.X, 1), new Color(0.85f, 0.7f, 0.3f, 0.9f * a));
+        ci.DrawRect(new Rect2(r.Position.X, r.End.Y - 1, r.Size.X, 1), new Color(0.3f, 0.26f, 0.4f, 0.9f * a));
+        UiKit.DrawText(ci, "成就解锁", r.Position.X + 6, r.Position.Y + 4, new Color(0.95f, 0.8f, 0.4f, a), 10, false);
+        UiKit.DrawText(ci, _toastTitle, r.Position.X + 6, r.Position.Y + 15, new Color(1f, 1f, 1f, a), 12, false);
+        string d = _toastDesc ?? "";
+        if (UiKit.TextSize(d, 10).X > r.Size.X - 12) d = d.Substring(0, Mathf.Max(1, d.Length - 3)) + "…";
+        UiKit.DrawText(ci, d, r.Position.X + 6, r.Position.Y + 28, new Color(0.7f, 0.68f, 0.78f, a), 10, false);
+    }
+
     public void Build()
     {
         MouseFilter = MouseFilterEnum.Ignore;
@@ -57,6 +88,7 @@ public partial class Hud : Control
     {
         float dt = (float)delta;
         if (QuestFlash > 0f) QuestFlash = Mathf.Max(0f, QuestFlash - dt);
+        if (_toastTime > 0f) _toastTime = Mathf.Max(0f, _toastTime - dt);
         for (int i = Messages.Count - 1; i >= 0; i--)
         {
             Messages[i].Age += dt;
@@ -149,6 +181,12 @@ public partial class HudBar : Control
         DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
         UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);
         UiKit.DrawText(this, $"烬{data.Embers}", 140, 40, new Color("#ffb070"), 12);
+
+        // ---- difficulty badge (right side of the bar) ----
+        var diff = Difficulty.Current;
+        Color dcol = Color.FromHtml(string.IsNullOrEmpty(diff.Color) ? "#ffd84a" : diff.Color);
+        UiKit.DrawText(this, diff.Name, 560, 8, dcol, 12, outline: true, align: 2);
+        UiKit.DrawText(this, $"第{data.Depth}层", 560, 22, UiKit.Muted, 12, outline: true, align: 2);
 
         // ---- xp bar ----
         var xpRect = _xpRect;
@@ -394,6 +432,9 @@ public partial class HudOverlay : Control
                 DrawRect(new Rect2(bx, by, w * frac, 5), target.Elite ? new Color("#ff9a3c") : new Color("#d83a3a"));
             }
         }
+
+        // ---------------- achievement toast (top-right) ----------------
+        if (Hud != null && Hud.ToastVisible) Hud.DrawToast(this);
 
         // ---------------- quest tracker (left, y=48) ----------------
         DrawQuestTracker(data);

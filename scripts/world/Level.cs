@@ -797,6 +797,8 @@ public partial class Level : Node2D
         var gem = gems[Rng.Weighted(ws)];
         var data = Game.I.Data;
         data.Gems[gem.Id] = (data.Gems.TryGetValue(gem.Id, out int c) ? c : 0) + 1;
+        Codex.OnGemObtained(gem.Id);
+        DropStats.OnGemObtained(gem.Id);
         Game.I.Notify($"获得 {gem.Name}（宝石/符文）", Color.FromHtml(string.IsNullOrEmpty(gem.Color) ? "#ffffff" : gem.Color));
     }
 
@@ -805,7 +807,7 @@ public partial class Level : Node2D
         if (boss || Rng.Chance(0.72f))
         {
             int amount = Rng.Range(3, 8) * Math.Max(1, ilvl) * (boss ? 14 : elite ? 4 : 1) + (boss ? 80 : 0);
-            amount = Mathf.RoundToInt(amount * (1f + Mathf.Max(0f, goldFind) / 100f));
+            amount = Mathf.RoundToInt(amount * (1f + Mathf.Max(0f, goldFind) / 100f) * (Difficulty.Current?.Gold ?? 1f));
             DropGold(pos, amount);
         }
         if (boss)
@@ -820,6 +822,7 @@ public partial class Level : Node2D
         int rolls = boss ? 3 : 1;
         float depthBonus = 1f + Mathf.Max(0, ilvl - 1) * 0.02f; // deeper floors slightly better drop rolls
         float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f) * depthBonus;
+        chance = Mathf.Clamp(chance * (Difficulty.Current?.DropChance ?? 1f), 0f, 1f);
         string classId = Game.I?.Data?.ClassId;
         for (int i = 0; i < rolls; i++)
         {
