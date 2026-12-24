@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace AshenDepths;
+
+public enum ItemRarity { Normal, Magic, Rare, Unique }
+
+public class AffixRoll
+{
+    public string Id;
+    public int Tier;
+    public float Value;
+}
+
+public class ItemInstance
+{
+    public string BaseId;
+    public string Rarity = "normal";
+    public string Name;
+    public string UniqueId;
+    public int Ilvl = 1;
+    public int ReqLevel = 1;
+    public List<AffixRoll> Affixes = new();
+    public Dictionary<string, float> Mods = new();
+    public string Flavor;
+
+    public ItemBaseDef Base => DataRegistry.Bases[BaseId];
+    public string Slot => Base.Slot;
+    public ItemRarity RarityEnum => Rarity switch
+    {
+        "magic" => ItemRarity.Magic,
+        "rare" => ItemRarity.Rare,
+        "unique" => ItemRarity.Unique,
+        _ => ItemRarity.Normal,
+    };
+    public string BaseName => Base.Name;
+    public int IconIndex => DataRegistry.IconIndex.TryGetValue(Base.Icon, out int i) ? i : DataRegistry.IconIndex["unknown"];
+    public string DisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
+    public bool IsWeapon => Base.IsWeapon;
+
+    public Color RarityColor => RarityEnum switch
+    {
+        ItemRarity.Magic => new Color("#7c9cff"),
+        ItemRarity.Rare => new Color("#ffd84a"),
+        ItemRarity.Unique => new Color("#ff9a3c"),
+        _ => new Color("#d8d4c8"),
+    };
+}
+
+public static class ItemGenerator
+{
+    public static Color RarityColor(ItemRarity r) => r switch
+    {
+        ItemRarity.Magic => new Color("#7c9cff"),
+        ItemRarity.Rare => new Color("#ffd84a"),
+        ItemRarity.Unique => new Color("#ff9a3c"),
+        _ => new Color("#d8d4c8"),
+    };
+
+    public static string RarityName(ItemRarity r) => r switch
+    {
+        ItemRarity.Magic => "魔法",
+        ItemRarity.Rare => "稀有",
+        ItemRarity.Unique => "独特",
+        _ => "普通",
+    };
+
+    public static ItemInstance Create(string baseId, int ilvl, ItemRarity rarity, Rng rng)
+    {
+        var baseDef = DataRegistry.Bases[baseId];
+        var item = new ItemInstance
+        {
+            BaseId = baseId,
+            Rarity = rarity.ToString().ToLowerInvariant(),
+            Ilvl = Math.Max(1, ilvl),
+            ReqLevel = baseDef.ReqLevel,
+        };
+        foreach (var kv in baseDef.Mods ?? new Dictionary<string, float>()) item.Mods[kv.Key] = kv.Value;
+
+        if (rarity == ItemRarity.Normal)
+        {
+            item.Name = baseDef.Name;
+            return item;
+        }
+
+        var prefix = new List<AffixRoll>();
+        var suffix = new List<AffixRoll>();
+        if (rarity == ItemRarity.Magic)
+        {
+            var pre = RollAffix(baseDef, ilvl, rng, new HashSet<string>(), "prefix");
+            if (pre != null) prefix.Add(pre);
+            if (rng.Chance(0.55f))
+            {
+                var suf = RollAffix(baseDef, ilvl, rng, new HashSet<string>(prefix.ConvertAll(p => p.Id)), "suffix");
+                if (suf != null) suffix.Add(suf);
+            }
+            if (prefix.Count == 0 && suffix.Count == 0)
+            {
+                var any = RollAffix(baseDef, ilvl, rng, new HashSet<string>(), null);
+                if (any != null)
+                {
+                    if (DataRegistry.Affixes[any.Id].Kind == "prefix") prefix.Add(any);
+                    else suffix.Add(any);
+                }
+            }
+        }
+        else if (rarity == ItemRarity.Rare)
+        {
+            int count = rng.Range(3, 4);
+            var used = new HashSet<string>();
+            var groups = new HashSet<string>();
+            for (int i = 0; i < count; i++)
+            {
+                string wantKind = null;
+                if (prefix.Count == 0) wantKind = "prefix";
+                else if (suffix.Count == 0) wantKind = "suffix";
+                var roll = RollAffix(baseDef, ilvl, rng, used, wantKind, groups);
+                if (roll == null) roll = RollAffix(baseDef, ilvl, rng, used, null, groups);
+                if (roll == null) break;
+                used.Add(roll.Id);
+                groups.Add(DataRegistry.Affixes[roll.Id].Group);
+                if (DataRegistry.Affixes[roll.Id].Kind == "prefix") prefix.Add(roll); else suffix.Add(roll);
+            }
+        }
+
+        item.Affixes.AddRange(prefix);
+        item.Affixes.AddRange(suffix);
+        foreach (var roll in item.Affixes)
+        {
+            if (roll == null || !DataRegistry.Affixes.TryGetValue(roll.Id, out var def) || def == null) continue;
+            item.Mods[def.Stat] = GetMod(item.Mods, def.Stat) + roll.Value;
+        }
+
+        if (rarity == ItemRarity.Magic)
+        {
+            string name = baseDef.Name;
+            if (prefix.Count > 0) name = DataRegistry.Affixes[prefix[0].Id].Name + name;
+            if (suffix.Count > 0) name += "·" + DataRegistry.Affixes[suffix[0].Id].Name;
+            item.Name = name;
+            item.ReqLevel = Math.Max(baseDef.ReqLevel, ilvl - 1);
+        }
+        else if (rarity == ItemRarity.Rare)
+        {
+            var n = DataRegistry.Names;
+            item.Name = rng.Pick(n.RarePrefixes) + rng.Pick(n.RareSuffixes);
+            item.ReqLevel = Math.Max(baseDef.ReqLevel, ilvl - 1);
+        }
+        return item;
+    }
+
+    private static float GetMod(Dictionary<string, float> d, string key) => d.TryGetValue(key, out float v) ? v : 0f;
+
+    private static bool SlotMatches(string[] slots, string slot)
+    {
+        if (slots == null) return false;
+        for (int i = 0; i < slots.Length; i++)
+        {
+            if (slots[i] == slot) return true;
+            // affix tables use "shield" for the offhand slot
+            if (slot == "offhand" && slots[i] == "shield") return true;
+            if (slot == "shield" && slots[i] == "offhand") return true;
+        }
+        return false;
+    }
+
+    private static AffixRoll RollAffix(ItemBaseDef baseDef, int ilvl, Rng rng, HashSet<string> excludeIds, string wantKind = null, HashSet<string> excludeGroups = null)
+    {
+        var candidates = new List<AffixDef>();
+        var weights = new List<float>();
+        var tiers = new List<AffixTier>();
+        foreach (var a in DataRegistry.AffixList)
+        {
+            if (a == null || a.Tiers == null) continue;
+            if (excludeIds.Contains(a.Id)) continue;
+            if (excludeGroups != null && excludeGroups.Contains(a.Group)) continue;
+            if (wantKind != null && a.Kind != wantKind) continue;
+            if (!SlotMatches(a.Slots, baseDef.Slot)) continue;
+            AffixTier best = null;
+            foreach (var t in a.Tiers)
+                if (ilvl >= t.Ilvl && (best == null || t.Ilvl > best.Ilvl)) best = t;
+            if (best == null) continue;
+            candidates.Add(a);
+            weights.Add(best.Weight);
+            tiers.Add(best);
+        }
+        if (candidates.Count == 0) return null;
+        int idx = rng.Weighted(weights);
+        var chosen = candidates[idx];
+        var tier = tiers[idx];
+        int tierIndex = Array.IndexOf(chosen.Tiers, tier);
+        float raw = rng.Range(tier.Min, tier.Max);
+        float value = chosen.Stat is "hpRegen" or "mpRegen" ? MathF.Round(raw * 10f) / 10f : MathF.Round(raw);
+        return new AffixRoll { Id = chosen.Id, Tier = tierIndex, Value = value };
+    }
+
+    public static ItemInstance MakeUnique(UniqueDef u, Rng rng)
+    {
+        var baseDef = DataRegistry.Bases[u.Base];
+        var item = new ItemInstance
+        {
+            BaseId = u.Base,
+            Rarity = "unique",
+            Name = u.Name,
+            UniqueId = u.Id,
+            Ilvl = Math.Max(u.ReqLevel, 1),
+            ReqLevel = Math.Max(baseDef.ReqLevel, u.ReqLevel),
+            Flavor = u.Flavor,
+        };
+        foreach (var kv in baseDef.Mods ?? new Dictionary<string, float>()) item.Mods[kv.Key] = kv.Value;
+        foreach (var kv in u.Mods ?? new Dictionary<string, float>()) item.Mods[kv.Key] = GetMod(item.Mods, kv.Key) + kv.Value;
+        return item;
+    }
+
+    /// <summary>Rolls a random item drop for a given item level.</summary>
+    public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false)
+    {
+        float mf = 1f + magicFind / 100f;
+        float wNormal = 100f;
+        float wMagic = 44f * mf;
+        float wRare = 12f * mf * (bossBonus ? 2.0f : 1f);
+        float wUnique = 1.6f * mf * (bossBonus ? 2.5f : 1f);
+        float roll = rng.Value * (wNormal + wMagic + wRare + wUnique);
+        if (roll < wNormal) return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Normal, rng);
+        roll -= wNormal;
+        if (roll < wMagic) return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Magic, rng);
+        roll -= wMagic;
+        if (roll < wRare) return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Rare, rng);
+
+        // unique: pick eligible unique
+        var cands = new List<UniqueDef>();
+        var ws = new List<float>();
+        foreach (var u in DataRegistry.Uniques)
+        {
+            var b = DataRegistry.Bases[u.Base];
+            if (b.ReqLevel <= ilvl && u.ReqLevel <= ilvl + 1)
+            {
+                cands.Add(u);
+                ws.Add(u.Weight);
+            }
+        }
+        if (cands.Count > 0)
+            return MakeUnique(cands[rng.Weighted(ws)], rng);
+        return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Rare, rng);
+    }
+
+    public static string RandomBase(int ilvl, Rng rng)
+    {
+        var cands = new List<ItemBaseDef>();
+        var ws = new List<float>();
+        foreach (var b in DataRegistry.BaseList)
+        {
+            if (b.ReqLevel > ilvl) continue;
+            float w = b.Tier switch
+            {
+                1 => 1.0f,
+                2 => ilvl >= b.ReqLevel + 1 ? 1.0f : 0.25f,
+                _ => ilvl >= b.ReqLevel + 1 ? 0.85f : 0.1f,
+            };
+            cands.Add(b);
+            ws.Add(w);
+        }
+        if (cands.Count == 0) return "sword_short";
+        return cands[rng.Weighted(ws)].Id;
+    }
+
+    // ------------------------------------------------------------ stat text
+
+    public static readonly Dictionary<string, string> StatNames = new()
+    {
+        ["strength"] = "力量", ["dexterity"] = "敏捷", ["vitality"] = "体能", ["energy"] = "精力",
+        ["maxHp"] = "生命上限", ["maxMp"] = "法力上限",
+        ["damageFlat"] = "伤害", ["damagePct"] = "伤害", ["spellPower"] = "法术强度",
+        ["attackSpeed"] = "攻击速度", ["critChance"] = "暴击几率", ["critDamage"] = "暴击伤害",
+        ["lifeLeech"] = "生命偷取", ["manaLeech"] = "法力偷取",
+        ["resFire"] = "火焰抗性", ["resCold"] = "冰霜抗性", ["resLightning"] = "闪电抗性", ["resPoison"] = "毒素抗性",
+        ["armor"] = "护甲", ["moveSpeed"] = "移动速度", ["magicFind"] = "寻宝",
+        ["hpRegen"] = "生命回复", ["mpRegen"] = "法力回复",
+    };
+
+    private static readonly HashSet<string> PctStats = new() { "damagePct", "attackSpeed", "critChance", "critDamage", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind" };
+
+    public static string FormatMod(string stat, float value)
+    {
+        string name = StatNames.TryGetValue(stat, out string n) ? n : stat;
+        string sign = value >= 0 ? "+" : "";
+        string val = MathF.Abs(value - MathF.Round(value)) < 0.001f ? ((int)MathF.Round(value)).ToString() : value.ToString("0.0");
+        if (stat == "hpRegen" || stat == "mpRegen") return $"每秒{sign}{val} {name}";
+        if (PctStats.Contains(stat)) return $"{sign}{val}% {name}";
+        return $"{sign}{val} {name}";
+    }
+
+    public static List<KeyValuePair<string, float>> OrderedMods(Dictionary<string, float> mods)
+    {
+        var order = new List<string> { "damageFlat", "damagePct", "spellPower", "attackSpeed", "critChance", "critDamage", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "hpRegen", "mpRegen", "magicFind" };
+        var list = new List<KeyValuePair<string, float>>();
+        foreach (var key in order)
+            if (mods.TryGetValue(key, out float v) && MathF.Abs(v) > 0.0001f) list.Add(new KeyValuePair<string, float>(key, v));
+        return list;
+    }
+}

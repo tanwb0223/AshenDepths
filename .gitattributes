@@ -1,0 +1,8 @@
+# Normalize text line endings
+* text=auto eol=lf
+
+# Binary assets
+*.png binary
+*.wav binary
+*.ttf binary
+*.ico binary

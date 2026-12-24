@@ -1,0 +1,148 @@
+using Godot;
+
+namespace AshenDepths;
+
+/// <summary>Projectile for player fireballs and enemy arrows/bolts.</summary>
+public partial class Projectile : Node2D
+{
+    public Level Level;
+    public Vector2 Velocity;
+    public bool FromPlayer;
+    public float Damage;
+    public DamageType Type = DamageType.Physical;
+    public bool Crit;
+    public float ExplodeRadius;
+    public float HitRadius = 6f;
+    public string SpritePath = "fx/fireball.png";
+    public int Cols = 1;
+    public int Frames = 1;
+    public float Fps = 10f;
+    public float Life = 3f;
+
+    private Sprite2D _sprite;
+    private float _animTime;
+    private int _frame = -1;
+    private float _cellW, _cellH;
+    private float _trailTimer;
+
+    public override void _Ready()
+    {
+        var tex = UiKit.Tex(SpritePath);
+        int rows = Mathf.Max(1, (Frames + Cols - 1) / Cols);
+        _cellW = tex.GetWidth() / (float)Cols;
+        _cellH = tex.GetHeight() / (float)rows;
+        _sprite = new Sprite2D
+        {
+            Texture = tex,
+            RegionEnabled = true,
+            RegionRect = new Rect2(0, 0, _cellW, _cellH),
+        };
+        AddChild(_sprite);
+        Rotation = Velocity.Angle();
+        if (SpritePath.Contains("bolt") || SpritePath.Contains("fireball"))
+        {
+            var glow = new Sprite2D
+            {
+                Texture = UiKit.Tex("fx/glow.png"),
+                Modulate = SpritePath.Contains("bolt") ? new Color(0.7f, 0.45f, 1f, 0.5f) : new Color(1f, 0.6f, 0.25f, 0.55f),
+                Scale = Vector2.One * (ExplodeRadius > 0f ? 0.7f : 0.45f),
+                ZIndex = -1,
+            };
+            AddChild(glow);
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        _animTime += dt;
+        Life -= dt;
+        int f = (int)(_animTime * Fps) % Mathf.Max(1, Frames);
+        if (f != _frame)
+        {
+            _frame = f;
+            _sprite.RegionRect = new Rect2((f % Cols) * _cellW, (f / Cols) * _cellH, _cellW, _cellH);
+        }
+        Position += Velocity * dt;
+
+        if (SpritePath.Contains("fireball"))
+        {
+            _trailTimer -= dt;
+            if (_trailTimer <= 0f)
+            {
+                _trailTimer = 0.03f;
+                Level.SpawnParticles(Position, 1, new Color("#ff8a2a"), 4f, 18f, 0.35f, 2f, -30f);
+            }
+        }
+
+        if (Life <= 0f)
+        {
+            QueueFree();
+            return;
+        }
+        if (Level.Map.IsBlockedAt(Position, 3f))
+        {
+            Impact(null);
+            return;
+        }
+        if (FromPlayer)
+        {
+            foreach (var e in Level.Enemies)
+            {
+                if (!IsInstanceValid(e) || e.Dead) continue;
+                Vector2 body = e.Position + new Vector2(0, -10f * e.Def.Size);
+                if (body.DistanceTo(Position) <= e.Radius + HitRadius + 5f)
+                {
+                    Impact(e);
+                    return;
+                }
+            }
+        }
+        else
+        {
+            var p = Level.Player;
+            if (p != null && IsInstanceValid(p) && !p.Dead && (p.Position + new Vector2(0, -9)).DistanceTo(Position) <= 11f + HitRadius)
+            {
+                Impact(null);
+                return;
+            }
+        }
+    }
+
+    private void Impact(Enemy target)
+    {
+        if (FromPlayer)
+        {
+            var player = Level.Player;
+            if (ExplodeRadius > 0f)
+            {
+                var list = Level.EnemiesInRadius(Position, ExplodeRadius);
+                if (target != null && IsInstanceValid(target) && !target.Dead && !list.Contains(target)) list.Add(target);
+                foreach (var e in list)
+                {
+                    player?.ApplyPlayerDamage(e, new DamageInfo { Amount = Damage, Type = Type, IsCrit = Crit, IsSkill = true }, true);
+                }
+                Level.SpawnFx("fx/explosion.png", Position, 6, 6, 18f, 0f, 1f);
+                Level.SpawnParticles(Position, 14, new Color("#ffb040"), 40f, 140f, 0.45f, 2.5f, 60f);
+                AudioManager.I?.PlaySfx("explosion", -5f, 0.08f);
+                Level.Shake(2.5f, 0.18f);
+            }
+            else
+            {
+                if (target != null && IsInstanceValid(target) && !target.Dead)
+                    player?.ApplyPlayerDamage(target, new DamageInfo { Amount = Damage, Type = Type, IsCrit = Crit, IsSkill = true }, true);
+                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.8f);
+            }
+        }
+        else
+        {
+            var p = Level.Player;
+            if (p != null && IsInstanceValid(p) && !p.Dead)
+            {
+                p.TakeDamage(Damage, Type, Level.Depth);
+                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.8f);
+            }
+        }
+        QueueFree();
+    }
+}

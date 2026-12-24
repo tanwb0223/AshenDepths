@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using Godot;
+
+namespace AshenDepths;
+
+// ---------------------------------------------------------------- data DTOs
+
+public class ItemBaseDef
+{
+    public string Id;
+    public string Name;
+    public string Slot;
+    public string Icon;
+    public int Tier;
+    public int ReqLevel;
+    public int Value;
+    public int DmgMin;
+    public int DmgMax;
+    public float Aps;
+    public string WeaponType;
+    public Dictionary<string, float> Mods;
+    public bool IsWeapon => DmgMax > 0;
+}
+
+public class ItemsFile { public List<ItemBaseDef> Bases; }
+
+public class AffixTier { public int Ilvl; public float Min; public float Max; public float Weight; }
+
+public class AffixDef
+{
+    public string Id;
+    public string Kind;
+    public string Name;
+    public string Group;
+    public string Stat;
+    public string[] Slots;
+    public AffixTier[] Tiers;
+}
+
+public class AffixesFile { public List<AffixDef> Affixes; }
+
+public class UniqueDef
+{
+    public string Id;
+    public string Name;
+    public string Base;
+    public int ReqLevel;
+    public float Weight;
+    public Dictionary<string, float> Mods;
+    public string Flavor;
+}
+
+public class UniquesFile { public List<UniqueDef> Uniques; }
+
+public class MonsterDef
+{
+    public string Id;
+    public string Name;
+    public string Sprite;
+    public string Ai;
+    public float Hp;
+    public float DmgMin;
+    public float DmgMax;
+    public float Armor;
+    public float Speed;
+    public float AttackRange;
+    public float AttackCd;
+    public float Aggro;
+    public int Xp;
+    public float Size;
+    public string DmgType;
+    public bool Ranged;
+    public bool Boss;
+    public float ProjSpeed;
+    public float KeepDist;
+    public float Weight;
+    public int MinDepth;
+    public string SfxHit;
+    public Dictionary<string, float> Resist;
+}
+
+public class MonstersFile { public List<MonsterDef> Monsters; }
+
+public class SkillDef
+{
+    public string Id;
+    public string Name;
+    public string Icon;
+    public string Key;
+    public string Desc;
+    public string Type;
+    public string Sfx;
+    public float MpCost;
+    public float Cooldown;
+    public float Base;
+    public float PerLevel;
+    public float Radius;
+    public float Arc;
+    public float Speed;
+    public float Duration;
+    public float Tick;
+    public int UnlockLevel;
+}
+
+public class SkillsFile { public List<SkillDef> Skills; }
+
+public class NamesDef
+{
+    public string[] RarePrefixes;
+    public string[] RareSuffixes;
+    public string[] ElitePrefixes;
+    public string[] EliteColors;
+}
+
+public class ActorMeta
+{
+    public int Cell;
+    public int Cols;
+    public int Rows;
+    public int[] Walk;
+    public int[] Attack;
+    public string[] Dirs;
+}
+
+// ---------------------------------------------------------------- registry
+
+public static class DataRegistry
+{
+    public static Dictionary<string, ItemBaseDef> Bases = new();
+    public static List<ItemBaseDef> BaseList = new();
+    public static Dictionary<string, AffixDef> Affixes = new();
+    public static List<AffixDef> AffixList = new();
+    public static List<UniqueDef> Uniques = new();
+    public static Dictionary<string, MonsterDef> Monsters = new();
+    public static List<SkillDef> Skills = new();
+    public static Dictionary<string, SkillDef> SkillMap = new();
+    public static NamesDef Names = new();
+    public static Dictionary<string, ActorMeta> Actors = new();
+    public static Dictionary<string, int> IconIndex = new();
+    public static bool Loaded;
+
+    private static readonly JsonSerializerOptions Opts = new()
+    {
+        IncludeFields = true,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+    };
+
+    public static T LoadJson<T>(string resPath)
+    {
+        string text = Godot.FileAccess.GetFileAsString(resPath);
+        if (string.IsNullOrEmpty(text)) throw new Exception("Missing data file: " + resPath);
+        return JsonSerializer.Deserialize<T>(text, Opts);
+    }
+
+    public static void EnsureLoaded()
+    {
+        if (Loaded) return;
+        Loaded = true;
+        foreach (var b in LoadJson<ItemsFile>("res://data/items.json").Bases)
+        {
+            Bases[b.Id] = b;
+            BaseList.Add(b);
+        }
+        foreach (var a in LoadJson<AffixesFile>("res://data/affixes.json").Affixes)
+        {
+            Affixes[a.Id] = a;
+            AffixList.Add(a);
+        }
+        Uniques = LoadJson<UniquesFile>("res://data/uniques.json").Uniques;
+        foreach (var m in LoadJson<MonstersFile>("res://data/monsters.json").Monsters)
+            Monsters[m.Id] = m;
+        var sf = LoadJson<SkillsFile>("res://data/skills.json");
+        Skills = sf.Skills;
+        foreach (var s in Skills) SkillMap[s.Id] = s;
+        Names = LoadJson<NamesDef>("res://data/names.json");
+        Actors = LoadJson<Dictionary<string, ActorMeta>>("res://art/actors/actors.json");
+        IconIndex = LoadJson<Dictionary<string, int>>("res://art/items/items.json");
+    }
+}

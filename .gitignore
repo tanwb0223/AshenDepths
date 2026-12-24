@@ -1,0 +1,21 @@
+# Godot 4.x generated / cache
+.godot/
+*.translation
+
+# .NET build output
+bin/
+obj/
+*.user
+*.csproj.bak
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Generated previews / test screenshots
+tools/preview/
+tools/shots/
+
+# OS
+Thumbs.db
+.DS_Store

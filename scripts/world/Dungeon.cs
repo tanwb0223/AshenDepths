@@ -1,0 +1,289 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace AshenDepths;
+
+public class Room
+{
+    public int X, Y, W, H;
+    public string Kind = "normal"; // start, normal, treasure, boss
+    public int CX => X + W / 2;
+    public int CY => Y + H / 2;
+    public bool Contains(int x, int y) => x >= X && x < X + W && y >= Y && y < Y + H;
+    public Rect2I Rect => new(X, Y, W, H);
+}
+
+public class MonsterSpawn
+{
+    public Vector2I Cell;
+    public string MonsterId;
+    public bool Elite;
+}
+
+public class DungeonMap
+{
+    public int W, H;
+    public byte[,] Tiles; // 0 = void, 1 = floor, 2 = wall
+    public List<Room> Rooms = new();
+    public Vector2I StartCell;
+    public Vector2I StairsCell;
+    public bool[,] Explored;
+    public List<MonsterSpawn> Spawns = new();
+    public List<Vector2I> Torches = new();
+    public Vector2I? ChestCell;
+    public Vector2I? AltarCell;
+    public Vector2I? BossCell;
+    public bool BossFloor;
+
+    public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
+    public bool IsFloor(int x, int y) => InBounds(x, y) && Tiles[x, y] == 1;
+    public bool IsWall(int x, int y) => InBounds(x, y) && Tiles[x, y] == 2;
+    public bool IsBlocked(int x, int y) => !IsFloor(x, y);
+
+    public Vector2 CellCenter(Vector2I c) => new(c.X * Level.Tile + Level.Tile * 0.5f, c.Y * Level.Tile + Level.Tile * 0.5f);
+    public Vector2I WorldToCell(Vector2 p) => new((int)MathF.Floor(p.X / Level.Tile), (int)MathF.Floor(p.Y / Level.Tile));
+
+    /// <summary>Circle vs grid collision test.</summary>
+    public bool IsBlockedAt(Vector2 pos, float radius)
+    {
+        int minX = (int)MathF.Floor((pos.X - radius) / Level.Tile);
+        int maxX = (int)MathF.Floor((pos.X + radius) / Level.Tile);
+        int minY = (int)MathF.Floor((pos.Y - radius) / Level.Tile);
+        int maxY = (int)MathF.Floor((pos.Y + radius) / Level.Tile);
+        for (int y = minY; y <= maxY; y++)
+            for (int x = minX; x <= maxX; x++)
+            {
+                if (IsFloor(x, y)) continue;
+                // closest point on cell rect to circle center
+                float cx = Math.Clamp(pos.X, x * Level.Tile, x * Level.Tile + Level.Tile);
+                float cy = Math.Clamp(pos.Y, y * Level.Tile, y * Level.Tile + Level.Tile);
+                float dx = pos.X - cx, dy = pos.Y - cy;
+                if (dx * dx + dy * dy < radius * radius) return true;
+            }
+        return false;
+    }
+
+    public Room RoomAt(int x, int y)
+    {
+        foreach (var r in Rooms) if (r.Contains(x, y)) return r;
+        return null;
+    }
+
+    public Room RoomAtWorld(Vector2 p)
+    {
+        var c = WorldToCell(p);
+        return RoomAt(c.X, c.Y);
+    }
+}
+
+public static class DungeonGenerator
+{
+    public static DungeonMap Generate(int seed, int depth)
+    {
+        var rng = new Rng(seed * 31 + depth * 977 + 13);
+        var map = new DungeonMap { W = 64, H = 64, BossFloor = depth % 3 == 0 };
+        map.Tiles = new byte[map.W, map.H];
+        map.Explored = new bool[map.W, map.H];
+
+        // ---- rooms ----
+        var rooms = new List<Room>();
+        int targetRooms = 9 + Math.Min(3, depth / 3);
+        for (int attempt = 0; attempt < 400 && rooms.Count < targetRooms; attempt++)
+        {
+            int w = rng.Range(7, 12);
+            int h = rng.Range(6, 10);
+            int x = rng.Range(2, map.W - w - 3);
+            int y = rng.Range(2, map.H - h - 3);
+            var rect = new Rect2I(x - 2, y - 2, w + 4, h + 4);
+            bool overlap = false;
+            foreach (var r in rooms)
+            {
+                if (r.Rect.Intersects(rect)) { overlap = true; break; }
+            }
+            if (overlap) continue;
+            rooms.Add(new Room { X = x, Y = y, W = w, H = h });
+        }
+        if (rooms.Count < 5) return Generate(seed + 7, depth);
+        map.Rooms = rooms;
+
+        // ---- pick start / stairs / boss ----
+        Room start = rooms[0];
+        foreach (var r in rooms)
+            if (r.CX < start.CX || (r.CX == start.CX && r.CY < start.CY)) start = r;
+        start.Kind = "start";
+        map.StartCell = new Vector2I(start.CX, start.CY);
+        map.AltarCell = new Vector2I(start.X + 1, start.Y + 1);
+
+        Room far = null;
+        float farD = -1;
+        foreach (var r in rooms)
+        {
+            if (r == start) continue;
+            float d = (r.CX - start.CX) * (r.CX - start.CX) + (r.CY - start.CY) * (r.CY - start.CY);
+            if (d > farD) { farD = d; far = r; }
+        }
+        far.Kind = map.BossFloor ? "boss" : "stairs";
+        map.StairsCell = new Vector2I(far.CX, far.CY + (map.BossFloor ? 2 : 0));
+        if (map.BossFloor)
+        {
+            map.BossCell = new Vector2I(far.CX, far.CY - 2);
+        }
+
+        // treasure room
+        var treasureCandidates = new List<Room>();
+        foreach (var r in rooms) if (r != start && r != far) treasureCandidates.Add(r);
+        if (treasureCandidates.Count > 0)
+        {
+            var tr = treasureCandidates[rng.Next(treasureCandidates.Count)];
+            tr.Kind = "treasure";
+            map.ChestCell = new Vector2I(tr.CX + rng.Range(-2, 2), tr.CY + rng.Range(-2, 2));
+        }
+
+        // ---- carve rooms ----
+        foreach (var r in rooms)
+            for (int y = r.Y; y < r.Y + r.H; y++)
+                for (int x = r.X; x < r.X + r.W; x++)
+                    map.Tiles[x, y] = 1;
+
+        // ---- corridors: connect rooms sorted by x, then a few extra loops ----
+        var ordered = new List<Room>(rooms);
+        ordered.Sort((a, b) => a.CX != b.CX ? a.CX.CompareTo(b.CX) : a.CY.CompareTo(b.CY));
+        for (int i = 0; i < ordered.Count - 1; i++)
+            CarveCorridor(map, ordered[i].CX, ordered[i].CY, ordered[i + 1].CX, ordered[i + 1].CY, rng, 2);
+        for (int k = 0; k < 2; k++)
+        {
+            var a = rooms[rng.Next(rooms.Count)];
+            var b = rooms[rng.Next(rooms.Count)];
+            if (a != b) CarveCorridor(map, a.CX, a.CY, b.CX, b.CY, rng, 2);
+        }
+
+        // ---- walls around floors ----
+        for (int y = 0; y < map.H; y++)
+        {
+            for (int x = 0; x < map.W; x++)
+            {
+                if (map.Tiles[x, y] == 1) continue;
+                bool near = false;
+                for (int dy = -1; dy <= 1 && !near; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && ny >= 0 && nx < map.W && ny < map.H && map.Tiles[nx, ny] == 1) { near = true; break; }
+                    }
+                if (near) map.Tiles[x, y] = 2;
+            }
+        }
+
+        // ---- torches ----
+        foreach (var r in rooms)
+        {
+            int count = r.W >= 10 ? 2 : 1;
+            for (int i = 0; i < count; i++)
+            {
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    int tx = r.X + rng.Range(1, r.W - 2);
+                    int ty = r.Y + rng.Range(1, r.H - 2);
+                    if (map.Tiles[tx, ty] != 1) continue;
+                    if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
+                    if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
+                    if (map.StartCell.X == tx && map.StartCell.Y == ty) continue;
+                    bool dup = false;
+                    foreach (var t in map.Torches) if (Math.Abs(t.X - tx) + Math.Abs(t.Y - ty) < 3) { dup = true; break; }
+                    if (dup) continue;
+                    map.Torches.Add(new Vector2I(tx, ty));
+                    break;
+                }
+            }
+        }
+
+        // ---- monster spawns ----
+        var eligible = new List<MonsterDef>();
+        foreach (var m in DataRegistry.Monsters.Values)
+        {
+            if (m.Boss) continue;
+            if (m.MinDepth <= depth && m.Weight > 0) eligible.Add(m);
+        }
+        if (eligible.Count == 0) eligible.Add(DataRegistry.Monsters["skeleton"]);
+
+        foreach (var r in rooms)
+        {
+            if (r.Kind == "start") continue;
+            if (r.Kind == "boss")
+            {
+                map.Spawns.Add(new MonsterSpawn { Cell = map.BossCell.Value, MonsterId = "warden", Elite = false });
+                int adds = 2 + Math.Min(2, depth / 3);
+                for (int i = 0; i < adds; i++)
+                {
+                    var cell = RandomCellInRoom(map, r, rng, 3);
+                    map.Spawns.Add(new MonsterSpawn { Cell = cell, MonsterId = PickMonster(eligible, rng).Id, Elite = false });
+                }
+                continue;
+            }
+            int packSize = 3 + Math.Min(3, depth / 2) + rng.Next(2);
+            if (r.Kind == "treasure") packSize = Math.Max(2, packSize - 1);
+            bool hasElite = rng.Chance(0.16f + Math.Min(0.15f, depth * 0.02f));
+            for (int i = 0; i < packSize; i++)
+            {
+                var cell = RandomCellInRoom(map, r, rng, 2);
+                if (cell == map.StartCell) continue;
+                map.Spawns.Add(new MonsterSpawn { Cell = cell, MonsterId = PickMonster(eligible, rng).Id, Elite = hasElite && i == 0 });
+            }
+        }
+        return map;
+    }
+
+    private static MonsterDef PickMonster(List<MonsterDef> eligible, Rng rng)
+    {
+        var ws = new List<float>();
+        foreach (var m in eligible) ws.Add(m.Weight);
+        return eligible[rng.Weighted(ws)];
+    }
+
+    private static Vector2I RandomCellInRoom(DungeonMap map, Room r, Rng rng, int margin)
+    {
+        for (int tries = 0; tries < 30; tries++)
+        {
+            int x = rng.Range(r.X + 1, r.X + r.W - 2);
+            int y = rng.Range(r.Y + 1, r.Y + r.H - 2);
+            if (map.Tiles[x, y] != 1) continue;
+            if (x == map.StairsCell.X && y == map.StairsCell.Y) continue;
+            if (map.BossCell.HasValue && map.BossCell.Value.X == x && map.BossCell.Value.Y == y) continue;
+            if (map.ChestCell.HasValue && map.ChestCell.Value.X == x && map.ChestCell.Value.Y == y) continue;
+            return new Vector2I(x, y);
+        }
+        return new Vector2I(r.CX, r.CY);
+    }
+
+    private static void CarveCorridor(DungeonMap map, int x0, int y0, int x1, int y1, Rng rng, int width)
+    {
+        bool horizFirst = rng.Chance(0.5f);
+        if (horizFirst)
+        {
+            CarveH(map, x0, x1, y0, width);
+            CarveV(map, y0, y1, x1, width);
+        }
+        else
+        {
+            CarveV(map, y0, y1, x0, width);
+            CarveH(map, x0, x1, y1, width);
+        }
+    }
+
+    private static void CarveH(DungeonMap map, int x0, int x1, int y, int width)
+    {
+        int a = Math.Min(x0, x1), b = Math.Max(x0, x1);
+        for (int x = a; x <= b; x++)
+            for (int k = 0; k < width; k++)
+                if (map.InBounds(x, y + k)) map.Tiles[x, y + k] = 1;
+    }
+
+    private static void CarveV(DungeonMap map, int y0, int y1, int x, int width)
+    {
+        int a = Math.Min(y0, y1), b = Math.Max(y0, y1);
+        for (int y = a; y <= b; y++)
+            for (int k = 0; k < width; k++)
+                if (map.InBounds(x + k, y)) map.Tiles[x + k, y] = 1;
+    }
+}

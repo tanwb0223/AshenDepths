@@ -1,0 +1,734 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace AshenDepths;
+
+/// <summary>Monster actor with data-driven stats and FSM AI (melee / ranged / erratic / boss).</summary>
+public partial class Enemy : Node2D
+{
+    public Level Level;
+    public MonsterDef Def;
+    public int Mlvl;
+    public bool Elite, IsBoss;
+    public float Hp, MaxHp;
+    public float Radius;
+    public bool Dead;
+    public bool Aggro;
+    public bool Hovered;
+    public string DisplayName;
+    public Color NameColor = UiKit.TextCol;
+    public float XpValue;
+
+    // derived combat stats
+    private float _dmgMin, _dmgMax, _armor, _speed, _attackRange, _attackCd, _aggroRange;
+    private readonly float[] _resist = new float[5];
+    private int _eliteKind = -1;
+    private Color _baseTint = Colors.White;
+
+    // status effects
+    private float _burnTime, _burnDps, _burnTick;
+    private float _poisonTime, _poisonDps, _poisonTick;
+    private float _chillTime;
+    private Player _lastAttacker;
+
+    // timers / state
+    private float _cdTimer, _barTimer, _flash, _deadTimer;
+    private string _state = "idle";
+    private float _stateTime;
+    private bool _hitDone;
+    private float _repathTimer;
+    private List<Vector2> _path;
+    private int _pathIdx;
+    private Vector2 _knock;
+    private Vector2 _facing = Vector2.Down;
+    private bool _flip;
+    private float _wobble;
+    private string _anim = "idle";
+    private float _animTime;
+    private int _frame = -1, _row = -1;
+    private bool _movedThisFrame;
+
+    private Sprite2D _sprite, _shadow;
+    private ShaderMaterial _flashMat;
+    private DrawNode _bar;
+    private bool _barVisible;
+    private ActorMeta _meta;
+    private int _cell;
+
+    private int _bossPhase;
+
+    private static float R(Dictionary<string, float> d, string k) => d != null && d.TryGetValue(k, out float v) ? v : 0f;
+
+    private float CurSpeed => _speed * (_chillTime > 0f ? 0.65f : 1f);
+
+    // ------------------------------------------------------------------ init
+
+    public void Init(MonsterDef def, int depth, bool elite, Rng rng)
+    {
+        Def = def;
+        Mlvl = depth;
+        Elite = elite;
+        IsBoss = def.Boss;
+        float hpMul = 1f + 0.25f * (depth - 1);
+        float dmgMul = 1f + 0.17f * (depth - 1);
+        float xpMul = 1f + 0.28f * (depth - 1);
+        MaxHp = Mathf.Round(def.Hp * hpMul);
+        _dmgMin = def.DmgMin * dmgMul;
+        _dmgMax = def.DmgMax * dmgMul;
+        _armor = def.Armor;
+        _resist[0] = R(def.Resist, "physical");
+        _resist[1] = R(def.Resist, "fire");
+        _resist[2] = R(def.Resist, "cold");
+        _resist[3] = R(def.Resist, "lightning");
+        _resist[4] = R(def.Resist, "poison");
+        _speed = def.Speed;
+        Radius = 7f * def.Size;
+        _attackRange = def.AttackRange;
+        _attackCd = def.AttackCd;
+        _aggroRange = def.Aggro;
+        XpValue = def.Xp * xpMul;
+
+        if (elite)
+        {
+            // base elite multipliers
+            MaxHp *= 3f;
+            _dmgMin *= 1.5f;
+            _dmgMax *= 1.5f;
+            _armor += 12f;
+            _speed *= 1.08f;
+            _attackCd *= 0.9f;
+            XpValue *= 3f;
+
+            int idx = rng.Next(DataRegistry.Names.ElitePrefixes.Length);
+            DisplayName = DataRegistry.Names.ElitePrefixes[idx] + def.Name;
+            NameColor = Color.FromHtml(DataRegistry.Names.EliteColors[idx % DataRegistry.Names.EliteColors.Length]);
+            _eliteKind = idx;
+            switch (idx)
+            {
+                case 0: // 狂暴的
+                    _dmgMin *= 1.25f;
+                    _dmgMax *= 1.25f;
+                    break;
+                case 1: // 坚硬的
+                    _armor += 40f;
+                    MaxHp *= 1.2f;
+                    break;
+                case 2: // 剧毒的：攻击附加中毒
+                    break;
+                case 3: // 炽热的：攻击转为火焰并附加灼烧
+                    break;
+                case 4: // 迅捷的
+                    _speed *= 1.2f;
+                    _attackCd *= 0.85f;
+                    break;
+                case 5: // 古老的
+                    MaxHp *= 1.5f;
+                    XpValue *= 1.3f;
+                    break;
+            }
+        }
+        else if (IsBoss)
+        {
+            DisplayName = def.Name;
+            NameColor = new Color("#ff9a3c");
+        }
+        else
+        {
+            DisplayName = def.Name;
+            NameColor = UiKit.TextCol;
+        }
+        MaxHp = Mathf.Round(MaxHp);
+        Hp = MaxHp;
+        XpValue = Mathf.Round(XpValue);
+    }
+
+    public override void _Ready()
+    {
+        _meta = DataRegistry.Actors[Def.Sprite];
+        _cell = _meta.Cell;
+        var sheet = UiKit.Tex($"actors/{Def.Sprite}.png");
+        _shadow = new Sprite2D
+        {
+            Texture = UiKit.Tex("fx/shadow.png"),
+            Scale = new Vector2(0.85f + Def.Size * 0.25f, 0.85f + Def.Size * 0.2f),
+        };
+        AddChild(_shadow);
+        _sprite = new Sprite2D
+        {
+            Texture = sheet,
+            RegionEnabled = true,
+            RegionRect = new Rect2(0, 0, _cell, _cell),
+            Offset = new Vector2(0, -(_cell / 2 - 2)),
+            Scale = Vector2.One * (Elite ? 1.1f : 1f),
+        };
+        _flashMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flash.gdshader") };
+        _sprite.Material = _flashMat;
+        _baseTint = Elite ? new Color(1.07f, 1.0f, 0.97f) : Colors.White;
+        _sprite.Modulate = _baseTint;
+        AddChild(_sprite);
+        _bar = new DrawNode { OnDraw = DrawBar, ZIndex = 5 };
+        AddChild(_bar);
+    }
+
+    private void DrawBar(DrawNode d)
+    {
+        if (!_barVisible || IsBoss) return;
+        float w = Mathf.Clamp(20f + Def.Size * 9f, 20f, 42f);
+        float y = -(_cell - 4) * (Elite ? 1.1f : 1f) - 2f;
+        float x = -w / 2f;
+        d.DrawRect(new Rect2(x - 1, y - 1, w + 2, 6), new Color(0.04f, 0.03f, 0.06f, 0.9f));
+        d.DrawRect(new Rect2(x, y, w, 4), new Color(0.2f, 0.08f, 0.1f, 1f));
+        float frac = Mathf.Clamp(Hp / MaxHp, 0f, 1f);
+        Color c = Elite ? new Color("#ff9a3c") : new Color("#d83a3a");
+        d.DrawRect(new Rect2(x, y, w * frac, 4), c);
+        d.DrawRect(new Rect2(x, y, w * frac, 1), new Color(1f, 1f, 1f, 0.25f));
+    }
+
+    // ------------------------------------------------------------------ update
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        if (Dead)
+        {
+            _deadTimer += dt;
+            if (_deadTimer > 0.12f)
+            {
+                float a = Mathf.Clamp(1f - (_deadTimer - 0.12f) / 0.42f, 0f, 1f);
+                Modulate = new Color(1f, 1f, 1f, a);
+            }
+            if (_deadTimer > 0.58f) QueueFree();
+            return;
+        }
+        if (_flash > 0f)
+        {
+            _flash = Mathf.Max(0f, _flash - dt * 6f);
+            _flashMat.SetShaderParameter("flash", _flash);
+        }
+        _cdTimer = Mathf.Max(0f, _cdTimer - dt);
+        _barTimer = Mathf.Max(0f, _barTimer - dt);
+
+        if (UpdateStatus(dt)) return;
+
+        if (_knock.LengthSquared() > 1f)
+        {
+            Vector2 np = Position + _knock * dt;
+            if (!Level.Map.IsBlockedAt(np, Radius * 0.8f)) Position = np;
+            _knock *= Mathf.Exp(-12f * dt);
+        }
+
+        var player = Level.Player;
+        if (player == null || !IsInstanceValid(player)) return;
+        bool playerDead = player.Dead;
+
+        if (!Aggro && !playerDead && Position.DistanceTo(player.Position) <= _aggroRange)
+        {
+            Aggro = true;
+            if (IsBoss)
+            {
+                AudioManager.I?.PlaySfx("boss_roar", -2f);
+                Game.I.Notify("灰烬守望者苏醒了！", new Color("#ff9a3c"));
+            }
+        }
+        if (playerDead && !IsBoss)
+        {
+            Aggro = false;
+            _state = "idle";
+        }
+        _stateTime += dt;
+        _movedThisFrame = false;
+
+        if (IsBoss) UpdateBoss(dt, player);
+        else if (Def.Ai == "ranged") UpdateRanged(dt, player);
+        else if (Def.Ai == "erratic") UpdateErratic(dt, player);
+        else UpdateMelee(dt, player);
+
+        UpdateVisual(dt);
+    }
+
+    /// <summary>Damage over time & chill. Returns true if the enemy died.</summary>
+    private bool UpdateStatus(float dt)
+    {
+        if (_chillTime > 0f) _chillTime -= dt;
+        if (_burnTime > 0f)
+        {
+            _burnTime -= dt;
+            _burnTick -= dt;
+            if (_burnTick <= 0f)
+            {
+                _burnTick = 0.5f;
+                float dmg = Mathf.Max(1f, Mathf.Round(_burnDps * 0.5f));
+                Hp -= dmg;
+                _barTimer = 2f;
+                Level.FloatingText(Position + new Vector2(0, -_cell * 0.55f), $"{dmg:0}", new Color("#ff9a3c"), 12);
+                Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 2, new Color("#ff7a20"), 10f, 40f, 0.35f, 2f, -80f);
+                if (Hp <= 0f)
+                {
+                    Hp = 0f;
+                    Die(_lastAttacker);
+                    return true;
+                }
+            }
+        }
+        if (_poisonTime > 0f)
+        {
+            _poisonTime -= dt;
+            _poisonTick -= dt;
+            if (_poisonTick <= 0f)
+            {
+                _poisonTick = 0.6f;
+                float dmg = Mathf.Max(1f, Mathf.Round(_poisonDps * 0.6f));
+                Hp -= dmg;
+                _barTimer = 2f;
+                Level.FloatingText(Position + new Vector2(0, -_cell * 0.55f), $"{dmg:0}", new Color("#9ae05a"), 12);
+                Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 2, new Color("#7ac74f"), 8f, 30f, 0.4f, 2f, -40f);
+                if (Hp <= 0f)
+                {
+                    Hp = 0f;
+                    Die(_lastAttacker);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void UpdateMelee(float dt, Player player)
+    {
+        float dist = Position.DistanceTo(player.Position);
+        if (_state == "attack")
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (!_hitDone && _stateTime >= 0.28f)
+            {
+                _hitDone = true;
+                if (Position.DistanceTo(player.Position) - 8f <= _attackRange + Radius + 14f)
+                    HitPlayer(player, 1f);
+            }
+            if (_stateTime >= 0.5f)
+            {
+                _state = "chase";
+                _stateTime = 0f;
+                _cdTimer = _attackCd;
+            }
+            return;
+        }
+        if (!Aggro || player.Dead)
+        {
+            _state = "idle";
+            return;
+        }
+        if (dist - 8f <= _attackRange + Radius + 4f)
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (_cdTimer <= 0f) StartAttack();
+            return;
+        }
+        MoveToward(player.Position, dt, 0.35f);
+    }
+
+    private void UpdateRanged(float dt, Player player)
+    {
+        float dist = Position.DistanceTo(player.Position);
+        if (_state == "attack")
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (!_hitDone && _stateTime >= 0.4f)
+            {
+                _hitDone = true;
+                FireProjectile(player);
+            }
+            if (_stateTime >= 0.62f)
+            {
+                _state = "chase";
+                _stateTime = 0f;
+                _cdTimer = _attackCd;
+            }
+            return;
+        }
+        if (!Aggro || player.Dead)
+        {
+            _state = "idle";
+            return;
+        }
+        if (dist <= _attackRange)
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (dist < Def.KeepDist * 0.6f)
+            {
+                Vector2 away = -_facing;
+                MoveDirect(away * CurSpeed * 0.95f * dt);
+                _facing = away;
+            }
+            else if (_cdTimer <= 0f)
+            {
+                StartAttack();
+            }
+            return;
+        }
+        MoveToward(player.Position, dt, 0.5f);
+    }
+
+    private void UpdateErratic(float dt, Player player)
+    {
+        float dist = Position.DistanceTo(player.Position);
+        Vector2 to = player.Position - Position;
+        Vector2 dir = to.LengthSquared() > 0.01f ? to.Normalized() : _facing;
+        if (_state == "attack")
+        {
+            _facing = dir;
+            if (!_hitDone && _stateTime >= 0.2f)
+            {
+                _hitDone = true;
+                if (dist - 8f <= _attackRange + Radius + 16f) HitPlayer(player, 1f);
+            }
+            if (_stateTime >= 0.42f)
+            {
+                _state = "chase";
+                _stateTime = 0f;
+                _cdTimer = _attackCd;
+            }
+            return;
+        }
+        if (!Aggro || player.Dead)
+        {
+            _state = "idle";
+            return;
+        }
+        if (dist - 8f <= _attackRange + Radius + 2f)
+        {
+            _facing = dir;
+            if (_cdTimer <= 0f) StartAttack();
+            return;
+        }
+        _wobble += dt * 5f;
+        Vector2 perp = new(-dir.Y, dir.X);
+        Vector2 move = (dir + perp * Mathf.Sin(_wobble) * 0.7f).Normalized();
+        MoveDirect(move * CurSpeed * dt);
+        _facing = move;
+    }
+
+    private void UpdateBoss(float dt, Player player)
+    {
+        float dist = Position.DistanceTo(player.Position);
+        float frac = Hp / MaxHp;
+        if (_bossPhase == 0 && frac < 0.66f)
+        {
+            _bossPhase = 1;
+            SummonAdds(2);
+            AudioManager.I?.PlaySfx("boss_roar", -2f);
+            Level.Shake(4f, 0.4f);
+            Game.I.Notify("灰烬守望者召唤了亡灵！", new Color("#ff9a3c"));
+        }
+        else if (_bossPhase == 1 && frac < 0.33f)
+        {
+            _bossPhase = 2;
+            _speed *= 1.3f;
+            _attackCd *= 0.7f;
+            SummonAdds(3);
+            AudioManager.I?.PlaySfx("boss_roar", -1f);
+            Level.Shake(5f, 0.5f);
+            Game.I.Notify("灰烬守望者狂暴了！", UiKit.Red);
+        }
+
+        if (_state == "attack")
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (!_hitDone && _stateTime >= 0.55f)
+            {
+                _hitDone = true;
+                AudioManager.I?.PlaySfx("boss_slam", -1f);
+                Level.Shake(5f, 0.3f);
+                Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, 1.0f, new Color("#ff9a3c"), loop: true, fadeOut: 0.35f, endScale: 2.4f);
+                Level.SpawnParticles(Position + new Vector2(0, -6), 22, new Color("#c8a070"), 40f, 150f, 0.5f, 2.5f, 300f);
+                if (Position.DistanceTo(player.Position) <= 76f)
+                {
+                    float amount = Level.Rng.Range(_dmgMin, _dmgMax) * 1.45f;
+                    player.TakeDamage(amount, DamageType.Physical, Mlvl);
+                }
+            }
+            if (_stateTime >= 0.95f)
+            {
+                _state = "chase";
+                _stateTime = 0f;
+                _cdTimer = _attackCd;
+            }
+            return;
+        }
+        if (!Aggro || player.Dead)
+        {
+            _state = "idle";
+            return;
+        }
+        if (dist - 8f <= _attackRange + Radius + 10f)
+        {
+            Vector2 to = player.Position - Position;
+            if (to.LengthSquared() > 0.01f) _facing = to.Normalized();
+            if (_cdTimer <= 0f) StartAttack();
+            return;
+        }
+        MoveToward(player.Position, dt, 0.35f);
+    }
+
+    private void StartAttack()
+    {
+        _state = "attack";
+        _stateTime = 0f;
+        _hitDone = false;
+        _anim = "attack";
+        _animTime = 0f;
+        if (!IsBoss) AudioManager.I?.PlaySfx("swing", -14f, 0.18f);
+    }
+
+    private void HitPlayer(Player player, float mul)
+    {
+        float amount = Level.Rng.Range(_dmgMin, _dmgMax) * mul;
+        DamageType dtype = _eliteKind == 3 ? DamageType.Fire : Combat.ParseType(Def.DmgType);
+        player.TakeDamage(amount, dtype, Mlvl);
+        if (_eliteKind == 2) player.ApplyPoison(amount * 0.12f, 3.5f);
+    }
+
+    private void FireProjectile(Player player)
+    {
+        Vector2 dir = (player.Position + new Vector2(0, -8) - (Position + new Vector2(0, -14)));
+        if (dir.LengthSquared() < 0.01f) dir = _facing;
+        dir = dir.Normalized();
+        Vector2 start = Position + new Vector2(0, -14) + dir * (Radius + 5f);
+        float amount = Level.Rng.Range(_dmgMin, _dmgMax);
+        bool fire = Def.DmgType == "fire";
+        float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
+        Level.SpawnProjectile(start, dir * speed, false, amount, Combat.ParseType(Def.DmgType), false, 0f, fire ? 5f : 4f,
+            fire ? "fx/bolt.png" : "fx/arrow.png", fire ? 2 : 1, fire ? 2 : 1, fire ? 10f : 1f, 3.5f);
+        AudioManager.I?.PlaySfx(fire ? "enemy_cast" : "arrow", -10f, 0.12f);
+    }
+
+    private void SummonAdds(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            float a = Level.Rng.Range(0f, Mathf.Tau);
+            Vector2 pos = Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 48f;
+            if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 26f;
+            var e = Level.SpawnEnemy(i % 2 == 0 ? "skeleton" : "ghoul", pos, false);
+            e.Aggro = true;
+            Level.SpawnFx("fx/ring.png", pos + new Vector2(0, -6), 1, 1, 1f, 0f, 0.5f, new Color("#9a6ad8"), loop: true, fadeOut: 0.4f, endScale: 1.6f);
+        }
+    }
+
+    private void MoveToward(Vector2 target, float dt, float repathInterval)
+    {
+        _repathTimer -= dt;
+        if (_path == null || _repathTimer <= 0f)
+        {
+            _repathTimer = repathInterval + Level.Rng.Range(0f, 0.2f);
+            _path = Level.FindPath(Position, target, Radius * 0.85f);
+            _pathIdx = 0;
+        }
+        if (_path == null || _pathIdx >= _path.Count) return;
+        Vector2 wp = _path[_pathIdx];
+        Vector2 to = wp - Position;
+        float d = to.Length();
+        float step = CurSpeed * dt;
+        if (d <= step + 1f)
+        {
+            _pathIdx++;
+            return;
+        }
+        Vector2 dir = to / d;
+        MoveDirect(dir * step);
+        _facing = dir;
+    }
+
+    private void MoveDirect(Vector2 delta)
+    {
+        float r = Radius * 0.8f;
+        Vector2 np = Position + delta;
+        if (!Level.Map.IsBlockedAt(np, r))
+        {
+            Position = np;
+            _movedThisFrame = true;
+            return;
+        }
+        Vector2 px = new(Position.X + delta.X, Position.Y);
+        if (!Level.Map.IsBlockedAt(px, r))
+        {
+            Position = px;
+            _movedThisFrame = true;
+            return;
+        }
+        Vector2 py = new(Position.X, Position.Y + delta.Y);
+        if (!Level.Map.IsBlockedAt(py, r))
+        {
+            Position = py;
+            _movedThisFrame = true;
+            return;
+        }
+        _path = null;
+    }
+
+    private void UpdateVisual(float dt)
+    {
+        int desiredRow;
+        if (Mathf.Abs(_facing.X) >= Mathf.Abs(_facing.Y))
+        {
+            desiredRow = 2;
+            _flip = _facing.X < 0f;
+        }
+        else
+        {
+            desiredRow = _facing.Y > 0f ? 0 : 1;
+            _flip = false;
+        }
+        if (_meta.Rows == 1)
+        {
+            desiredRow = 0;
+            _flip = _facing.X < 0f;
+        }
+
+        int[] frames;
+        int fps;
+        if (_state == "attack")
+        {
+            frames = _meta.Attack;
+            fps = _meta.Rows == 1 ? 8 : 7;
+        }
+        else if (_movedThisFrame)
+        {
+            frames = _meta.Walk;
+            fps = _meta.Rows == 1 ? 9 : 8;
+        }
+        else
+        {
+            frames = null;
+            fps = 1;
+        }
+
+        int col;
+        if (frames == null)
+        {
+            col = 0;
+            _animTime = 0f;
+            _anim = "idle";
+        }
+        else
+        {
+            if (_state == "attack" && _anim != "attack")
+            {
+                _anim = "attack";
+                _animTime = 0f;
+            }
+            if (_state != "attack" && _anim == "attack")
+            {
+                _anim = "walk";
+                _animTime = 0f;
+            }
+            if (_anim != "attack" && _anim != "walk") _anim = "walk";
+            _animTime += dt;
+            col = frames[(int)(_animTime * fps) % frames.Length];
+        }
+        if (desiredRow != _row || col != _frame)
+        {
+            _row = desiredRow;
+            _frame = col;
+            _sprite.RegionRect = new Rect2(col * _cell, _row * _cell, _cell, _cell);
+        }
+        _sprite.FlipH = _flip;
+
+        // status tint
+        Color tint = _baseTint;
+        if (_chillTime > 0f) tint = new Color(tint.R * 0.72f, tint.G * 0.88f, tint.B * 1.2f);
+        else if (_burnTime > 0f) tint = new Color(Mathf.Min(1.5f, tint.R * 1.15f), tint.G * 0.95f, tint.B * 0.9f);
+        else if (_poisonTime > 0f) tint = new Color(tint.R * 0.85f, Mathf.Min(1.5f, tint.G * 1.15f), tint.B * 0.8f);
+        if (_sprite.Modulate != tint) _sprite.Modulate = tint;
+
+        bool vis = !IsBoss && (Hp < MaxHp - 0.5f || _barTimer > 0f || Aggro || Hovered || (Level.Player != null && Level.Player.AttackTarget == this));
+        if (vis != _barVisible)
+        {
+            _barVisible = vis;
+            _bar.QueueRedraw();
+        }
+        else if (_barVisible && _barTimer > 0f)
+        {
+            _bar.QueueRedraw();
+        }
+    }
+
+    // ------------------------------------------------------------------ damage
+
+    public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill)
+    {
+        if (Dead) return 0f;
+        int attackerLevel = source != null ? source.Data.Level : Mlvl;
+        float final = Combat.Mitigate(amount, type, _armor, _resist, attackerLevel);
+        Hp -= final;
+        _flash = 1f;
+        _barTimer = 3f;
+        Aggro = true;
+        if (source != null) _lastAttacker = source;
+
+        // status effects
+        if (type == DamageType.Fire)
+        {
+            _burnTime = Mathf.Max(_burnTime, 3f);
+            _burnDps = Mathf.Max(_burnDps, final * 0.12f);
+        }
+        else if (type == DamageType.Poison)
+        {
+            _poisonTime = Mathf.Max(_poisonTime, 4f);
+            _poisonDps = Mathf.Max(_poisonDps, final * 0.1f);
+        }
+        else if (type == DamageType.Cold)
+        {
+            _chillTime = 2f;
+        }
+
+        if (source != null && !IsBoss)
+        {
+            Vector2 dir = Position - source.Position;
+            if (dir.LengthSquared() > 0.01f) _knock += dir.Normalized() * (Elite ? 90f : 150f);
+        }
+
+        Color col = crit ? new Color("#ffe066") : Combat.TypeColor(type);
+        string txt = Mathf.RoundToInt(final).ToString();
+        if (crit) txt += "!";
+        Level.FloatingText(Position + new Vector2(0, -_cell * 0.62f), txt, col, 12, crit);
+
+        Color bloodCol = Def.Id == "skeleton" || Def.Id == "archer" ? new Color("#e8e0c8")
+            : Def.Id == "golem" ? new Color("#9a9aac")
+            : new Color("#b02a2a");
+        Level.Blood(Position + new Vector2(0, -_cell * 0.4f), bloodCol, crit ? 8 : 5);
+        if (type == DamageType.Fire)
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.4f), 4, new Color("#ff9a3c"), 20f, 70f, 0.4f, 2f, -60f);
+        Level.PlaySfxThrottled(string.IsNullOrEmpty(Def.SfxHit) ? "hit_flesh" : Def.SfxHit, -10f, 0.05f);
+
+        if (Hp <= 0f)
+        {
+            Hp = 0f;
+            Die(source);
+        }
+        return final;
+    }
+
+    private void Die(Player source)
+    {
+        if (Dead) return;
+        Dead = true;
+        _deadTimer = 0f;
+        _barVisible = false;
+        _bar.QueueRedraw();
+        source?.GainXp((int)XpValue);
+        AudioManager.I?.PlaySfx(IsBoss ? "boss_roar" : "enemy_die", IsBoss ? 0f : -9f, 0.1f);
+        Color bloodCol = Def.Id == "skeleton" || Def.Id == "archer" ? new Color("#e8e0c8")
+            : Def.Id == "golem" ? new Color("#9a9aac")
+            : new Color("#b02a2a");
+        Level.Blood(Position + new Vector2(0, -_cell * 0.4f), bloodCol, IsBoss ? 40 : 14);
+        if (IsBoss) Level.Shake(6f, 0.6f);
+        Level.OnEnemyKilled(this);
+    }
+}

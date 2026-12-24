@@ -1,0 +1,16 @@
+{
+  "uniques": [
+    {"id": "bloodmoon", "name": "血月", "base": "sword_short", "reqLevel": 3, "weight": 100, "mods": {"damageFlat": 4, "lifeLeech": 5, "attackSpeed": 10}, "flavor": "月下之刃，渴饮鲜血。"},
+    {"id": "frostwind", "name": "霜风", "base": "wand", "reqLevel": 5, "weight": 100, "mods": {"spellPower": 10, "resCold": 20, "maxMp": 25, "damagePct": 10}, "flavor": "北风凝于杖首。"},
+    {"id": "stoneheart", "name": "石心", "base": "armor_plate", "reqLevel": 9, "weight": 80, "mods": {"armor": 45, "maxHp": 50, "resFire": 15}, "flavor": "山岳亦为之俯首。"},
+    {"id": "ember_ring", "name": "灰烬之戒", "base": "ring_bronze", "reqLevel": 4, "weight": 100, "mods": {"resFire": 30, "damagePct": 12, "spellPower": 5}, "flavor": "余烬未冷。"},
+    {"id": "deadwalker", "name": "亡者之靴", "base": "boots_leather", "reqLevel": 4, "weight": 100, "mods": {"moveSpeed": 12, "resPoison": 20, "dexterity": 3}, "flavor": "它曾踏过冥河。"},
+    {"id": "giant_belt", "name": "巨人之握", "base": "belt_sash", "reqLevel": 5, "weight": 100, "mods": {"strength": 6, "maxHp": 35, "armor": 10}, "flavor": "唯有巨人方能系紧。"},
+    {"id": "watcher_helm", "name": "守望者", "base": "helm_iron", "reqLevel": 6, "weight": 90, "mods": {"armor": 18, "resLightning": 25, "critChance": 4, "maxHp": 20}, "flavor": "它从不闭眼。"},
+    {"id": "bloodrage", "name": "血怒", "base": "axe_battle", "reqLevel": 9, "weight": 80, "mods": {"damageFlat": 8, "damagePct": 15, "lifeLeech": 4, "attackSpeed": -8}, "flavor": "愤怒即是力量。"},
+    {"id": "oathkeeper", "name": "守誓者", "base": "shield_iron", "reqLevel": 7, "weight": 90, "mods": {"armor": 18, "maxHp": 40, "resCold": 20, "hpRegen": 1.0}, "flavor": "誓言比铁更坚。"},
+    {"id": "soulflame", "name": "魂焰", "base": "amulet_bone", "reqLevel": 6, "weight": 90, "mods": {"spellPower": 8, "damagePct": 8, "maxMp": 30, "mpRegen": 0.8}, "flavor": "火焰中映出无数面孔。"},
+    {"id": "bonecarver", "name": "刻骨", "base": "dagger", "reqLevel": 4, "weight": 90, "mods": {"damageFlat": 3, "critChance": 5, "attackSpeed": 12, "lifeLeech": 2}, "flavor": "骨上刻着无人能识的名字。"},
+    {"id": "ashbringer", "name": "烬裁", "base": "greatsword", "reqLevel": 12, "weight": 60, "mods": {"damageFlat": 12, "damagePct": 20, "resFire": 25, "critDamage": 30}, "flavor": "它以灰烬为刃，以余火为锋。"}
+  ]
+}

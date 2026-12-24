@@ -1,0 +1,165 @@
+{
+  "hero": {
+    "cell": 32,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "skeleton": {
+    "cell": 32,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "archer": {
+    "cell": 32,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "ghoul": {
+    "cell": 32,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "shaman": {
+    "cell": 32,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "golem": {
+    "cell": 48,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "boss": {
+    "cell": 64,
+    "cols": 7,
+    "rows": 3,
+    "walk": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "attack": [
+      4,
+      5,
+      6
+    ],
+    "dirs": [
+      "down",
+      "up",
+      "side"
+    ]
+  },
+  "bat": {
+    "cell": 24,
+    "cols": 4,
+    "rows": 1,
+    "walk": [
+      0,
+      1
+    ],
+    "attack": [
+      2,
+      3
+    ],
+    "dirs": [
+      "side"
+    ]
+  }
+}

@@ -1,0 +1,201 @@
+using Godot;
+
+namespace AshenDepths;
+
+/// <summary>Inventory + equipment window (custom drawn).</summary>
+public partial class InventoryPanel : Control
+{
+    public Level Level;
+
+    private readonly Rect2 _win = new(100, 40, 440, 280);
+    private const int SlotSize = 30, Pitch = 33;
+    private const int InvCols = 8, InvRows = 5;
+    private Vector2 _gridOrigin = new(266, 72);
+    private const int EquipX = 122, EquipY = 72, EquipPitchX = 40, EquipPitchY = 36;
+
+    public static int DebugHoverInv = -1;
+    public static int DebugHoverEquip = -1;
+    public static Vector2? DebugMouse = null;
+    private int _hoverInv = -1;
+    private int _hoverEquip = -1;
+    private bool _hoverClose;
+    private float _t;
+
+    public void Build()
+    {
+        MouseFilter = MouseFilterEnum.Stop;
+        Size = new Vector2(640, 360);
+        ProcessMode = ProcessModeEnum.Always;
+    }
+
+    public void Bind(Level level) { Level = level; }
+
+    private static Rect2 EquipRect(int i) => new(EquipX + (i % 2) * EquipPitchX, EquipY + (i / 2) * EquipPitchY, SlotSize, SlotSize);
+    private Rect2 InvRect(int i) => new(_gridOrigin.X + (i % InvCols) * Pitch, _gridOrigin.Y + (i / InvCols) * Pitch, SlotSize, SlotSize);
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (!Visible) return;
+        Vector2 m = GetLocalMousePosition();
+        int hi = -1, he = -1;
+        bool hc = PanelKit.CloseRect(_win).HasPoint(m);
+        var data = Game.I.Data;
+        for (int i = 0; i < SaveData.InventorySize; i++)
+            if (i < data.Inventory.Count && InvRect(i).HasPoint(m)) hi = i;
+        for (int i = 0; i < SaveData.EquipSlots.Length; i++)
+            if (EquipRect(i).HasPoint(m)) he = i;
+        if (DebugHoverInv >= 0) hi = DebugHoverInv;
+        if (DebugHoverEquip >= 0) he = DebugHoverEquip;
+        if (hi != _hoverInv || he != _hoverEquip || hc != _hoverClose)
+        {
+            _hoverInv = hi;
+            _hoverEquip = he;
+            _hoverClose = hc;
+        }
+        QueueRedraw();
+    }
+
+    public override void _Draw()
+    {
+        var data = Game.I.Data;
+        DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.42f));
+        PanelKit.DrawWindow(this, _win, "背包与装备");
+
+        // ---- equipment slots ----
+        for (int i = 0; i < SaveData.EquipSlots.Length; i++)
+        {
+            string key = SaveData.EquipSlots[i];
+            var r = EquipRect(i);
+            PanelKit.DrawSlot(this, r, _hoverEquip == i);
+            data.Equipment.TryGetValue(key, out var item);
+            if (item != null)
+            {
+                PanelKit.DrawItemIcon(this, item, r);
+            }
+            else
+            {
+                UiKit.DrawText(this, SaveData.SlotNames[key], r.Position.X + r.Size.X / 2f, r.Position.Y + 9, new Color(0.45f, 0.42f, 0.55f, 0.9f), 12, false, 1);
+            }
+        }
+
+        // ---- inventory grid ----
+        for (int i = 0; i < SaveData.InventorySize; i++)
+        {
+            var r = InvRect(i);
+            PanelKit.DrawSlot(this, r, _hoverInv == i);
+            if (i < data.Inventory.Count)
+            {
+                var item = data.Inventory[i];
+                PanelKit.DrawItemIcon(this, item, r);
+            }
+        }
+
+        // ---- footer ----
+        var coinIdx = DataRegistry.IconIndex["gold"];
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(266, 244, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
+        UiKit.DrawText(this, data.Gold.ToString(), 286, 246, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"{data.Inventory.Count}/{SaveData.InventorySize}", 528, 246, UiKit.Muted, 12, align: 2);
+        UiKit.DrawText(this, "左键 装备/卸下 · 右键 丢弃", 266, 266, UiKit.Muted, 12);
+        UiKit.DrawText(this, "按 I / Esc 关闭", 122, 286, UiKit.Muted, 12);
+
+        // ---- tooltip ----
+        Vector2 m = DebugMouse ?? GetLocalMousePosition();
+        if (_hoverInv >= 0 && _hoverInv < data.Inventory.Count)
+            PanelKit.DrawTooltip(this, data.Inventory[_hoverInv], m, data.Level, false, true);
+        else if (_hoverEquip >= 0)
+        {
+            string key = SaveData.EquipSlots[_hoverEquip];
+            if (data.Equipment.TryGetValue(key, out var item) && item != null)
+                PanelKit.DrawTooltip(this, item, m, data.Level, true, data.Inventory.Count < SaveData.InventorySize);
+        }
+    }
+
+    private void RefreshPlayer()
+    {
+        if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
+            Level.Player.RecalcStats(false);
+        QueueRedraw();
+    }
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mb && mb.Pressed)
+        {
+            if (mb.ButtonIndex == MouseButton.Left) OnLeft(mb.Position);
+            else if (mb.ButtonIndex == MouseButton.Right) OnRight(mb.Position);
+            AcceptEvent();
+        }
+    }
+
+    private void OnLeft(Vector2 pos)
+    {
+        var data = Game.I.Data;
+        if (PanelKit.CloseRect(_win).HasPoint(pos))
+        {
+            Game.I.Ui.CloseAllPanels();
+            return;
+        }
+        for (int i = 0; i < SaveData.EquipSlots.Length; i++)
+        {
+            if (!EquipRect(i).HasPoint(pos)) continue;
+            string key = SaveData.EquipSlots[i];
+            if (data.Equipment.TryGetValue(key, out var eq) && eq != null)
+            {
+                if (data.Unequip(key) != null)
+                {
+                    AudioManager.I?.PlaySfx("equip", -5f);
+                    RefreshPlayer();
+                }
+                else
+                {
+                    Game.I.Notify("背包已满！", UiKit.Red);
+                    AudioManager.I?.PlaySfx("error", -8f);
+                }
+            }
+            return;
+        }
+        for (int i = 0; i < data.Inventory.Count; i++)
+        {
+            if (!InvRect(i).HasPoint(pos)) continue;
+            var item = data.Inventory[i];
+            if (!data.CanEquip(item))
+            {
+                Game.I.Notify($"需要等级 {item.ReqLevel}", UiKit.Red);
+                AudioManager.I?.PlaySfx("error", -8f);
+                return;
+            }
+            if (data.EquipFromInventory(item))
+            {
+                AudioManager.I?.PlaySfx("equip", -5f);
+                RefreshPlayer();
+            }
+            else
+            {
+                Game.I.Notify("背包已满！", UiKit.Red);
+                AudioManager.I?.PlaySfx("error", -8f);
+            }
+            return;
+        }
+    }
+
+    private void OnRight(Vector2 pos)
+    {
+        var data = Game.I.Data;
+        for (int i = 0; i < data.Inventory.Count; i++)
+        {
+            if (!InvRect(i).HasPoint(pos)) continue;
+            var item = data.Inventory[i];
+            if (Level != null && IsInstanceValid(Level) && Level.Player != null)
+            {
+                data.Inventory.RemoveAt(i);
+                Vector2 dropPos = Level.Player.Position + Level.Player.Facing * 22f;
+                Level.DropItem(dropPos, item);
+                AudioManager.I?.PlaySfx("pickup", -10f, 0.2f);
+                _hoverInv = -1;
+                QueueRedraw();
+            }
+            return;
+        }
+    }
+}

@@ -1,0 +1,364 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace AshenDepths;
+
+/// <summary>HUD root: bottom bar (orbs / skill slots / xp) + overlay (minimap / messages / boss bar).</summary>
+public partial class Hud : Control
+{
+    public Level Level;
+    public readonly List<Msg> Messages = new();
+
+    public class Msg
+    {
+        public string Text;
+        public Color Color;
+        public float Age;
+    }
+
+    private HudBar _bar;
+    private HudOverlay _overlay;
+
+    public void Build()
+    {
+        MouseFilter = MouseFilterEnum.Ignore;
+        Size = new Vector2(640, 360);
+        ProcessMode = ProcessModeEnum.Always;
+
+        _overlay = new HudOverlay { Hud = this, MouseFilter = MouseFilterEnum.Ignore, Position = Vector2.Zero, Size = new Vector2(640, 360) };
+        AddChild(_overlay);
+        _bar = new HudBar { Hud = this, Position = new Vector2(0, 300), Size = new Vector2(640, 60), MouseFilter = MouseFilterEnum.Stop };
+        AddChild(_bar);
+    }
+
+    public void Bind(Level level)
+    {
+        Level = level;
+        if (_bar != null) _bar.Level = level;
+        if (_overlay != null) _overlay.Level = level;
+    }
+
+    public void AddMessage(string text, Color color)
+    {
+        Messages.Add(new Msg { Text = text, Color = color, Age = 0f });
+        while (Messages.Count > 7) Messages.RemoveAt(0);
+    }
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        for (int i = Messages.Count - 1; i >= 0; i--)
+        {
+            Messages[i].Age += dt;
+            if (Messages[i].Age > 7f) Messages.RemoveAt(i);
+        }
+        _bar?.QueueRedraw();
+        _overlay?.QueueRedraw();
+    }
+}
+
+public partial class HudBar : Control
+{
+    public Hud Hud;
+    public Level Level;
+
+    private static readonly Rect2[] SkillRects =
+    {
+        new(247, 16, 32, 32), new(283, 16, 32, 32), new(319, 16, 32, 32),
+    };
+    private static readonly Rect2 PotionRect = new(361, 16, 32, 32);
+    private static readonly Rect2 XpRect = new(247, 8, 146, 4);
+
+    public void Build()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        MouseDefaultCursorShape = CursorShape.Arrow;
+    }
+
+    public override void _Draw()
+    {
+        var data = Game.I.Data;
+        var player = Level != null && IsInstanceValid(Level) ? Level.Player : null;
+        float t = Time.GetTicksMsec() / 1000f;
+
+        // ---- bar background ----
+        DrawRect(new Rect2(0, 2, 640, 58), new Color("#15121f"));
+        DrawRect(new Rect2(0, 0, 640, 2), new Color("#0a0810"));
+        DrawRect(new Rect2(0, 2, 640, 1), new Color("#3c3754"));
+        DrawRect(new Rect2(0, 3, 640, 1), new Color("#201c30"));
+        DrawRect(new Rect2(0, 59, 640, 1), new Color("#0a0810"));
+        // decorative separators
+        DrawRect(new Rect2(70, 8, 1, 46), new Color("#2a2638"));
+        DrawRect(new Rect2(569, 8, 1, 46), new Color("#2a2638"));
+
+        // ---- orbs ----
+        float hpFrac = player != null ? Mathf.Clamp(player.Hp / player.MaxHp, 0f, 1f) : 1f;
+        float mpFrac = player != null ? Mathf.Clamp(player.Mp / player.MaxMp, 0f, 1f) : 1f;
+        DrawOrb(new Vector2(36, 31), 25f, hpFrac, new Color("#8a1a1e"), new Color("#d83a3a"), new Color("#f0705a"), t);
+        DrawOrb(new Vector2(604, 31), 25f, mpFrac, new Color("#1e3a80"), new Color("#3a6ad0"), new Color("#6a9af0"), t);
+        if (player != null)
+        {
+            UiKit.DrawText(this, $"{Mathf.CeilToInt(player.Hp)}/{Mathf.RoundToInt(player.MaxHp)}", 36, 30, Colors.White, 12, outline: true, align: 1);
+            UiKit.DrawText(this, $"{Mathf.FloorToInt(player.Mp)}/{Mathf.RoundToInt(player.MaxMp)}", 604, 30, Colors.White, 12, outline: true, align: 1);
+        }
+
+        // ---- left info ----
+        UiKit.DrawText(this, $"第 {data.Depth} 层", 78, 8, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"等级 {data.Level}", 78, 23, UiKit.TextCol, 12);
+        var coinIdx = DataRegistry.IconIndex["gold"];
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
+        UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);
+
+        // ---- xp bar ----
+        DrawRect(new Rect2(XpRect.Position.X - 1, XpRect.Position.Y - 1, XpRect.Size.X + 2, XpRect.Size.Y + 2), new Color("#0a0810"));
+        DrawRect(XpRect, new Color("#1c1830"));
+        int need = SaveData.XpToNext(data.Level);
+        float xpFrac = Mathf.Clamp(data.Xp / (float)need, 0f, 1f);
+        DrawRect(new Rect2(XpRect.Position.X, XpRect.Position.Y, XpRect.Size.X * xpFrac, XpRect.Size.Y), new Color("#7c6ad8"));
+        DrawRect(new Rect2(XpRect.Position.X, XpRect.Position.Y, XpRect.Size.X * xpFrac, 1), new Color("#b0a0ff"));
+        UiKit.DrawText(this, $"经验 {data.Xp}/{need}", XpRect.Position.X + 73, -4, UiKit.Muted, 12, align: 1);
+
+        // ---- skill slots ----
+        var skills = DataRegistry.Skills;
+        for (int i = 0; i < 3 && i < skills.Count; i++)
+        {
+            var def = skills[i];
+            var r = SkillRects[i];
+            int lvl = data.SkillLevel(def.Id);
+            bool locked = lvl <= 0;
+            float cd = player != null ? player.SkillCooldown(i) : 0f;
+            bool affordable = player == null || player.Mp >= def.MpCost;
+            DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), r);
+            var icon = UiKit.Tex($"ui/{def.Icon}.png");
+            Color mod = locked ? new Color(0.35f, 0.33f, 0.42f, 1f) : (affordable ? Colors.White : new Color(0.5f, 0.55f, 0.8f, 1f));
+            DrawTextureRect(icon, new Rect2(r.Position.X + 4, r.Position.Y + 4, 24, 24), false, mod);
+            UiKit.DrawText(this, def.Key, r.Position.X + 3, r.Position.Y - 1, locked ? UiKit.Muted : UiKit.Gold, 12, outline: true);
+            if (locked)
+            {
+                UiKit.DrawText(this, $"{def.UnlockLevel}级", r.Position.X + 16, r.Position.Y + 19, UiKit.Muted, 12, outline: true, align: 1);
+            }
+            else
+            {
+                UiKit.DrawText(this, $"Lv{lvl}", r.Position.X + 30, r.Position.Y + 19, UiKit.TextCol, 12, outline: true, align: 2);
+            }
+            if (cd > 0f && def.Cooldown > 0f)
+            {
+                float f = Mathf.Clamp(cd / def.Cooldown, 0f, 1f);
+                DrawRect(new Rect2(r.Position.X + 2, r.Position.Y + 2, r.Size.X - 4, (r.Size.Y - 4) * f), new Color(0f, 0f, 0f, 0.62f));
+                UiKit.DrawText(this, cd.ToString("0.0"), r.Position.X + 16, r.Position.Y + 9, Colors.White, 12, outline: true, align: 1);
+            }
+        }
+
+        // ---- potion slot ----
+        DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), PotionRect);
+        int pIdx = DataRegistry.IconIndex["potion_red"];
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(PotionRect.Position.X + 4, PotionRect.Position.Y + 4, 24, 24), new Rect2((pIdx % 4) * 24, (pIdx / 4) * 24, 24, 24),
+            data.Potions > 0 ? Colors.White : new Color(0.4f, 0.4f, 0.48f, 1f));
+        UiKit.DrawText(this, "Q", PotionRect.Position.X + 3, PotionRect.Position.Y - 1, UiKit.Gold, 12, outline: true);
+        UiKit.DrawText(this, data.Potions.ToString(), PotionRect.Position.X + 30, PotionRect.Position.Y + 19, Colors.White, 12, outline: true, align: 2);
+        if (player != null && player.PotionCooldown > 0f)
+            DrawRect(new Rect2(PotionRect.Position.X + 2, PotionRect.Position.Y + 2, PotionRect.Size.X - 4, (PotionRect.Size.Y - 4) * Mathf.Clamp(player.PotionCooldown, 0f, 1f)), new Color(0f, 0f, 0f, 0.55f));
+
+        // ---- right hint ----
+        UiKit.DrawText(this, "I 背包", 500, 22, UiKit.Muted, 12, align: 2);
+        UiKit.DrawText(this, "C 角色  K 技能", 500, 36, UiKit.Muted, 12, align: 2);
+    }
+
+    private void DrawOrb(Vector2 c, float r, float frac, Color baseCol, Color midCol, Color lightCol, float t)
+    {
+        DrawCircle(c, r + 4, new Color("#0a0810"));
+        DrawCircle(c, r + 3, new Color("#5c4a2a"));
+        DrawArc(c, r + 2.5f, 0, Mathf.Tau, 48, new Color("#a58a4c"), 1.6f, true);
+        DrawCircle(c, r + 1, new Color("#14111f"));
+        DrawArc(c, r + 0.6f, 0, Mathf.Tau, 48, new Color("#0b0912"), 1.6f, true);
+
+        int ri = (int)r - 1;
+        float cx = Mathf.Round(c.X), cy = Mathf.Round(c.Y);
+        float surfaceY = cy + ri - frac * (2 * ri);
+        for (int yy = -ri; yy <= ri; yy++)
+        {
+            float py = cy + yy;
+            if (py < surfaceY) continue;
+            float halfW = Mathf.Sqrt(Mathf.Max(0f, ri * ri - yy * yy));
+            float x0 = Mathf.Round(cx - halfW + 1);
+            float w = Mathf.Round(cx + halfW) - x0;
+            float depth = py - surfaceY;
+            Color col;
+            if (depth < 2.5f) col = lightCol;
+            else if (depth < 7f) col = midCol;
+            else if (py > cy + ri * 0.55f) col = baseCol;
+            else col = midCol.Lerp(baseCol, 0.35f);
+            // edge darkening
+            if (Mathf.Abs(yy) > ri - 2) col = col.Darkened(0.35f);
+            DrawRect(new Rect2(x0, py, w, 1), col);
+        }
+        // wave highlight at surface
+        if (frac > 0.04f && frac < 0.98f)
+        {
+            for (int x = -ri + 2; x <= ri - 2; x++)
+            {
+                float yy = surfaceY - cy + Mathf.Sin(x * 0.35f + t * 4f) * 1.1f;
+                if (yy * yy + x * x < ri * ri) DrawRect(new Rect2(cx + x, Mathf.Round(surfaceY + yy - (surfaceY - cy)) , 1, 1), new Color(1f, 1f, 1f, 0.35f));
+            }
+        }
+        // glass glare
+        DrawRect(new Rect2(cx - ri * 0.55f, cy - ri * 0.62f, 2, 4), new Color(1f, 1f, 1f, 0.38f));
+        DrawRect(new Rect2(cx - ri * 0.55f + 2, cy - ri * 0.62f - 1, 2, 2), new Color(1f, 1f, 1f, 0.3f));
+    }
+
+    public override void _GuiInput(InputEvent @event)
+    {
+        if (@event is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left && mb.Pressed)
+        {
+            var player = Level != null && IsInstanceValid(Level) ? Level.Player : null;
+            if (player == null || player.Dead) return;
+            Vector2 p = mb.Position;
+            for (int i = 0; i < 3; i++)
+            {
+                if (SkillRects[i].HasPoint(p))
+                {
+                    Vector2 aim = player.Facing;
+                    var e = Level.GetNearestEnemy(player.Position, 320f);
+                    if (e != null) aim = e.Position - player.Position;
+                    player.TryCastSkill(i, player.Position + aim);
+                    AcceptEvent();
+                    return;
+                }
+            }
+            if (PotionRect.HasPoint(p))
+            {
+                player.DrinkPotion();
+                AcceptEvent();
+            }
+        }
+    }
+}
+
+public partial class HudOverlay : Control
+{
+    public Hud Hud;
+    public Level Level;
+    private Enemy _hovered;
+    private Enemy _lastHovered;
+
+    public override void _Process(double delta)
+    {
+        if (Level == null || !IsInstanceValid(Level) || Level.Player == null || !IsInstanceValid(Level.Player)) return;
+        bool modal = Game.I.Ui != null && Game.I.Ui.IsModalOpen;
+        Enemy h = modal ? null : Level.GetEnemyAt(Level.GetGlobalMousePosition());
+        if (h != _lastHovered)
+        {
+            if (_lastHovered != null && IsInstanceValid(_lastHovered)) _lastHovered.Hovered = false;
+            if (h != null) h.Hovered = true;
+            _lastHovered = h;
+        }
+        _hovered = h;
+    }
+
+    public override void _Draw()
+    {
+        if (Level == null || !IsInstanceValid(Level) || Level.Map == null) return;
+        var map = Level.Map;
+        var data = Game.I.Data;
+        var player = Level.Player;
+
+        // ---------------- minimap ----------------
+        float mx = 552, my = 8, ms = 80;
+        DrawRect(new Rect2(mx, my, ms, ms), new Color(0.04f, 0.03f, 0.07f, 0.8f));
+        DrawRect(new Rect2(mx, my, ms, 1), new Color("#4a4560"));
+        DrawRect(new Rect2(mx, my + ms - 1, ms, 1), new Color("#4a4560"));
+        DrawRect(new Rect2(mx, my, 1, ms), new Color("#4a4560"));
+        DrawRect(new Rect2(mx + ms - 1, my, 1, ms), new Color("#4a4560"));
+        int ox = (int)(mx + (ms - map.W) / 2f);
+        int oy = (int)(my + (ms - map.H) / 2f);
+        var floorCol = new Color(0.36f, 0.34f, 0.48f, 0.95f);
+        var wallCol = new Color(0.16f, 0.14f, 0.24f, 0.9f);
+        for (int gy = 0; gy < map.H; gy++)
+        {
+            for (int gx = 0; gx < map.W; gx++)
+            {
+                if (!map.Explored[gx, gy]) continue;
+                byte t = map.Tiles[gx, gy];
+                if (t == 1) DrawRect(new Rect2(ox + gx, oy + gy, 1, 1), floorCol);
+                else if (t == 2) DrawRect(new Rect2(ox + gx, oy + gy, 1, 1), wallCol);
+            }
+        }
+        // stairs
+        if (map.Explored[map.StairsCell.X, map.StairsCell.Y])
+            DrawRect(new Rect2(ox + map.StairsCell.X - 1, oy + map.StairsCell.Y - 1, 3, 3), Level.BossLock ? new Color("#b04a4a") : new Color("#ffd84a"));
+        // chest
+        if (map.ChestCell.HasValue && map.Explored[map.ChestCell.Value.X, map.ChestCell.Value.Y])
+            DrawRect(new Rect2(ox + map.ChestCell.Value.X, oy + map.ChestCell.Value.Y, 2, 2), new Color("#5ad8e0"));
+        // enemies
+        foreach (var e in Level.Enemies)
+        {
+            if (!IsInstanceValid(e) || e.Dead) continue;
+            var c = map.WorldToCell(e.Position);
+            if (!map.InBounds(c.X, c.Y) || !map.Explored[c.X, c.Y]) continue;
+            if (e.IsBoss) DrawRect(new Rect2(ox + c.X - 1, oy + c.Y - 1, 3, 3), new Color("#ff7a2c"));
+            else if (e.Elite) DrawRect(new Rect2(ox + c.X, oy + c.Y, 2, 2), new Color("#ffb020"));
+            else DrawRect(new Rect2(ox + c.X, oy + c.Y, 1, 1), new Color("#e05050"));
+        }
+        // player
+        if (player != null && IsInstanceValid(player))
+        {
+            var pc = map.WorldToCell(player.Position);
+            DrawRect(new Rect2(ox + pc.X - 1, oy + pc.Y - 1, 3, 3), new Color("#0a0810"));
+            DrawRect(new Rect2(ox + pc.X, oy + pc.Y, 1, 1), new Color("#fff2a0"));
+        }
+        UiKit.DrawText(this, "灰烬深渊", mx + ms / 2, my + ms + 2, UiKit.Muted, 12, align: 1);
+
+        // ---------------- messages ----------------
+        float y = 8;
+        foreach (var m in Hud.Messages)
+        {
+            float a = m.Age > 5.5f ? Mathf.Clamp(1f - (m.Age - 5.5f) / 1.5f, 0f, 1f) : 1f;
+            UiKit.DrawText(this, m.Text, 8, y, new Color(m.Color.R, m.Color.G, m.Color.B, a), 12, outline: true);
+            y += 14;
+        }
+
+        // ---------------- boss bar ----------------
+        var boss = Level.Boss;
+        if (boss != null && IsInstanceValid(boss) && !boss.Dead && boss.Aggro)
+        {
+            float w = 220, bx = 320 - w / 2, by = 34;
+            UiKit.DrawText(this, boss.DisplayName, 320, 14, new Color("#ff9a3c"), 12, outline: true, align: 1);
+            DrawRect(new Rect2(bx - 1, by - 1, w + 2, 10), new Color(0.04f, 0.03f, 0.06f, 0.92f));
+            DrawRect(new Rect2(bx, by, w, 8), new Color(0.2f, 0.08f, 0.12f, 1f));
+            float frac = Mathf.Clamp(boss.Hp / boss.MaxHp, 0f, 1f);
+            DrawRect(new Rect2(bx, by, w * frac, 8), new Color("#b84ad0"));
+            DrawRect(new Rect2(bx, by, w * frac, 2), new Color(1f, 1f, 1f, 0.25f));
+        }
+        else
+        {
+            // target info
+            Enemy target = _hovered;
+            if (target == null && player != null && IsInstanceValid(player) && player.AttackTarget != null && IsInstanceValid(player.AttackTarget) && !player.AttackTarget.Dead)
+                target = player.AttackTarget;
+            if (target != null && IsInstanceValid(target) && !target.Dead && !target.IsBoss)
+            {
+                float w = 130, bx = 320 - w / 2, by = 24;
+                UiKit.DrawText(this, target.DisplayName, 320, 6, target.NameColor, 12, outline: true, align: 1);
+                DrawRect(new Rect2(bx - 1, by - 1, w + 2, 7), new Color(0.04f, 0.03f, 0.06f, 0.9f));
+                DrawRect(new Rect2(bx, by, w, 5), new Color(0.2f, 0.08f, 0.1f, 1f));
+                float frac = Mathf.Clamp(target.Hp / target.MaxHp, 0f, 1f);
+                DrawRect(new Rect2(bx, by, w * frac, 5), target.Elite ? new Color("#ff9a3c") : new Color("#d83a3a"));
+            }
+        }
+
+        // ---------------- low hp vignette ----------------
+        if (player != null && IsInstanceValid(player) && !player.Dead)
+        {
+            float frac = player.Hp / player.MaxHp;
+            if (frac < 0.3f)
+            {
+                float a = (0.3f - frac) / 0.3f * (0.35f + 0.15f * Mathf.Sin(Time.GetTicksMsec() / 180f));
+                DrawRect(new Rect2(0, 0, 640, 5), new Color(0.8f, 0.05f, 0.05f, a));
+                DrawRect(new Rect2(0, 355, 640, 5), new Color(0.8f, 0.05f, 0.05f, a));
+                DrawRect(new Rect2(0, 5, 5, 350), new Color(0.8f, 0.05f, 0.05f, a));
+                DrawRect(new Rect2(635, 5, 5, 350), new Color(0.8f, 0.05f, 0.05f, a));
+            }
+        }
+    }
+}
