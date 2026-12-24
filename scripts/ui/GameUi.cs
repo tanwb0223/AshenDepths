@@ -14,6 +14,7 @@ public partial class GameUi : CanvasLayer
     public PauseMenu Pause;
     public AltarPanel Altar;
     public CraftPanel Craft;
+    public GemPanel Gem;
     public VictoryScreen Victory;
     public SettingsPanel Settings;
 
@@ -27,6 +28,7 @@ public partial class GameUi : CanvasLayer
         (Death != null && Death.Visible) ||
         (Altar != null && Altar.Visible) ||
         (Craft != null && Craft.Visible) ||
+        (Gem != null && Gem.Visible) ||
         (Victory != null && Victory.Visible) ||
         (Settings != null && Settings.Visible) ||
         MenuVisible;
@@ -68,6 +70,10 @@ public partial class GameUi : CanvasLayer
         AddChild(Craft);
         Craft.Build();
 
+        Gem = new GemPanel { Name = "GemPanel", Visible = false };
+        AddChild(Gem);
+        Gem.Build();
+
         Victory = new VictoryScreen { Name = "Victory", Visible = false };
         AddChild(Victory);
         Victory.Build();
@@ -89,6 +95,7 @@ public partial class GameUi : CanvasLayer
         Pause.Visible = false;
         if (Altar != null) Altar.Visible = false;
         if (Craft != null) Craft.Visible = false;
+        if (Gem != null) Gem.Visible = false;
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
         Hud.Visible = false;
@@ -119,6 +126,7 @@ public partial class GameUi : CanvasLayer
         Skills?.Bind(level);
         Altar?.Bind(level);
         Craft?.Bind(level);
+        Gem?.Bind(level);
     }
 
     public void CloseAllPanels()
@@ -128,6 +136,7 @@ public partial class GameUi : CanvasLayer
         if (Skills != null) Skills.Visible = false;
         if (Altar != null) Altar.Visible = false;
         if (Craft != null) Craft.Visible = false;
+        if (Gem != null) Gem.Visible = false;
     }
 
     public void OpenAltar()
@@ -215,7 +224,7 @@ public partial class GameUi : CanvasLayer
                 {
                     Resume();
                 }
-                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible)
+                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible)
                 {
                     CloseAllPanels();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
@@ -231,6 +240,7 @@ public partial class GameUi : CanvasLayer
             else if (key == Key.C) Toggle(Character);
             else if (key == Key.K) Toggle(Skills);
             else if (key == Key.F) Toggle(Craft);
+            else if (key == Key.G) Toggle(Gem);
         }
     }
 }

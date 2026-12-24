@@ -40,6 +40,12 @@ public static class PanelKit
         lines.Add((item.DisplayName, item.RarityColor));
         lines.Add(($"{item.BaseName} · {ItemGenerator.RarityName(item.RarityEnum)}", UiKit.Muted));
         lines.Add(($"物品等级 {item.Ilvl}   需要等级 {item.ReqLevel}", item.ReqLevel > playerLevel ? UiKit.Red : UiKit.Muted));
+        if (!string.IsNullOrEmpty(item.ClassReq))
+        {
+            string cname = DataRegistry.ClassFor(item.ClassReq)?.Name ?? item.ClassReq;
+            bool okClass = Game.I?.Data?.ClassId == item.ClassReq;
+            lines.Add(($"职业限定：{cname}", okClass ? UiKit.Muted : UiKit.Red));
+        }
         if (item.IsWeapon)
         {
             float asp = item.Mods.TryGetValue("attackSpeed", out float aspV) ? aspV : 0f;
@@ -58,6 +64,54 @@ public static class PanelKit
         Color modCol = item.RarityEnum == ItemRarity.Normal ? UiKit.TextCol : new Color("#8ab0ff");
         foreach (var kv in ItemGenerator.OrderedMods(item.Mods))
             lines.Add((ItemGenerator.FormatMod(kv.Key, kv.Value), modCol));
+        // sockets / gems
+        if (item.SocketCount > 0)
+        {
+            string sockNames = "";
+            for (int si = 0; si < item.SocketCount; si++)
+            {
+                if (si > 0) sockNames += "、";
+                if (si < (item.Socketed?.Count ?? 0))
+                {
+                    var gem = DataRegistry.Gem(item.Socketed[si]);
+                    sockNames += gem != null ? gem.Name : "?";
+                }
+                else sockNames += "空";
+            }
+            lines.Add(($"镶嵌孔 {item.Socketed?.Count ?? 0}/{item.SocketCount}：{sockNames}", new Color("#8ab0ff")));
+        }
+        // unique special effects
+        if (item.Specials != null && item.Specials.Count > 0)
+        {
+            foreach (var sp in item.Specials)
+                if (sp != null) lines.Add(($"特效·{sp.Name}：{sp.Desc}", new Color("#d8a0ff")));
+        }
+        // set bonuses
+        if (!string.IsNullOrEmpty(item.SetId))
+        {
+            var setDef = DataRegistry.SetFor(item.SetId);
+            if (setDef != null)
+            {
+                int pieces = Game.I?.Data?.EquippedSetPieces(setDef.Id) ?? 0;
+                int totalPieces = setDef.Pieces != null ? setDef.Pieces.Count : 3;
+                lines.Add(($"套装：{setDef.Name}（已装备 {pieces}/{totalPieces}）", UiKit.Gold));
+                if (setDef.Bonuses != null)
+                {
+                    foreach (var bonus in setDef.Bonuses)
+                    {
+                        if (bonus == null) continue;
+                        var parts = new List<string>();
+                        foreach (var kv in ItemGenerator.OrderedMods(bonus.Mods))
+                            parts.Add(ItemGenerator.FormatMod(kv.Key, kv.Value));
+                        if (bonus.Specials != null)
+                            foreach (var sp in bonus.Specials)
+                                if (sp != null) parts.Add(sp.Name);
+                        string bl = $"{bonus.Pieces}件：" + string.Join(" · ", parts);
+                        lines.Add((bl, pieces >= bonus.Pieces ? new Color("#9ae05a") : UiKit.Muted));
+                    }
+                }
+            }
+        }
         if (!string.IsNullOrEmpty(item.Flavor))
             lines.Add((item.Flavor, new Color("#c88a4a")));
         lines.Add(("", UiKit.Muted));

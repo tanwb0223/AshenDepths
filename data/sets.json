@@ -1,0 +1,41 @@
+{
+  "sets": [
+    {
+      "id": "warlord",
+      "name": "不灭战魂",
+      "classReq": "warrior",
+      "pieces": ["set_war_blade", "set_war_plate", "set_war_helm"],
+      "bonuses": [
+        {"pieces": 2, "mods": {"damagePct": 15, "maxHpPct": 4}, "specials": []},
+        {"pieces": 3, "mods": {"attackSpeed": 12, "physicalRes": 6}, "specials": [
+          {"id": "warlord_proc", "name": "战魂震击", "trigger": "onhit", "chance": 12, "effect": "nova", "damageType": "magic", "base": 16, "perLevel": 2, "radius": 58, "desc": "命中时 12% 几率释放魔法新星"}
+        ]}
+      ]
+    },
+    {
+      "id": "starweave",
+      "name": "星辉秘仪",
+      "classReq": "mage",
+      "pieces": ["set_mage_staff", "set_mage_robe", "set_mage_amulet"],
+      "bonuses": [
+        {"pieces": 2, "mods": {"spellPower": 12, "mpRegenPct": 10}, "specials": []},
+        {"pieces": 3, "mods": {"fireDmgPct": 12, "coldDmgPct": 12, "lightningDmgPct": 12, "maxMpPct": 10}, "specials": [
+          {"id": "star_frost_nova", "name": "星辉冰环", "trigger": "onkill", "chance": 15, "effect": "nova", "damageType": "cold", "base": 20, "perLevel": 3, "radius": 62, "desc": "击杀时 15% 几率释放冰霜新星"}
+        ]}
+      ]
+    },
+    {
+      "id": "shadowhunter",
+      "name": "猎影之誓",
+      "classReq": "hunter",
+      "pieces": ["set_hunter_bow", "set_hunter_armor", "set_hunter_gloves"],
+      "bonuses": [
+        {"pieces": 2, "mods": {"damagePct": 10, "attackRating": 60}, "specials": []},
+        {"pieces": 3, "mods": {"attackSpeed": 12, "dexterity": 5, "deadlyStrike": 8}, "specials": [
+          {"id": "hunter_burst", "name": "爆裂箭", "trigger": "passive", "chance": 100, "effect": "explosive_shots", "radius": 26, "desc": "武器投射物命中后爆炸（范围 26）"},
+          {"id": "hunter_extra_shot", "name": "影之分身", "trigger": "passive", "chance": 100, "effect": "extra_projectile", "value": 1, "desc": "投射物数量 +1"}
+        ]}
+      ]
+    }
+  ]
+}

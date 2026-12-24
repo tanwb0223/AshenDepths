@@ -207,7 +207,7 @@ public partial class MainMenu : Control
         UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 138, new Color("#c8a860"), 12, outline: true, align: 1);
 
         UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-0 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
-        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · Esc 菜单", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
+        UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · G 宝石 · Esc", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "像素 ARPG · 全部美术与音频由 AI 生成", 320, 350, new Color("#56526a"), 12, align: 1);
 
         if (_confirming)

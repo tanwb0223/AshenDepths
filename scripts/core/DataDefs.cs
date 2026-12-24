@@ -42,6 +42,23 @@ public class AffixDef
 
 public class AffixesFile { public List<AffixDef> Affixes; }
 
+public class SpecialEffectDef
+{
+    public string Id;
+    public string Name;
+    /// <summary>onhit | onhurt | onkill | passive</summary>
+    public string Trigger = "passive";
+    public float Chance = 100f;
+    /// <summary>nova | explosive_shots | extra_projectile | pierce_shots | heal_onkill</summary>
+    public string Effect;
+    public string DamageType = "physical";
+    public float Base;
+    public float PerLevel;
+    public float Radius;
+    public float Value;
+    public string Desc;
+}
+
 public class UniqueDef
 {
     public string Id;
@@ -51,9 +68,55 @@ public class UniqueDef
     public float Weight;
     public Dictionary<string, float> Mods;
     public string Flavor;
+    public string SetId;
+    public string ClassReq;
+    public List<SpecialEffectDef> Specials = new();
 }
 
 public class UniquesFile { public List<UniqueDef> Uniques; }
+
+public class SetBonusDef
+{
+    public int Pieces = 2;
+    public Dictionary<string, float> Mods;
+    public List<SpecialEffectDef> Specials = new();
+}
+
+public class SetDef
+{
+    public string Id;
+    public string Name;
+    public string ClassReq;
+    public List<string> Pieces = new();
+    public List<SetBonusDef> Bonuses = new();
+}
+
+public class SetsFile { public List<SetDef> Sets; }
+
+public class GemDef
+{
+    public string Id;
+    public string Name;
+    public string Color = "#ffffff";
+    public float Weight = 100f;
+    public string Desc;
+    public Dictionary<string, float> Mods;
+}
+
+public class GemDropDef
+{
+    public float Normal = 0.04f;
+    public float Elite = 0.25f;
+    public float DepthPerLevel = 0.004f;
+    public int BossMin = 2;
+    public int BossMax = 3;
+}
+
+public class GemsFile
+{
+    public GemDropDef Drop;
+    public List<GemDef> Gems;
+}
 
 public class MonsterDef
 {
@@ -244,6 +307,20 @@ public class CraftingDefs
     public CraftCostDef Reroll;
     public CraftCostDef ForgeUnique;
     public List<CubeRecipeDef> CubeRecipes = new();
+    public SocketDef Socket;
+}
+
+public class SocketDef
+{
+    public int Gold = 60;
+    public int Embers = 12;
+    public int GoldPerIlvl = 5;
+    public int EmbersPerIlvl = 1;
+    public int MaxNormal = 1;
+    public int MaxMagic = 2;
+    public int MaxRare = 3;
+    public int MaxUnique = 2;
+    public int UnsocketGoldPerGem = 15;
 }
 
 // ---------------------------------------------------------------- registry
@@ -255,6 +332,12 @@ public static class DataRegistry
     public static Dictionary<string, AffixDef> Affixes = new();
     public static List<AffixDef> AffixList = new();
     public static List<UniqueDef> Uniques = new();
+    public static Dictionary<string, UniqueDef> UniqueMap = new();
+    public static List<SetDef> Sets = new();
+    public static Dictionary<string, SetDef> SetMap = new();
+    public static Dictionary<string, GemDef> GemMap = new();
+    public static List<GemDef> GemList = new();
+    public static GemDropDef GemDrop = new();
     public static Dictionary<string, MonsterDef> Monsters = new();
     public static List<SkillDef> Skills = new();
     public static Dictionary<string, SkillDef> SkillMap = new();
@@ -281,6 +364,15 @@ public static class DataRegistry
         AllowTrailingCommas = true,
     };
 
+    public static GemDef Gem(string id)
+        => id != null && GemMap.TryGetValue(id, out var g) ? g : null;
+
+    public static SetDef SetFor(string id)
+        => id != null && SetMap.TryGetValue(id, out var st) ? st : null;
+
+    public static bool ClassAllows(UniqueDef u, string classId)
+        => u == null || string.IsNullOrEmpty(u.ClassReq) || string.IsNullOrEmpty(classId) || u.ClassReq == classId;
+
     public static T LoadJson<T>(string resPath)
     {
         string text = Godot.FileAccess.GetFileAsString(resPath);
@@ -303,6 +395,16 @@ public static class DataRegistry
             AffixList.Add(a);
         }
         Uniques = LoadJson<UniquesFile>("res://data/uniques.json").Uniques;
+        UniqueMap.Clear();
+        foreach (var u in Uniques) UniqueMap[u.Id] = u;
+        Sets = LoadJson<SetsFile>("res://data/sets.json").Sets;
+        SetMap.Clear();
+        foreach (var st in Sets) SetMap[st.Id] = st;
+        var gf = LoadJson<GemsFile>("res://data/gems.json");
+        GemList = gf.Gems ?? new List<GemDef>();
+        GemMap.Clear();
+        foreach (var g in GemList) GemMap[g.Id] = g;
+        GemDrop = gf.Drop ?? new GemDropDef();
         foreach (var m in LoadJson<MonstersFile>("res://data/monsters.json").Monsters)
             Monsters[m.Id] = m;
         Classes = LoadJson<ClassesFile>("res://data/classes.json").Classes;

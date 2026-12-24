@@ -155,7 +155,7 @@ public partial class Chest : Node2D
         Level.DropGold(Position, rng.Range(15, 35) * LootIlvl);
         Level.DropPotion(Position);
         for (int i = 0; i < 2; i++)
-            Level.DropItem(Position, ItemGenerator.RandomDrop(LootIlvl + 1, rng, mf, false));
+            Level.DropItem(Position, ItemGenerator.RandomDrop(LootIlvl + 1, rng, mf, false, Game.I?.Data?.ClassId));
         Game.I.Notify("你打开了宝箱。", UiKit.Gold);
     }
 }

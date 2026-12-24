@@ -74,7 +74,7 @@ public static class Crafting
                 break;
             case CraftAction.ForgeUnique:
                 if (item.RarityEnum == ItemRarity.Unique) return "已经是独特装备";
-                if (ItemGenerator.UniquesForBase(item.BaseId).Count == 0) return "该底材没有对应的独特装备";
+                if (ItemGenerator.UniquesForBase(item.BaseId, -1, data.ClassId).Count == 0) return "该底材没有对应的独特装备";
                 break;
         }
         var (gold, embers) = Cost(action, item);
@@ -126,7 +126,7 @@ public static class Crafting
             case CraftAction.ForgeUnique:
             {
                 var (gold, embers) = Cost(action, item);
-                var unique = ItemGenerator.CraftUniqueForBase(item.BaseId, item.Ilvl, rng);
+                var unique = ItemGenerator.CraftUniqueForBase(item.BaseId, item.Ilvl, rng, data.ClassId);
                 if (unique == null) { message = "该底材没有对应的独特装备"; return false; }
                 data.Gold -= gold;
                 data.Embers -= embers;
@@ -136,6 +136,108 @@ public static class Crafting
             }
         }
         return false;
+    }
+
+    // ------------------------------------------------------------------ sockets / gems
+
+    public static int SocketMaxFor(ItemRarity rarity)
+    {
+        var sc = Defs?.Socket;
+        if (sc == null) return 0;
+        return rarity switch
+        {
+            ItemRarity.Normal => sc.MaxNormal,
+            ItemRarity.Magic => sc.MaxMagic,
+            ItemRarity.Rare => sc.MaxRare,
+            ItemRarity.Unique => sc.MaxUnique,
+            _ => 0,
+        };
+    }
+
+    public static (int gold, int embers) SocketAddCost(ItemInstance item)
+    {
+        var sc = Defs?.Socket;
+        if (sc == null) return (0, 0);
+        int extra = Math.Max(0, (item?.Ilvl ?? 1) - 1);
+        return (sc.Gold + extra * sc.GoldPerIlvl, sc.Embers + extra * sc.EmbersPerIlvl);
+    }
+
+    public static string CannotAddSocket(ItemInstance item, SaveData data)
+    {
+        if (item == null) return "请先选择一件物品";
+        if (data == null) return "无存档数据";
+        int max = SocketMaxFor(item.RarityEnum);
+        if (item.SocketCount >= max) return $"已达最大孔数（{max}）";
+        var (gold, embers) = SocketAddCost(item);
+        if (data.Gold < gold) return $"金币不足（需要 {gold}）";
+        if (data.Embers < embers) return $"灰烬不足（需要 {embers}）";
+        return null;
+    }
+
+    public static bool AddSocket(int invIndex, out string message)
+    {
+        message = "";
+        var data = Game.I?.Data;
+        if (data == null || invIndex < 0 || invIndex >= data.Inventory.Count) { message = "请先选择一件物品"; return false; }
+        var item = data.Inventory[invIndex];
+        string err = CannotAddSocket(item, data);
+        if (err != null) { message = err; return false; }
+        var (gold, embers) = SocketAddCost(item);
+        data.Gold -= gold;
+        data.Embers -= embers;
+        item.SocketCount++;
+        message = $"打孔成功：{item.DisplayName}（{item.SocketCount}/{SocketMaxFor(item.RarityEnum)} 孔）";
+        return true;
+    }
+
+    public static string CannotSocketGem(ItemInstance item, string gemId, SaveData data)
+    {
+        if (item == null) return "请先选择一件物品";
+        if (data == null) return "无存档数据";
+        var gem = DataRegistry.Gem(gemId);
+        if (gem == null) return "未知的宝石/符文";
+        if (item.SocketCount <= 0) return "该装备没有镶嵌孔（先打孔）";
+        if ((item.Socketed?.Count ?? 0) >= item.SocketCount) return "镶嵌孔已满";
+        if (!data.Gems.TryGetValue(gemId, out int count) || count <= 0) return $"没有 {gem.Name}";
+        return null;
+    }
+
+    public static bool SocketGem(int invIndex, string gemId, out string message)
+    {
+        message = "";
+        var data = Game.I?.Data;
+        if (data == null || invIndex < 0 || invIndex >= data.Inventory.Count) { message = "请先选择一件物品"; return false; }
+        var item = data.Inventory[invIndex];
+        string err = CannotSocketGem(item, gemId, data);
+        if (err != null) { message = err; return false; }
+        var gem = DataRegistry.Gem(gemId);
+        item.Socketed.Add(gemId);
+        data.Gems[gemId] = data.Gems[gemId] - 1;
+        if (data.Gems[gemId] <= 0) data.Gems.Remove(gemId);
+        message = $"将 {gem.Name} 镶嵌到 {item.DisplayName}（{item.Socketed.Count}/{item.SocketCount}）。";
+        return true;
+    }
+
+    public static bool ClearSockets(int invIndex, out string message)
+    {
+        message = "";
+        var data = Game.I?.Data;
+        if (data == null || invIndex < 0 || invIndex >= data.Inventory.Count) { message = "请先选择一件物品"; return false; }
+        var item = data.Inventory[invIndex];
+        if (item.Socketed == null || item.Socketed.Count == 0) { message = "没有可取出的宝石"; return false; }
+        int cost = 15 * item.Socketed.Count;
+        var sc = Defs?.Socket;
+        if (sc != null) cost = sc.UnsocketGoldPerGem * item.Socketed.Count;
+        if (data.Gold < cost) { message = $"金币不足（需要 {cost}）"; return false; }
+        data.Gold -= cost;
+        foreach (var gid in item.Socketed)
+        {
+            if (!DataRegistry.GemMap.ContainsKey(gid)) continue;
+            data.Gems[gid] = (data.Gems.TryGetValue(gid, out int c) ? c : 0) + 1;
+        }
+        item.Socketed.Clear();
+        message = $"取出了全部宝石（花费 {cost} 金币）。";
+        return true;
     }
 
     // ------------------------------------------------------------------ cube recipes
@@ -161,7 +263,7 @@ public static class Crafting
                 indices.Add(i);
                 maxIlvl = Math.Max(maxIlvl, it.Ilvl);
             }
-            return indices.Count >= need && ItemGenerator.UniquesForSlot(def.Slot, maxIlvl).Count > 0;
+            return indices.Count >= need && ItemGenerator.UniquesForSlot(def.Slot, maxIlvl, data.ClassId).Count > 0;
         }
         if (def.Kind == "same_base_upgrade")
         {
@@ -225,7 +327,7 @@ public static class Crafting
         ItemInstance result = null;
         if (def.Kind == "rarity_to_unique")
         {
-            result = ItemGenerator.RandomUniqueForSlot(def.Slot, maxIlvl, rng);
+            result = ItemGenerator.RandomUniqueForSlot(def.Slot, maxIlvl, rng, data.ClassId);
             if (result == null) { message = "没有可合成的独特装备"; return false; }
         }
         else if (def.Kind == "same_base_upgrade")

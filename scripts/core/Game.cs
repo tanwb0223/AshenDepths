@@ -277,7 +277,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 3;
+    public const int SaveVersion = 4;
 
     public SaveData Load()
     {
@@ -335,6 +335,12 @@ public partial class Game : Node
                 d.Skills[cls.StarterSkill] = 1;
             d.Version = 3;
         }
+        if (d.Version < 4)
+        {
+            // v3 -> v4: sockets, gems/runes, set/unique specials (additive only; no points touched)
+            d.Gems ??= new Dictionary<string, int>();
+            d.Version = 4;
+        }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
     }
@@ -345,12 +351,21 @@ public partial class Game : Node
         d.Inventory ??= new List<ItemInstance>();
         d.Equipment ??= new Dictionary<string, ItemInstance>();
         d.Skills ??= new Dictionary<string, int>();
+        d.Gems ??= new Dictionary<string, int>();
+        var badGems = new List<string>();
+        foreach (var kv in d.Gems)
+        {
+            if (!DataRegistry.GemMap.ContainsKey(kv.Key) || kv.Value <= 0) { badGems.Add(kv.Key); continue; }
+            d.Gems[kv.Key] = Math.Min(kv.Value, 999);
+        }
+        foreach (var k in badGems) d.Gems.Remove(k);
 
         bool ValidItem(ItemInstance it)
         {
             if (it == null || string.IsNullOrEmpty(it.BaseId) || !DataRegistry.Bases.ContainsKey(it.BaseId)) return false;
             it.Mods ??= new Dictionary<string, float>();
             it.Affixes ??= new List<AffixRoll>();
+            it.Socketed ??= new List<string>();
             it.Ilvl = Math.Max(1, it.Ilvl);
             it.ReqLevel = Math.Max(1, it.ReqLevel);
             if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
@@ -358,6 +373,12 @@ public partial class Game : Node
             string rarity = (it.Rarity ?? "normal").ToLowerInvariant();
             if (rarity != "magic" && rarity != "rare" && rarity != "unique") rarity = "normal";
             it.Rarity = rarity;
+            // sockets: clamp count to the rarity cap, drop unknown gem ids / overflow
+            int maxSockets = Crafting.SocketMaxFor(it.RarityEnum);
+            it.SocketCount = Math.Clamp(it.SocketCount, 0, maxSockets);
+            it.Socketed.RemoveAll(g => string.IsNullOrEmpty(g) || !DataRegistry.GemMap.ContainsKey(g));
+            if (it.Socketed.Count > it.SocketCount)
+                it.Socketed.RemoveRange(it.SocketCount, it.Socketed.Count - it.SocketCount);
             // drop affix rolls referencing removed/unknown affixes
             it.Affixes.RemoveAll(a => a == null || string.IsNullOrEmpty(a.Id) || !DataRegistry.Affixes.ContainsKey(a.Id));
             // drop removed/unknown stat keys and non-finite values
@@ -378,12 +399,21 @@ public partial class Game : Node
 
         var validSlots = new HashSet<string>(SaveData.EquipSlots);
         var badSlots = new List<string>();
+        var rescued = new List<ItemInstance>();
         foreach (var kv in d.Equipment)
         {
             if (!validSlots.Contains(kv.Key) || !ValidItem(kv.Value)) { badSlots.Add(kv.Key); continue; }
-            if (!SlotAccepts(kv.Key, kv.Value)) badSlots.Add(kv.Key);
+            if (!SlotAccepts(kv.Key, kv.Value)) { badSlots.Add(kv.Key); continue; }
+            // class-restricted gear equipped on the wrong class: move back to inventory if possible
+            if (!string.IsNullOrEmpty(kv.Value.ClassReq) && kv.Value.ClassReq != d.ClassId)
+            {
+                badSlots.Add(kv.Key);
+                rescued.Add(kv.Value);
+            }
         }
         foreach (var k in badSlots) d.Equipment.Remove(k);
+        foreach (var it in rescued)
+            if (d.Inventory.Count < SaveData.InventorySize) d.Inventory.Add(it);
 
         // validate class & skills: unknown ids are dropped; other-class skills are refunded;
         // ranks are clamped to the skill's maxRank (20).

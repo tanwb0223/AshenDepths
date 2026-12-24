@@ -128,6 +128,8 @@ public partial class Enemy : Node2D
                 "blazing" => 3,
                 "swift" => 4,
                 "ancient" => 5,
+                "arcane" => 6,
+                "vampiric" => 7,
                 _ => -1,
             };
             switch (_eliteKind)
@@ -151,6 +153,12 @@ public partial class Enemy : Node2D
                 case 5: // 古老的
                     MaxHp *= 1.5f;
                     XpValue *= 1.3f;
+                    break;
+                case 6: // 奥术的：攻击转为魔法伤害并具魔法抗性
+                    _resist[(int)DamageType.Magic] = Mathf.Max(_resist[(int)DamageType.Magic], 50f);
+                    break;
+                case 7: // 吸血的：攻击回复自身生命
+                    _speed *= 1.05f;
                     break;
             }
         }
@@ -564,9 +572,14 @@ public partial class Enemy : Node2D
         if (player.TryAvoidMelee()) return;
         if (player.TryBlock()) return;
         float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * mul);
-        DamageType dtype = _eliteKind == 3 ? DamageType.Fire : Combat.ParseType(Def.DmgType);
+        DamageType dtype = _eliteKind == 3 ? DamageType.Fire : (_eliteKind == 6 ? DamageType.Magic : Combat.ParseType(Def.DmgType));
         player.TakeDamage(amount, dtype, Mlvl);
         if (_eliteKind == 2) player.ApplyPoison(amount * 0.12f, 3.5f);
+        if (_eliteKind == 7 && !Dead)
+        {
+            Hp = Mathf.Min(MaxHp, Hp + amount * 0.3f);
+            _barTimer = 3f;
+        }
     }
 
     private void FireProjectile(Player player)
@@ -576,13 +589,13 @@ public partial class Enemy : Node2D
         dir = dir.Normalized();
         Vector2 start = Position + new Vector2(0, -14) + dir * (Radius + 5f);
         float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax));
-        bool fire = Def.DmgType == "fire";
-        bool cold = Def.DmgType == "cold";
-        bool bolt = fire || cold;
+        DamageType ptype = _eliteKind == 3 ? DamageType.Fire
+            : (_eliteKind == 6 ? DamageType.Magic : Combat.ParseType(Def.DmgType));
+        bool bolt = ptype == DamageType.Fire || ptype == DamageType.Cold || ptype == DamageType.Magic;
         float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
         if (player != null && player.Stats != null)
             speed *= Mathf.Clamp(1f - player.Stats.ProjectileSlowPct / 100f, 0.25f, 1f);
-        Level.SpawnProjectile(start, dir * speed, false, amount, Combat.ParseType(Def.DmgType), false, 0f, bolt ? 5f : 4f,
+        Level.SpawnProjectile(start, dir * speed, false, amount, ptype, false, 0f, bolt ? 5f : 4f,
             bolt ? "fx/bolt.png" : "fx/arrow.png", bolt ? 2 : 1, bolt ? 2 : 1, bolt ? 10f : 1f, 3.5f);
         AudioManager.I?.PlaySfx(bolt ? "enemy_cast" : "arrow", -10f, 0.12f);
     }

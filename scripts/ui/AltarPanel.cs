@@ -159,7 +159,7 @@ public partial class AltarPanel : Control
                 ItemInstance item = null;
                 for (int k = 0; k < 10; k++)
                 {
-                    item = ItemGenerator.RandomDrop(data.Depth + 1, rng, 100f, false);
+                    item = ItemGenerator.RandomDrop(data.Depth + 1, rng, 100f, false, data.ClassId);
                     if (item.RarityEnum >= ItemRarity.Magic) break;
                 }
                 if (item.RarityEnum < ItemRarity.Magic) item = ItemGenerator.Create(ItemGenerator.RandomBase(data.Depth + 1, rng), data.Depth + 1, ItemRarity.Magic, rng);

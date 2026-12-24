@@ -29,6 +29,8 @@ public class PlayerStats
     public float StunChance, PierceChance;
     public float DodgeChance, AvoidChance, EvadeChance;
     public float ManaCostPct, ManaAbsorbPct, ProjectileSlowPct;
+    /// <summary>Compiled special effects from equipped uniques, set bonuses and socketed items.</summary>
+    public List<SpecialEffectDef> Specials = new();
     public float WeaponMin, WeaponMax, WeaponAps;
     public string WeaponName = "徒手";
     public string WeaponType = "";
@@ -38,7 +40,7 @@ public class SaveData
 {
     public const int InventorySize = 40;
 
-    public int Version = 3;
+    public int Version = 4;
     public string ClassId = "warrior";
     public int Level = 1;
     public int Xp = 0;
@@ -46,6 +48,7 @@ public class SaveData
     public int SkillPoints = 0;
     public int Strength = 10, Dexterity = 10, Vitality = 10, Energy = 10;
     public Dictionary<string, int> Skills = new();
+    public Dictionary<string, int> Gems = new();
     public List<ItemInstance> Inventory = new();
     public Dictionary<string, ItemInstance> Equipment = new();
     public int Gold = 0;
@@ -180,20 +183,49 @@ public class SaveData
         var cls = DataRegistry.ClassFor(ClassId);
         var s = new PlayerStats();
 
-        // ---- equipment mods ----
+        // ---- effective equipment view (override supported for item comparison) ----
+        var eqView = new Dictionary<string, ItemInstance>(Equipment);
+        if (overrideItem != null && !string.IsNullOrEmpty(overrideSlot)) eqView[overrideSlot] = overrideItem;
+
         var mods = new Dictionary<string, float>();
-        foreach (var kv in Equipment)
+        void MergeMods(Dictionary<string, float> src)
         {
-            var it = kv.Value;
-            if (overrideItem != null && overrideSlot == kv.Key) it = overrideItem;
-            if (it == null) continue;
-            foreach (var m in it.Mods)
-                mods[m.Key] = (mods.TryGetValue(m.Key, out float v) ? v : 0f) + m.Value;
+            if (src == null) return;
+            foreach (var kv in src)
+                mods[kv.Key] = (mods.TryGetValue(kv.Key, out float v) ? v : 0f) + kv.Value;
         }
-        if (overrideItem != null && !Equipment.ContainsKey(overrideSlot))
+        // equipment mods + socketed gem/rune mods
+        foreach (var it in eqView.Values)
         {
-            foreach (var m in overrideItem.Mods)
-                mods[m.Key] = (mods.TryGetValue(m.Key, out float v) ? v : 0f) + m.Value;
+            if (it == null) continue;
+            MergeMods(it.Mods);
+            if (it.Socketed != null)
+                foreach (var gid in it.Socketed)
+                {
+                    var gem = DataRegistry.Gem(gid);
+                    if (gem != null) MergeMods(gem.Mods);
+                }
+        }
+        // unique specials + D2-style set bonuses (2/3 piece tiers)
+        var setCounts = new Dictionary<string, int>();
+        foreach (var it in eqView.Values)
+        {
+            if (it == null) continue;
+            if (it.Specials != null) s.Specials.AddRange(it.Specials);
+            string setId = it.SetId;
+            if (!string.IsNullOrEmpty(setId))
+                setCounts[setId] = setCounts.TryGetValue(setId, out int c) ? c + 1 : 1;
+        }
+        foreach (var kv in setCounts)
+        {
+            var setDef = DataRegistry.SetFor(kv.Key);
+            if (setDef?.Bonuses == null) continue;
+            foreach (var bonus in setDef.Bonuses)
+            {
+                if (bonus == null || kv.Value < bonus.Pieces) continue;
+                MergeMods(bonus.Mods);
+                if (bonus.Specials != null) s.Specials.AddRange(bonus.Specials);
+            }
         }
         float M(string k) => mods.TryGetValue(k, out float v) ? v : 0f;
         void AddMod(string k, float v)
@@ -332,7 +364,34 @@ public class SaveData
         return s;
     }
 
-    public bool CanEquip(ItemInstance item) => item.ReqLevel <= Level;
+    public bool CanEquip(ItemInstance item)
+    {
+        if (item == null || item.ReqLevel > Level) return false;
+        string req = item.ClassReq;
+        if (!string.IsNullOrEmpty(req) && req != ClassId) return false;
+        return true;
+    }
+
+    /// <summary>Returns the reason an item cannot be equipped, or null when it can.</summary>
+    public string EquipBlockReason(ItemInstance item)
+    {
+        if (item == null) return null;
+        if (item.ReqLevel > Level) return $"需要等级 {item.ReqLevel}";
+        string req = item.ClassReq;
+        if (!string.IsNullOrEmpty(req) && req != ClassId)
+            return $"职业限定：{DataRegistry.ClassFor(req)?.Name ?? req}";
+        return null;
+    }
+
+    /// <summary>Number of equipped pieces belonging to the given set.</summary>
+    public int EquippedSetPieces(string setId)
+    {
+        if (string.IsNullOrEmpty(setId)) return 0;
+        int n = 0;
+        foreach (var it in EquippedItems())
+            if (it != null && it.SetId == setId) n++;
+        return n;
+    }
 
     /// <summary>The equipment slot that this item would occupy / replace if equipped.</summary>
     public string SlotForComparison(ItemInstance item)

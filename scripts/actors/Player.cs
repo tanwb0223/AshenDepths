@@ -64,6 +64,7 @@ public partial class Player : Node2D
     private float _frenzyTime;
     private float _guardTime, _guardPct;
     private float _berserkTime;
+    private bool _procLock;
 
     public float MoveSpeed => 98f * Stats.MoveSpeed / 100f * (_chillTime > 0f ? 0.8f : 1f) * (1f + _frenzyStacks * 5f / 100f);
     public bool IsMoving => _movedThisFrame;
@@ -733,6 +734,78 @@ public partial class Player : Node2D
         if (_skillCd != null) System.Array.Clear(_skillCd, 0, _skillCd.Length);
     }
 
+    // ------------------------------------------------------------------ item special effects
+
+    /// <summary>Sum of special effect values (optionally filtered by trigger).</summary>
+    public float SumSpecial(string effect, string trigger = null)
+    {
+        if (Stats?.Specials == null) return 0f;
+        float total = 0f;
+        foreach (var sp in Stats.Specials)
+        {
+            if (sp == null || sp.Effect != effect) continue;
+            if (trigger != null && sp.Trigger != trigger) continue;
+            total += sp.Value;
+        }
+        return total;
+    }
+
+    public float SpecialRadius(string effect)
+    {
+        if (Stats?.Specials == null) return 0f;
+        float r = 0f;
+        foreach (var sp in Stats.Specials)
+        {
+            if (sp == null || sp.Effect != effect) continue;
+            r = Mathf.Max(r, sp.Radius);
+        }
+        return r;
+    }
+
+    /// <summary>Rolls all triggered specials for the given trigger (onhit/onhurt/onkill) and casts procs.</summary>
+    public void TriggerSpecialProcs(string trigger)
+    {
+        if (_procLock || Stats?.Specials == null || Level == null) return;
+        foreach (var sp in Stats.Specials)
+        {
+            if (sp == null || sp.Trigger != trigger || sp.Effect != "nova") continue;
+            float chance = Mathf.Clamp(sp.Chance, 0f, 100f);
+            if (chance < 100f && !Level.Rng.Chance(chance / 100f)) continue;
+            CastSpecialNova(sp);
+        }
+    }
+
+    private void CastSpecialNova(SpecialEffectDef sp)
+    {
+        if (_procLock || Level == null || Dead) return;
+        _procLock = true;
+        try
+        {
+            var dtype = Combat.ParseType(sp.DamageType);
+            float baseDmg = sp.Base + sp.PerLevel * Mathf.Max(0, Data.Level - 1);
+            float dmg = baseDmg * (1f + ElementPct(dtype) / 100f) * (1f + Stats.DamagePct / 100f) * (1f + Stats.DamageMore / 100f);
+            bool crit = RollCrit();
+            if (crit) dmg *= Combat.CritMultiplier(Stats.CritDamage);
+            float radius = sp.Radius > 0f ? sp.Radius : 55f;
+            var info = new DamageInfo
+            {
+                Amount = dmg, Type = dtype, IsCrit = crit, IsSkill = true,
+                UsesAr = false, Penetration = Stats.Penetration, CrushingChance = 0f,
+            };
+            foreach (var e in Level.EnemiesInRadius(Position, radius))
+            {
+                if (e == null || !IsInstanceValid(e) || e.Dead) continue;
+                ApplyPlayerDamage(e, info, true, allowProc: false);
+            }
+            Color col = Combat.TypeColor(dtype);
+            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, col, loop: true, fadeOut: 0.32f, endScale: radius / 36f);
+            Level.SpawnParticles(Position + new Vector2(0, -8), 14, col, 40f, 130f, 0.4f, 2f, 20f);
+            Level.FloatingText(Position + new Vector2(0, -44), sp.Name ?? "特效", col, 12);
+            AudioManager.I?.PlaySfx("explosion", -11f, 0.1f);
+        }
+        finally { _procLock = false; }
+    }
+
     private void PlaySkillSfx(SkillDef def, float db = -4f)
     {
         AudioManager.I?.PlaySfx(string.IsNullOrEmpty(def.Sfx) ? "swing" : def.Sfx, db, 0.06f);
@@ -834,7 +907,8 @@ public partial class Player : Node2D
 
     private void DoProjectile(SkillDef def, int lvl, Vector2 aim, DamageType type)
     {
-        int count = Mathf.Max(1, def.Count);
+        int count = Mathf.Max(1, def.Count) + Mathf.RoundToInt(SumSpecial("extra_projectile", "passive"));
+        count = Mathf.Min(count, 12);
         float spreadRad = Mathf.DegToRad(def.Spread);
         string sprite;
         int cols, frames, fps;
@@ -856,6 +930,11 @@ public partial class Player : Node2D
             sprite = "fx/bolt.png"; cols = 2; frames = 2; fps = 10;
         }
         float explodeR = def.Pierce ? 0f : (def.Radius > 0f ? def.Radius : 0f);
+        if (def.Scale == "weapon")
+        {
+            float spRadius = SpecialRadius("explosive_shots");
+            if (spRadius > 0f) explodeR = Mathf.Max(explodeR, spRadius);
+        }
         float hitR = def.Pierce ? 10f : 6f;
         float speed = def.Speed > 0f ? def.Speed : 240f;
         for (int i = 0; i < count; i++)
@@ -869,7 +948,8 @@ public partial class Player : Node2D
             if (pr != null)
             {
                 pr.Penetration = dmg.Penetration;
-                pr.Pierce = def.Pierce || (Stats.PierceChance > 0f && Level.Rng.Chance(Stats.PierceChance / 100f));
+                float pierceChance = Stats.PierceChance + SumSpecial("pierce_shots", "passive");
+                pr.Pierce = def.Pierce || (pierceChance > 0f && Level.Rng.Chance(Mathf.Clamp(pierceChance, 0f, 100f) / 100f));
                 pr.Homing = def.Homing;
                 pr.SlowDuration = def.Slow;
                 pr.StunDuration = def.Stun;
@@ -1027,7 +1107,7 @@ public partial class Player : Node2D
         }
     }
 
-    public float ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill)
+    public float ApplyPlayerDamage(Enemy e, DamageInfo dmg, bool isSkill, bool allowProc = true)
     {
         if (e == null || !IsInstanceValid(e) || e.Dead) return 0f;
         // 暗黑2 命中判定：普攻/物理武器技能需要过 AR vs 防御；法术自动命中
@@ -1044,6 +1124,7 @@ public partial class Player : Node2D
             if (Stats.StunChance > 0f && dmg.Type == DamageType.Physical && IsInstanceValid(e) && !e.Dead
                 && Level.Rng.Chance(Stats.StunChance / 100f))
                 e.ApplyStun(0.7f);
+            if (allowProc) TriggerSpecialProcs("onhit");
         }
         return dealt;
     }
@@ -1142,6 +1223,7 @@ public partial class Player : Node2D
             _chillTime = 2f;
         }
         AudioManager.I?.PlaySfx("hurt", -5f, 0.08f);
+        TriggerSpecialProcs("onhurt");
         Level.FloatingText(Position + new Vector2(0, -32), $"-{Mathf.RoundToInt(final)}", new Color("#ff5a4a"), 12);
         Level.Blood(Position + new Vector2(0, -12), new Color("#c22b2b"), 5);
         Level.Shake(2.5f, 0.15f);

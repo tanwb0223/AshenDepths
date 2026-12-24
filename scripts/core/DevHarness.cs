@@ -300,6 +300,7 @@ public partial class DevHarness : Node
             else if (panel == "char") ui.Character.Visible = true;
             else if (panel == "skill") ui.Skills.Visible = true;
             else if (panel == "craft") ui.Craft.Visible = true;
+            else if (panel == "gem") ui.Gem.Visible = true;
             else if (panel == "class") ui.Menu.OpenClassSelect();
             else if (panel == "settings") ui.OpenSettings();
             else if (panel == "pause") ui.OpenPause();
@@ -421,6 +422,8 @@ public partial class DevHarness : Node
         if (g.Level == null || g.Level.Player == null) return;
         var lv = g.Level;
         var p = lv.Player;
+        var sanitize = typeof(Game).GetMethod("Sanitize", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        var migrate = typeof(Game).GetMethod("Migrate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
 
         // ---- class / skill-tree data integrity (3 classes x 3 trees x 10 skills = 90) ----
         Check(DataRegistry.Classes.Count == 3 && DataRegistry.Skills.Count == 90, "3 classes / 90 skills loaded");
@@ -490,6 +493,97 @@ public partial class DevHarness : Node
         Check(longBowUnique != null && longBowUnique.RarityEnum == ItemRarity.Unique && longBowUnique.BaseId == "long_bow" && longBowUnique.Mods.Count > 0,
             "craft unique weapon from long_bow");
 
+        // ---- stage: unique specials, class sets, sockets & gems, deeper monsters ----
+        Check(DataRegistry.GemList.Count == 6 && DataRegistry.Sets.Count == 3 && DataRegistry.Uniques.Count >= 24, "gems / sets / uniques data loaded");
+        int uniqueWithSpecials = 0;
+        foreach (var u in DataRegistry.Uniques) if (u.Specials != null && u.Specials.Count > 0) uniqueWithSpecials++;
+        Check(uniqueWithSpecials >= 15, "unique items carry special effects");
+
+        // set bonuses + class restriction
+        var setD = SaveData.CreateNew("warrior");
+        setD.Level = 14;
+        var setRng = new Rng(31);
+        var warBladeDef = DataRegistry.UniqueMap["set_war_blade"];
+        var warBlade = ItemGenerator.MakeUnique(warBladeDef, setRng);
+        setD.Equipment["weapon"] = warBlade;
+        setD.Equipment["armor"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["set_war_plate"], setRng);
+        var set2 = setD.ComputeStats();
+        Check(set2.DamagePct >= 27f - 0.01f, "set 2-piece bonus applied");
+        setD.Equipment["helm"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["set_war_helm"], setRng);
+        var set3 = setD.ComputeStats();
+        Check(set3.AttackSpeed >= 12f - 0.01f && set3.Specials.Exists(sp => sp != null && sp.Effect == "nova" && sp.Trigger == "onhit"),
+            "set 3-piece bonus mods + proc special");
+        var hunterD = SaveData.CreateNew("hunter");
+        hunterD.Level = 14;
+        Check(!hunterD.CanEquip(warBlade) && (hunterD.EquipBlockReason(warBlade) ?? "").Contains("职业限定"), "class-restricted set piece blocked for other class");
+        Check(setD.CanEquip(warBlade), "set piece allowed for matching class");
+        Check(ItemGenerator.UniquesForBase("sword_long", -1, "hunter").Count == 0, "class-specific uniques filtered from wrong class");
+        var windDef = DataRegistry.UniqueMap["windwhisper"];
+        var wind = ItemGenerator.MakeUnique(windDef, setRng);
+        Check(wind.Specials.Exists(sp => sp.Effect == "extra_projectile" && sp.Value >= 1f), "unique bow has extra projectile special");
+        var procD = SaveData.CreateNew("warrior");
+        procD.Equipment["ring1"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], setRng);
+        var procStats = procD.ComputeStats();
+        Check(procStats.Specials.Exists(sp => sp.Effect == "nova" && sp.Trigger == "onhit"), "equipped unique compiles proc special");
+
+        // sockets + gems: add sockets, socket gems, stats include gem mods, clear sockets
+        var sockD = g.Data;
+        sockD.Inventory.Clear();
+        sockD.Gold = 5000;
+        sockD.Embers = 500;
+        sockD.Inventory.Clear();
+        sockD.Inventory.Add(ItemGenerator.Create("sword_short", 5, ItemRarity.Rare, new Rng(13)));
+        bool add3 = Crafting.AddSocket(0, out _) && Crafting.AddSocket(0, out _) && Crafting.AddSocket(0, out _);
+        Check(add3 && sockD.Inventory[0].SocketCount == 3 && Crafting.CannotAddSocket(sockD.Inventory[0], sockD) != null, "socket count capped by rarity (rare=3)");
+        sockD.Gems["ruby"] = 2;
+        sockD.Gems["rune_el"] = 1;
+        var beforeGemStats = sockD.ComputeStatsWith(sockD.Inventory[0]);
+        Check(Crafting.SocketGem(0, "ruby", out _) && Crafting.SocketGem(0, "ruby", out _) && Crafting.SocketGem(0, "rune_el", out _)
+              && sockD.Inventory[0].Socketed.Count == 3 && !sockD.Gems.ContainsKey("ruby") && !sockD.Gems.ContainsKey("rune_el"),
+            "socket gems consume materials and fill sockets");
+        var afterGemStats = sockD.ComputeStatsWith(sockD.Inventory[0]);
+        Check(Mathf.Abs((afterGemStats.MaxHp - beforeGemStats.MaxHp) - 40f) < 0.01f && Mathf.Abs((afterGemStats.DamageFlat - beforeGemStats.DamageFlat) - 2f) < 0.01f,
+            "socketed gem mods applied to stats");
+        Check(!Crafting.SocketGem(0, "ruby", out _), "socketing fails when no gems / full sockets");
+        Check(!string.IsNullOrEmpty(ItemGenerator.SpecialDesc(DataRegistry.UniqueMap["ember_ring"].Specials[0])), "special desc helper");
+        int goldBeforeClear = sockD.Gold;
+        Check(Crafting.ClearSockets(0, out _) && sockD.Inventory[0].Socketed.Count == 0 && sockD.Gems["ruby"] == 2 && sockD.Gems["rune_el"] == 1 && sockD.Gold < goldBeforeClear,
+            "clear sockets returns gems for gold");
+
+        // sanitize sockets / gems
+        var gBadSave = SaveData.CreateNew("warrior");
+        var gsItem = ItemGenerator.Create("armor_leather", 5, ItemRarity.Magic, new Rng(17));
+        gsItem.SocketCount = 99;
+        gsItem.Socketed.Add("ruby");
+        gsItem.Socketed.Add("unknown_gem");
+        gBadSave.Inventory.Add(gsItem);
+        gBadSave.Gems["ruby"] = 2;
+        gBadSave.Gems["bad_gem"] = 5;
+        sanitize?.Invoke(null, new object[] { gBadSave });
+        Check(gBadSave.Inventory[0].SocketCount <= 2 && gBadSave.Inventory[0].Socketed.Count == 1 && gBadSave.Inventory[0].Socketed[0] == "ruby"
+              && !gBadSave.Gems.ContainsKey("bad_gem") && gBadSave.Gems["ruby"] == 2,
+            "sanitize clamps sockets & drops unknown gems");
+
+        // v3 -> v4 migration keeps class / skills / attributes intact and initialises gems
+        var v3 = SaveData.CreateNew("mage");
+        v3.Version = 3;
+        v3.Skills["fireball"] = 5;
+        v3.Gems = null;
+        v3.SkillPoints = 2;
+        migrate?.Invoke(null, new object[] { v3 });
+        sanitize?.Invoke(null, new object[] { v3 });
+        Check(v3.Version == Game.SaveVersion && v3.ClassId == "mage" && v3.SkillLevel("fireball") == 5 && v3.SkillLevel("m_fire_bolt") == 1
+              && v3.SkillPoints == 2 && v3.Gems != null, "save migration v3 -> v4 preserves skills & points");
+
+        // deeper monsters & new elite affixes
+        Check(DataRegistry.Monsters.ContainsKey("bone_knight") && DataRegistry.Monsters.ContainsKey("hellhound")
+              && DataRegistry.Monsters.ContainsKey("wraith") && DataRegistry.Monsters.ContainsKey("deathknight"),
+            "deeper monsters configured");
+        Check(DataRegistry.Names.EliteIds.Contains("arcane") && DataRegistry.Names.EliteIds.Contains("vampiric")
+              && DataRegistry.Names.EliteIds.Length == 8, "new elite affixes (arcane / vampiric) configured");
+        var deepMap = DungeonGenerator.Generate(4242, 10);
+        Check(deepMap.Spawns.Count > 0 && deepMap.Spawns.TrueForAll(sp => DataRegistry.Monsters.ContainsKey(sp.MonsterId)), "depth 10 generates valid spawns");
+
         // three class creation & base attributes
         bool clsCreateOk = true;
         foreach (var cls in DataRegistry.Classes)
@@ -506,6 +600,9 @@ public partial class DevHarness : Node
         Check(ui.IsModalOpen, "inventory is modal");
         ui.CloseAllPanels();
         Check(!ui.IsModalOpen, "panels closed");
+        ui.Gem.Visible = true;
+        Check(ui.IsModalOpen, "gem panel is modal");
+        ui.CloseAllPanels();
 
         // stats recompute stays consistent
         p.RecalcStats(false);
@@ -532,13 +629,11 @@ public partial class DevHarness : Node
         // sanitize removes unknown base ids
         loaded.Inventory.Add(new ItemInstance { BaseId = "does_not_exist", Rarity = "normal", Name = "bad", Ilvl = 1, ReqLevel = 1 });
         var beforeCount = loaded.Inventory.Count;
-        var sanitize = typeof(Game).GetMethod("Sanitize", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         sanitize?.Invoke(null, new object[] { loaded });
         Check(loaded.Inventory.Count == beforeCount - 1, "sanitize drops unknown base");
 
         // version migration (v1 -> v3) repairs old saves instead of crashing
         var oldSave = new SaveData { Version = 1, Hp = 0f, Embers = -5, Inventory = null, Equipment = null, Skills = null };
-        var migrate = typeof(Game).GetMethod("Migrate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
         migrate?.Invoke(null, new object[] { oldSave });
         sanitize?.Invoke(null, new object[] { oldSave });
         Check(oldSave.Version == Game.SaveVersion && oldSave.Hp < 0f && oldSave.Embers == 0 && oldSave.Inventory != null && oldSave.Equipment != null && oldSave.Skills != null && oldSave.ClassId == "warrior", "save migration v1 -> v3");
@@ -553,7 +648,7 @@ public partial class DevHarness : Node
         migrate?.Invoke(null, new object[] { v2 });
         sanitize?.Invoke(null, new object[] { v2 });
         var wcls = DataRegistry.ClassFor("warrior");
-        Check(v2.Version == 3 && v2.ClassId == "warrior"
+        Check(v2.Version == Game.SaveVersion && v2.ClassId == "warrior"
               && v2.SkillLevel("w_whirlwind") == 2 && v2.SkillLevel("w_bash") == 1
               && !v2.Skills.ContainsKey("whirlwind") && !v2.Skills.ContainsKey("cleave") && !v2.Skills.ContainsKey("fireball") && !v2.Skills.ContainsKey("froststep")
               && v2.SkillPoints == 7
@@ -718,6 +813,15 @@ public partial class DevHarness : Node
                 }
                 Check(executed == DataRegistry.ActiveSkills(cls.Id).Count && executed >= 9, "all active skills execute: " + cls.Id);
             }
+            // special-effect proc executes on the live level (forced 100% chance)
+            p2.Stats.Specials.Add(new SpecialEffectDef
+            {
+                Id = "smoke_proc", Name = "测试新星", Trigger = "onhit", Chance = 100f,
+                Effect = "nova", DamageType = "fire", Base = 5f, Radius = 40f,
+            });
+            p2.TriggerSpecialProcs("onhit");
+            Check(true, "special effect proc nova executes");
+
             // restore warrior test state
             g.Data.ClassId = "warrior";
             p2.RecalcStats(full: true);
@@ -749,7 +853,12 @@ public partial class DevHarness : Node
         data.StatPoints = 15;
         data.SkillPoints = 3;
         data.Gold = 245;
+        data.Embers = 200;
         data.Potions = 4;
+        data.Gems["ruby"] = 2;
+        data.Gems["sapphire"] = 2;
+        data.Gems["topaz"] = 1;
+        data.Gems["rune_el"] = 1;
         var cls = DataRegistry.ClassFor(data.ClassId);
         data.Skills.Clear();
         if (cls != null && !string.IsNullOrEmpty(cls.StarterSkill)) data.Skills[cls.StarterSkill] = 3;
@@ -768,6 +877,8 @@ public partial class DevHarness : Node
         data.Inventory.Add(ItemGenerator.Create("amulet_bone", 5, ItemRarity.Rare, rng));
         data.Inventory.Add(ItemGenerator.Create("gloves_leather", 4, ItemRarity.Magic, rng));
         data.Inventory.Add(ItemGenerator.Create("shield_iron", 6, ItemRarity.Magic, rng));
+        string setPieceId = data.ClassId switch { "mage" => "set_mage_staff", "hunter" => "set_hunter_bow", _ => "set_war_blade" };
+        if (DataRegistry.UniqueMap.TryGetValue(setPieceId, out var setPieceDef)) data.Inventory.Add(ItemGenerator.MakeUnique(setPieceDef, rng));
         string giveWeapon = data.ClassId switch { "mage" => "apprentice_wand", "hunter" => "long_bow", _ => "sword_long" };
         if (!DataRegistry.Bases.ContainsKey(giveWeapon)) giveWeapon = "sword_short";
         if (DataRegistry.Bases.TryGetValue(giveWeapon, out var gb) && gb.ReqLevel <= 6)

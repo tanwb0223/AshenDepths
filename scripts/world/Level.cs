@@ -753,6 +753,18 @@ public partial class Level : Node2D
         return p;
     }
 
+    private void DropGem(Vector2 pos)
+    {
+        var gems = DataRegistry.GemList;
+        if (gems == null || gems.Count == 0) return;
+        var ws = new List<float>();
+        foreach (var g in gems) ws.Add(g.Weight <= 0f ? 1f : g.Weight);
+        var gem = gems[Rng.Weighted(ws)];
+        var data = Game.I.Data;
+        data.Gems[gem.Id] = (data.Gems.TryGetValue(gem.Id, out int c) ? c : 0) + 1;
+        Game.I.Notify($"获得 {gem.Name}（宝石/符文）", Color.FromHtml(string.IsNullOrEmpty(gem.Color) ? "#ffffff" : gem.Color));
+    }
+
     public void DropLoot(Vector2 pos, int ilvl, float magicFind, bool boss, bool elite, float goldFind = 0f, float potionFind = 0f)
     {
         if (boss || Rng.Chance(0.72f))
@@ -771,13 +783,26 @@ public partial class Level : Node2D
             DropPotion(pos);
         }
         int rolls = boss ? 3 : 1;
-        float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f);
+        float depthBonus = 1f + Mathf.Max(0, ilvl - 1) * 0.02f; // deeper floors slightly better drop rolls
+        float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f) * depthBonus;
+        string classId = Game.I?.Data?.ClassId;
         for (int i = 0; i < rolls; i++)
         {
             if (!boss && !Rng.Chance(chance)) continue;
-            var item = ItemGenerator.RandomDrop(ilvl + (boss ? 2 : 0), Rng, magicFind, boss);
+            var item = ItemGenerator.RandomDrop(ilvl + (boss ? 2 : 0), Rng, magicFind, boss, classId);
             DropItem(pos, item);
         }
+        // gems / runes for socketing (D2-style material drops)
+        var gd = DataRegistry.GemDrop;
+        int gemCount = 0;
+        if (boss) gemCount = Rng.Range(Mathf.Max(1, gd.BossMin), Mathf.Max(gd.BossMin, gd.BossMax));
+        else
+        {
+            float gemChance = elite ? gd.Elite : gd.Normal + Mathf.Max(0, ilvl - 1) * gd.DepthPerLevel;
+            gemChance = Mathf.Clamp(gemChance, 0f, 0.8f);
+            if (Rng.Chance(gemChance)) gemCount = 1;
+        }
+        for (int i = 0; i < gemCount; i++) DropGem(pos);
     }
 
     public void OnEnemyKilled(Enemy e)
@@ -785,8 +810,12 @@ public partial class Level : Node2D
         Game.I.Data.Kills++;
         var stats = Game.I.Data.ComputeStats();
         DropLoot(e.Position, e.Mlvl, stats.MagicFind, e.IsBoss, e.Elite, stats.GoldFind, stats.PotionFindPct);
-        if (stats.LifeOnKill > 0f && Player != null && IsInstanceValid(Player) && !Player.Dead)
-            Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + stats.LifeOnKill);
+        if (Player != null && IsInstanceValid(Player) && !Player.Dead)
+        {
+            float heal = stats.LifeOnKill + Player.SumSpecial("heal_onkill", "onkill");
+            if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
+            Player.TriggerSpecialProcs("onkill");
+        }
         if (e.IsBoss)
         {
             BossDefeated = true;

@@ -64,5 +64,16 @@
       "count": 3,
       "resultRarity": "magic"
     }
-  ]
+  ],
+  "socket": {
+    "gold": 60,
+    "embers": 12,
+    "goldPerIlvl": 5,
+    "embersPerIlvl": 1,
+    "maxNormal": 1,
+    "maxMagic": 2,
+    "maxRare": 3,
+    "maxUnique": 2,
+    "unsocketGoldPerGem": 15
+  }
 }

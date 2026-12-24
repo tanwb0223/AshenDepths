@@ -26,6 +26,10 @@ public class ItemInstance
     public List<AffixRoll> Affixes = new();
     public Dictionary<string, float> Mods = new();
     public string Flavor;
+    /// <summary>Number of socket slots (D2-style sockets, added via crafting).</summary>
+    public int SocketCount;
+    /// <summary>Gem/rune ids socketed into this item (length &lt;= SocketCount).</summary>
+    public List<string> Socketed = new();
 
     [JsonIgnore] public ItemBaseDef Base => DataRegistry.Bases[BaseId];
     [JsonIgnore] public string Slot => Base.Slot;
@@ -40,6 +44,11 @@ public class ItemInstance
     [JsonIgnore] public int IconIndex => DataRegistry.IconIndex.TryGetValue(Base.Icon, out int i) ? i : DataRegistry.IconIndex["unknown"];
     [JsonIgnore] public string DisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
     [JsonIgnore] public bool IsWeapon => Base.IsWeapon;
+    [JsonIgnore] public UniqueDef UniqueDef => !string.IsNullOrEmpty(UniqueId) && DataRegistry.UniqueMap.TryGetValue(UniqueId, out var u) ? u : null;
+    [JsonIgnore] public string ClassReq => UniqueDef?.ClassReq ?? "";
+    [JsonIgnore] public string SetId => UniqueDef?.SetId ?? "";
+    [JsonIgnore] public List<SpecialEffectDef> Specials => UniqueDef?.Specials ?? EmptySpecials;
+    private static readonly List<SpecialEffectDef> EmptySpecials = new();
 
     [JsonIgnore] public Color RarityColor => RarityEnum switch
     {
@@ -61,7 +70,8 @@ public class ItemInstance
                 ItemRarity.Unique => 9f,
                 _ => 1f,
             };
-            return Mathf.Max(1, Mathf.RoundToInt(Base.Value * mul * (1f + Mathf.Max(0, Ilvl - 1) * 0.04f)));
+            float socketMul = 1f + 0.08f * SocketCount + 0.15f * (Socketed?.Count ?? 0);
+            return Mathf.Max(1, Mathf.RoundToInt(Base.Value * mul * (1f + Mathf.Max(0, Ilvl - 1) * 0.04f) * socketMul));
         }
     }
 }
@@ -258,53 +268,64 @@ public static class ItemGenerator
         return item;
     }
 
-    /// <summary>All unique definitions usable by the given base id (optionally limited by item level).</summary>
-    public static List<UniqueDef> UniquesForBase(string baseId, int ilvl = -1)
+    /// <summary>All unique definitions usable by the given base id (optionally limited by ilvl and class).</summary>
+    public static List<UniqueDef> UniquesForBase(string baseId, int ilvl = -1, string classId = null)
     {
         var list = new List<UniqueDef>();
         foreach (var u in DataRegistry.Uniques)
         {
             if (u.Base != baseId) continue;
             if (ilvl >= 0 && u.ReqLevel > ilvl + 3) continue;
+            if (!DataRegistry.ClassAllows(u, classId)) continue;
             list.Add(u);
         }
         return list;
     }
 
-    public static List<UniqueDef> UniquesForSlot(string slot, int ilvl = -1)
+    public static List<UniqueDef> UniquesForSlot(string slot, int ilvl = -1, string classId = null)
     {
         var list = new List<UniqueDef>();
         foreach (var u in DataRegistry.Uniques)
         {
             if (!DataRegistry.Bases.TryGetValue(u.Base, out var b) || b.Slot != slot) continue;
             if (ilvl >= 0 && u.ReqLevel > ilvl + 3) continue;
+            if (!DataRegistry.ClassAllows(u, classId)) continue;
             list.Add(u);
         }
         return list;
     }
 
-    public static ItemInstance CraftUniqueForBase(string baseId, int ilvl, Rng rng)
+    public static ItemInstance CraftUniqueForBase(string baseId, int ilvl, Rng rng, string classId = null)
     {
-        var cands = UniquesForBase(baseId, ilvl);
-        if (cands.Count == 0) cands = UniquesForBase(baseId);
+        var cands = UniquesForBase(baseId, ilvl, classId);
+        if (cands.Count == 0) cands = UniquesForBase(baseId, -1, classId);
         if (cands.Count == 0) return null;
         var ws = new List<float>();
         foreach (var u in cands) ws.Add(u.Weight <= 0f ? 1f : u.Weight);
         return MakeUnique(cands[rng.Weighted(ws)], rng);
     }
 
-    public static ItemInstance RandomUniqueForSlot(string slot, int ilvl, Rng rng)
+    public static ItemInstance RandomUniqueForSlot(string slot, int ilvl, Rng rng, string classId = null)
     {
-        var cands = UniquesForSlot(slot, ilvl);
-        if (cands.Count == 0) cands = UniquesForSlot(slot);
+        var cands = UniquesForSlot(slot, ilvl, classId);
+        if (cands.Count == 0) cands = UniquesForSlot(slot, -1, classId);
         if (cands.Count == 0) return null;
         var ws = new List<float>();
         foreach (var u in cands) ws.Add(u.Weight <= 0f ? 1f : u.Weight);
         return MakeUnique(cands[rng.Weighted(ws)], rng);
+    }
+
+    /// <summary>Human-readable description of a special effect (used by tooltips).</summary>
+    public static string SpecialDesc(SpecialEffectDef sp)
+    {
+        if (sp == null) return "";
+        if (!string.IsNullOrEmpty(sp.Desc)) return sp.Desc;
+        string trig = sp.Trigger switch { "onhit" => "命中时", "onhurt" => "受击时", "onkill" => "击杀时", _ => "" };
+        return $"{sp.Name}：{trig}{(sp.Chance < 100f ? $" {sp.Chance:0.#}% 几率" : "")} {sp.Effect}";
     }
 
     /// <summary>Rolls a random item drop for a given item level.</summary>
-    public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false)
+    public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false, string classId = null)
     {
         float mf = 1f + magicFind / 100f;
         float wNormal = 100f;
@@ -323,11 +344,12 @@ public static class ItemGenerator
         var ws = new List<float>();
         foreach (var u in DataRegistry.Uniques)
         {
+            if (!DataRegistry.ClassAllows(u, classId)) continue;
             var b = DataRegistry.Bases[u.Base];
             if (b.ReqLevel <= ilvl && u.ReqLevel <= ilvl + 1)
             {
                 cands.Add(u);
-                ws.Add(u.Weight);
+                ws.Add(u.Weight <= 0f ? 1f : u.Weight);
             }
         }
         if (cands.Count > 0)

@@ -166,7 +166,7 @@ public partial class InventoryPanel : Control
             var item = data.Inventory[i];
             if (!data.CanEquip(item))
             {
-                Game.I.Notify($"需要等级 {item.ReqLevel}", UiKit.Red);
+                Game.I.Notify(data.EquipBlockReason(item) ?? "无法装备", UiKit.Red);
                 AudioManager.I?.PlaySfx("error", -8f);
                 return;
             }
