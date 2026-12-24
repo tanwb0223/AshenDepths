@@ -42,6 +42,17 @@ public partial class AudioManager : Node
         AddChild(_musicB);
     }
 
+    public override void _Notification(int what)
+    {
+        // Release stream/playback references before Godot's final ResourceDB cleanup,
+        // otherwise active BGM reports leaked AudioStreamWAV / AudioStreamPlaybackWAV on exit.
+        if (what != NotificationExitTree && what != NotificationPredelete) return;
+        if (_musicA != null) { _musicA.Stop(); _musicA.Stream = null; }
+        if (_musicB != null) { _musicB.Stop(); _musicB.Stream = null; }
+        foreach (var p in _pool) { p.Stop(); p.Stream = null; }
+        _sfx.Clear();
+    }
+
     private static void EnsureBus(string name)
     {
         if (AudioServer.GetBusIndex(name) >= 0) return;

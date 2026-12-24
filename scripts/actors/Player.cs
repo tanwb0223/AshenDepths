@@ -267,7 +267,11 @@ public partial class Player : Node2D
         {
             _whirlTimer -= dt;
             _whirlTickTimer -= dt;
-            if (_whirlFx != null && IsInstanceValid(_whirlFx)) _whirlFx.Rotation += dt * 13f;
+            if (_whirlFx != null && IsInstanceValid(_whirlFx))
+            {
+                _whirlFx.Rotation += dt * 13f;
+                _whirlFx.Position = Position + new Vector2(0, -10);
+            }
             if (_whirlTickTimer <= 0f && _whirlDef != null)
             {
                 _whirlTickTimer = Mathf.Max(0.1f, _whirlDef.Tick);
@@ -681,6 +685,8 @@ public partial class Player : Node2D
     {
         _burnTime = _poisonTime = _chillTime = 0f;
         _burnDps = _poisonDps = 0f;
+        _burnTick = 0.5f;
+        _poisonTick = 0.6f;
     }
 
     /// <summary>Applies damage over time. Returns true if the player died.</summary>
@@ -706,6 +712,7 @@ public partial class Player : Node2D
                 }
             }
         }
+        else _burnTick = 0.5f;
         if (_poisonTime > 0f)
         {
             _poisonTime -= dt;
@@ -724,6 +731,7 @@ public partial class Player : Node2D
                 }
             }
         }
+        else _poisonTick = 0.6f;
         return false;
     }
 

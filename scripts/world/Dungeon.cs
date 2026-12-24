@@ -188,6 +188,8 @@ public static class DungeonGenerator
                     if (map.Tiles[tx, ty] != 1) continue;
                     if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
                     if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
+                    if (map.AltarCell.HasValue && map.AltarCell.Value.X == tx && map.AltarCell.Value.Y == ty) continue;
+                    if (map.BossCell.HasValue && map.BossCell.Value.X == tx && map.BossCell.Value.Y == ty) continue;
                     if (map.StartCell.X == tx && map.StartCell.Y == ty) continue;
                     bool dup = false;
                     foreach (var t in map.Torches) if (Math.Abs(t.X - tx) + Math.Abs(t.Y - ty) < 3) { dup = true; break; }
@@ -251,6 +253,10 @@ public static class DungeonGenerator
             if (x == map.StairsCell.X && y == map.StairsCell.Y) continue;
             if (map.BossCell.HasValue && map.BossCell.Value.X == x && map.BossCell.Value.Y == y) continue;
             if (map.ChestCell.HasValue && map.ChestCell.Value.X == x && map.ChestCell.Value.Y == y) continue;
+            if (map.AltarCell.HasValue && map.AltarCell.Value.X == x && map.AltarCell.Value.Y == y) continue;
+            bool onTorch = false;
+            foreach (var t in map.Torches) if (t.X == x && t.Y == y) { onTorch = true; break; }
+            if (onTorch) continue;
             return new Vector2I(x, y);
         }
         return new Vector2I(r.CX, r.CY);

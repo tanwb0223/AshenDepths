@@ -15,6 +15,7 @@ public partial class Pickup : Node2D
     private Sprite2D _icon, _beam;
     private DrawNode _label;
     private float _t;
+    private bool _collected;
     private const int Cell = 24;
 
     public override void _Ready()
@@ -73,6 +74,9 @@ public partial class Pickup : Node2D
 
     public void Collect()
     {
+        // QueueFree is deferred to end of frame; guard against click + auto-pickup
+        // firing twice in the same frame (duplicates gold/potions or adds the same item twice).
+        if (_collected) return;
         var data = Game.I.Data;
         if (Type == Kind.Item)
         {
@@ -83,6 +87,7 @@ public partial class Pickup : Node2D
                 AudioManager.I?.PlaySfx("error", -8f);
                 return;
             }
+            _collected = true;
             data.Inventory.Add(Item);
             AudioManager.I?.PlaySfx("pickup", -6f, 0.08f);
             if (Item.RarityEnum >= ItemRarity.Rare)
@@ -91,6 +96,7 @@ public partial class Pickup : Node2D
         }
         else if (Type == Kind.Gold)
         {
+            _collected = true;
             data.Gold += GoldAmount;
             AudioManager.I?.PlaySfx("gold", -7f, 0.1f);
             QueueFree();
@@ -98,6 +104,7 @@ public partial class Pickup : Node2D
         else
         {
             if (data.Potions >= 9) return;
+            _collected = true;
             data.Potions++;
             AudioManager.I?.PlaySfx("pickup", -7f, 0.12f);
             QueueFree();

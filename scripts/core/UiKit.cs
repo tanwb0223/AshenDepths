@@ -36,12 +36,28 @@ public static class UiKit
         }
     }
 
+    private static Texture2D _placeholder;
+
+    /// <summary>Returns a 1x1 fallback texture for missing assets so draw calls never pass null.</summary>
+    private static Texture2D Placeholder()
+    {
+        if (_placeholder != null) return _placeholder;
+        var img = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+        img.Fill(new Color(1f, 0f, 1f, 1f));
+        _placeholder = ImageTexture.CreateFromImage(img);
+        return _placeholder;
+    }
+
     public static Texture2D Tex(string path)
     {
         if (!TexCache.TryGetValue(path, out var t))
         {
             t = GD.Load<Texture2D>("res://art/" + path);
-            if (t == null) GD.PrintErr("Missing texture: " + path);
+            if (t == null)
+            {
+                GD.PrintErr("Missing texture: " + path);
+                t = Placeholder();
+            }
             TexCache[path] = t;
         }
         return t;

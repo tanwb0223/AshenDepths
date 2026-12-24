@@ -168,8 +168,8 @@ public partial class DevHarness : Node
         else if (what.StartsWith("hover:"))
         {
             var parts = what.Substring(6).Split(':');
-            InventoryPanel.DebugHoverInv = parts[0] == "inv" && int.TryParse(parts[1], out int hi) ? hi : -1;
-            InventoryPanel.DebugHoverEquip = parts[0] == "eq" && int.TryParse(parts[1], out int he) ? he : -1;
+            InventoryPanel.DebugHoverInv = parts.Length >= 2 && parts[0] == "inv" && int.TryParse(parts[1], out int hi) ? hi : -1;
+            InventoryPanel.DebugHoverEquip = parts.Length >= 2 && parts[0] == "eq" && int.TryParse(parts[1], out int he) ? he : -1;
             InventoryPanel.DebugMouse = new Vector2(290, 92);
         }
         else if (what == "die")
@@ -180,8 +180,13 @@ public partial class DevHarness : Node
         else if (what.StartsWith("mouse:"))
         {
             var xy = what.Substring(6).Split(',');
-            float ratio = GetWindow().Size.X / 640f;
-            Input.WarpMouse(new Vector2(float.Parse(xy[0], CultureInfo.InvariantCulture) * ratio, float.Parse(xy[1], CultureInfo.InvariantCulture) * ratio));
+            if (xy.Length == 2 &&
+                float.TryParse(xy[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float mx) &&
+                float.TryParse(xy[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float my))
+            {
+                float ratio = GetWindow().Size.X / 640f;
+                Input.WarpMouse(new Vector2(mx * ratio, my * ratio));
+            }
         }
         else if (what.StartsWith("ui:"))
         {

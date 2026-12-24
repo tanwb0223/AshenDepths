@@ -52,6 +52,11 @@ public static class Combat
             float red = armor / (armor + 60f + 12f * attackerLevel);
             red = Math.Clamp(red, 0f, 0.75f);
             mult = 1f - red;
+            // monsters.json defines physical resistance for golem / warden;
+            // apply it multiplicatively alongside armor so that data takes effect.
+            float physRes = resist != null && resist.Length > (int)DamageType.Physical
+                ? resist[(int)DamageType.Physical] : 0f;
+            mult *= 1f - Math.Clamp(physRes, -100f, 75f) / 100f;
         }
         else
         {

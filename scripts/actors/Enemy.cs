@@ -271,6 +271,7 @@ public partial class Enemy : Node2D
                 }
             }
         }
+        else _burnTick = 0.5f;
         if (_poisonTime > 0f)
         {
             _poisonTime -= dt;
@@ -291,6 +292,7 @@ public partial class Enemy : Node2D
                 }
             }
         }
+        else _poisonTick = 0.6f;
         return false;
     }
 

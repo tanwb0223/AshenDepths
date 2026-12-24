@@ -34,11 +34,11 @@ public partial class AnimFx : Sprite2D
             _cellH = Texture.GetHeight() / (float)rows;
         }
         if (Delay > 0) Visible = false;
-        SetFrame(0);
+        UpdateRegionFrame(0);
         if (FadeOut > 0) _fadeLeft = FadeOut;
     }
 
-    private void SetFrame(int f)
+    private void UpdateRegionFrame(int f)
     {
         if (f == _lastFrame || _cellW <= 0) return;
         _lastFrame = f;
@@ -73,7 +73,7 @@ public partial class AnimFx : Sprite2D
             QueueFree();
             return;
         }
-        SetFrame(f);
+        UpdateRegionFrame(f);
         if (RotateVelocity != Vector2.Zero) Rotation += RotateVelocity.X * dt;
         if (EndScale != StartScale)
         {

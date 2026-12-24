@@ -27,6 +27,8 @@ public partial class Projectile : Node2D
 
     public override void _Ready()
     {
+        Cols = Mathf.Max(1, Cols);
+        Frames = Mathf.Max(1, Frames);
         var tex = UiKit.Tex(SpritePath);
         int rows = Mathf.Max(1, (Frames + Cols - 1) / Cols);
         _cellW = tex.GetWidth() / (float)Cols;
@@ -54,6 +56,7 @@ public partial class Projectile : Node2D
 
     public override void _Process(double delta)
     {
+        if (_sprite == null) return;
         float dt = (float)delta;
         _animTime += dt;
         Life -= dt;
