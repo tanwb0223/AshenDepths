@@ -1107,6 +1107,8 @@ public partial class DevHarness : Node
         eDiffSave.Difficulty = "normal";
         Story.Override = eDiffSave;
         var monDef = DataRegistry.Monsters["shaman"];
+        // Probe enemies are standalone Nodes (never added to the tree) and must be freed
+        // explicitly, otherwise Godot reports them as leaked CanvasItem/ObjectDB instances.
         var enN = new Enemy { Level = null };
         enN.Init(monDef, 1, false, new Rng(1));
         float hpN = enN.MaxHp, dmgN = enN.DmgMinTest, defN = enN.Defense, xpN = enN.XpValue;
@@ -1118,6 +1120,8 @@ public partial class DevHarness : Node
         float ratioDmg = enH.DmgMinTest / Mathf.Max(0.01f, dmgN);
         float ratioDef = enH.Defense / Mathf.Max(0.01f, defN);
         float ratioXp = enH.XpValue / Mathf.Max(1f, xpN);
+        enN.Free();
+        enH.Free();
         Check(Mathf.Abs(ratioHp - dHell.MonsterHp / dNormal.MonsterHp) < 0.02f
               && Mathf.Abs(ratioDmg - dHell.MonsterDmg / dNormal.MonsterDmg) < 0.02f
               && Mathf.Abs(ratioDef - dHell.MonsterDefense / dNormal.MonsterDefense) < 0.02f
@@ -1129,11 +1133,16 @@ public partial class DevHarness : Node
         var bn = new Enemy { Level = null }; bn.Init(bossDef, 3, false, new Rng(1));
         eDiffSave.Difficulty = "nightmare";
         var bnm = new Enemy { Level = null }; bnm.Init(bossDef, 3, false, new Rng(1));
-        Check(bnm.MaxHp > bn.MaxHp * 1.2f && bnm.DmgMinTest > bn.DmgMinTest * 1.1f, "difficulty scales boss hp/dmg");
+        float bossHpN = bn.MaxHp, bossDmgN = bn.DmgMinTest, bossHpNm = bnm.MaxHp, bossDmgNm = bnm.DmgMinTest;
+        bn.Free();
+        bnm.Free();
+        Check(bossHpNm > bossHpN * 1.2f && bossDmgNm > bossDmgN * 1.1f, "difficulty scales boss hp/dmg");
         // resist scaling
         eDiffSave.Difficulty = "hell";
         var enRes = new Enemy { Level = null }; enRes.Init(DataRegistry.Monsters["shaman"], 2, false, new Rng(1));
-        Check(Difficulty.Get("hell").MonsterResist > 0 && enRes != null, "difficulty resist config present");
+        bool enResOk = enRes != null;
+        enRes.Free();
+        Check(Difficulty.Get("hell").MonsterResist > 0 && enResOk, "difficulty resist config present");
         // drop rarity weights with difficulty
         eDiffSave.Difficulty = "normal";
         var rwN = DropStats.RarityWeights(0f, false);
