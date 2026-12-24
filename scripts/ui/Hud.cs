@@ -164,7 +164,7 @@ public partial class HudBar : Control
             float cd = player != null ? player.SkillCooldown(idx) : 0f;
             bool affordable = player == null || player.Mp >= def.MpCost * (1f + (player.Stats?.ManaCostPct ?? 0f) / 100f);
             DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), r);
-            var icon = UiKit.Tex($"ui/{def.Icon}.png");
+            var icon = SkillIcons.Get(def);
             Color mod = locked ? new Color(0.32f, 0.3f, 0.4f, 1f) : (affordable ? Colors.White : new Color(0.5f, 0.55f, 0.8f, 1f));
             DrawTextureRect(icon, new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), false, mod);
             UiKit.DrawText(this, def.Key, r.Position.X + 1, r.Position.Y - 3, locked ? UiKit.Muted : UiKit.Gold, 12, outline: true);

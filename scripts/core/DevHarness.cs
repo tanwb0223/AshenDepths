@@ -460,6 +460,36 @@ public partial class DevHarness : Node
         Check(keysOk, "active hotkeys mapped per class (<=10)");
         Check(kindsOk, "maxRank=20 and passive/aura data valid");
 
+        // every skill has its own runtime-generated 24x24 icon
+        int iconOk = 0;
+        var iconImages = new HashSet<string>();
+        foreach (var def in DataRegistry.Skills)
+        {
+            var tex = SkillIcons.Get(def);
+            if (tex == null || tex.GetWidth() != 24 || tex.GetHeight() != 24) continue;
+            iconOk++;
+            var dataBytes = tex.GetImage().GetData();
+            iconImages.Add(System.Convert.ToBase64String(dataBytes));
+        }
+        Check(iconOk == 90 && iconImages.Count == 90, "90 distinct skill icons generated");
+
+        // class-specific hero appearance (same default gear, different class)
+        var cw = HeroSprite.Get(SaveData.CreateNew("warrior"));
+        var cm = HeroSprite.Get(SaveData.CreateNew("mage"));
+        var ch = HeroSprite.Get(SaveData.CreateNew("hunter"));
+        var bw = System.Convert.ToBase64String(cw.GetImage().GetData());
+        var bm = System.Convert.ToBase64String(cm.GetImage().GetData());
+        var bh = System.Convert.ToBase64String(ch.GetImage().GetData());
+        Check(cw.GetWidth() == HeroSprite.Cell * HeroSprite.Cols && bw != bm && bw != bh && bm != bh, "class hero appearances differ");
+
+        // class-themed unique weapons
+        Check(DataRegistry.Uniques.Count >= 15 && ItemGenerator.UniquesForBase("long_bow").Count > 0
+              && ItemGenerator.UniquesForBase("war_spear").Count > 0 && ItemGenerator.UniquesForBase("apprentice_wand").Count > 0,
+            "class unique weapons configured");
+        var longBowUnique = ItemGenerator.CraftUniqueForBase("long_bow", 10, new Rng(5));
+        Check(longBowUnique != null && longBowUnique.RarityEnum == ItemRarity.Unique && longBowUnique.BaseId == "long_bow" && longBowUnique.Mods.Count > 0,
+            "craft unique weapon from long_bow");
+
         // three class creation & base attributes
         bool clsCreateOk = true;
         foreach (var cls in DataRegistry.Classes)

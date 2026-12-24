@@ -21,6 +21,7 @@ public static class HeroSprite
 
     private struct Gear
     {
+        public string ClassId;
         public string WeaponKind;
         public float WeaponScale;
         public int WeaponTier;
@@ -46,6 +47,7 @@ public static class HeroSprite
     {
         var g = new Gear
         {
+            ClassId = string.IsNullOrEmpty(data?.ClassId) ? "warrior" : data.ClassId,
             WeaponKind = "none",
             WeaponScale = 1f,
             ArmorBase = "",
@@ -60,6 +62,23 @@ public static class HeroSprite
             Accent = C("#ffd45a"),
         };
         if (data == null) return g;
+
+        // class base palette (used by hood / cloth tunic / sleeves when no armour overrides it)
+        switch (g.ClassId)
+        {
+            case "mage":
+                g.Cloth = C("#463a7c"); g.ClothL = C("#6e5cb8"); g.ClothD = C("#261f4a");
+                g.Eye = C("#c58cff");
+                break;
+            case "hunter":
+                g.Cloth = C("#2f4a3a"); g.ClothL = C("#4e7358"); g.ClothD = C("#1c2e24");
+                g.Eye = C("#c8e070");
+                break;
+            default:
+                g.Cloth = C("#39496b"); g.ClothL = C("#566d96"); g.ClothD = C("#232d46");
+                g.Eye = C("#ffd45a");
+                break;
+        }
 
         ItemInstance Get(string slot)
         {
@@ -185,7 +204,7 @@ public static class HeroSprite
     {
         if (data == null) return "none";
         string Slot(string s) => data.Equipment.TryGetValue(s, out var it) && it != null ? it.BaseId + ":" + it.Rarity : "-";
-        return Slot("weapon") + "|" + Slot("offhand") + "|" + Slot("armor") + "|" + Slot("helm") + "|" + Slot("boots") + "|" + Slot("gloves") + "|" + Slot("belt");
+        return (data.ClassId ?? "warrior") + "|" + Slot("weapon") + "|" + Slot("offhand") + "|" + Slot("armor") + "|" + Slot("helm") + "|" + Slot("boots") + "|" + Slot("gloves") + "|" + Slot("belt");
     }
 
     private static ImageTexture Build(SaveData data)
@@ -253,6 +272,15 @@ public static class HeroSprite
             DrawLeg(P, g, 3, liftR, bob);
         }
 
+        // ---- class back piece (hunter cloak) ----
+        if (g.ClassId == "hunter")
+        {
+            int cx0 = side ? -7 : -7;
+            P.Rect(cx0, top + 2, cx0 + 2, bot + 1, g.ClothD);
+            P.Rect(cx0, top + 2, cx0, bot + 1, g.Cloth);
+            P.Rect(cx0, bot + 1, cx0 + 2, bot + 2, g.ClothD);
+        }
+
         // ---- torso ----
         DrawTorso(P, g, top, bot, side);
 
@@ -270,6 +298,14 @@ public static class HeroSprite
                 P.Rect(Math.Min(x0, x1), top + 1, Math.Max(x0, x1), top + 1, g.ArmorD);
                 P.Put(sgn * pw, top, g.ArmorL);
             }
+        }
+
+        if (!heavy && g.ClassId == "warrior")
+        {
+            P.Rect(-7, top - 1, -5, top, C("#7a5636"));
+            P.Rect(-7, top - 1, -7, top - 1, C("#a67c4c"));
+            P.Rect(5, top - 1, 7, top, C("#7a5636"));
+            P.Rect(7, top - 1, 7, top - 1, C("#a67c4c"));
         }
 
         // ---- back arm (non-weapon) ----
@@ -366,6 +402,14 @@ public static class HeroSprite
             }
             // hand on top of grip
             P.Rect(MathF.Round(hx), MathF.Round(hy2), MathF.Round(hx) + 1, MathF.Round(hy2) + 1, g.Glove);
+            if (g.ClassId == "mage")
+            {
+                Color orb = g.HasAccent ? g.Accent : C("#b090ff");
+                float orbX = hx + 4f;
+                float orbY = hy2 - 7f + bob;
+                P.Ell(orbX, orbY, 1.4f, 1.4f, orb);
+                P.Put(orbX - 0.5f, orbY - 0.5f, C("#f2e8ff"));
+            }
         }
 
         // ---- outline & blit ----
@@ -448,6 +492,38 @@ public static class HeroSprite
         // belt
         P.Rect(-5, bot - 2, 5, bot - 1, g.HasBelt ? (g.HasAccent ? g.Accent : g.Wood) : Dark(g.Cloth, 0.7f));
         P.Rect(-1, bot - 2, 1, bot - 1, g.MetalL);
+        // ---- class-specific details ----
+        if (g.ClassId == "mage" && style == "cloth" && !side)
+        {
+            // long robe skirt
+            for (int yy = bot + 1; yy <= -1; yy++)
+            {
+                int half = 5 + Math.Min(2, (yy - bot) / 2);
+                P.HLine(-half, half, yy, g.Cloth);
+                P.Put(-half, yy, g.ClothL);
+                P.Put(half, yy, g.ClothD);
+            }
+            P.HLine(-7, 7, -1, g.ClothD);
+            P.Put(0, -1, g.HasAccent ? g.Accent : g.ClothL);
+        }
+        else if (g.ClassId == "mage" && style == "cloth" && side)
+        {
+            for (int yy = bot + 1; yy <= -1; yy++)
+            {
+                int half = 4 + Math.Min(2, (yy - bot) / 2);
+                P.HLine(-half, half + 1, yy, g.Cloth);
+                P.Put(half + 1, yy, g.ClothD);
+            }
+            P.HLine(-6, 7, -1, g.ClothD);
+        }
+        if (g.ClassId == "hunter")
+        {
+            // quiver strap + arrow fletching over the shoulder
+            P.Line(-4, top + 2, 4, bot - 3, C("#5a4030"), 1);
+            P.Rect(-5, top, -3, top + 3, C("#5a4030"));
+            P.Put(-4, top, g.HasAccent ? g.Accent : C("#d8c070"));
+            P.Put(-4, top + 1, C("#a08050"));
+        }
     }
 
     private static void DrawShield(Pen P, Gear g, float sx, float sy, float rx, float ry)
@@ -493,6 +569,13 @@ public static class HeroSprite
             }
             P.HLine(-2, 1, hy, g.HelmL);
             P.HLine(-3, 0, hy + 1, g.HelmL);
+            if (g.ClassId == "mage") P.Put(0, hy - 2, g.ClothL); // pointed hood tip
+            if (g.ClassId == "hunter")
+            {
+                Color feather = g.HasAccent ? g.Accent : C("#d8c070");
+                P.Line(2, hy - 1, 5, hy - 3, feather, 1);
+                P.Put(5, hy - 3, Light(feather, 1.2f));
+            }
             if (facing == 0)
             {
                 P.Rect(-3, hy + 3, 3, hy + 9, face);

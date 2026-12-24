@@ -369,9 +369,13 @@ public static class ItemGenerator
         ["resFire"] = "火焰抗性", ["resCold"] = "冰霜抗性", ["resLightning"] = "闪电抗性", ["resPoison"] = "毒素抗性",
         ["armor"] = "防御", ["moveSpeed"] = "移动速度", ["magicFind"] = "寻宝",
         ["hpRegen"] = "生命回复", ["mpRegen"] = "法力回复",
+        ["fireDmgPct"] = "火焰伤害", ["coldDmgPct"] = "冰霜伤害", ["lightningDmgPct"] = "闪电伤害", ["poisonDmgPct"] = "毒素伤害",
+        ["pierceChance"] = "穿刺几率", ["dodgeChance"] = "闪避", ["avoidChance"] = "躲避", ["evadeChance"] = "回避",
+        ["stunChance"] = "眩晕几率", ["manaAbsorbPct"] = "法力护盾", ["resAll"] = "全抗",
     };
 
-    private static readonly HashSet<string> PctStats = new() { "damagePct", "damageMore", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "physicalRes", "resMagic", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind" };
+    private static readonly HashSet<string> PctStats = new() { "damagePct", "damageMore", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "physicalRes", "resMagic", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind",
+        "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "pierceChance", "dodgeChance", "avoidChance", "evadeChance", "stunChance", "manaAbsorbPct", "resAll" };
 
     public static string FormatMod(string stat, float value)
     {
@@ -385,7 +389,7 @@ public static class ItemGenerator
 
     public static List<KeyValuePair<string, float>> OrderedMods(Dictionary<string, float> mods)
     {
-        var order = new List<string> { "damageFlat", "damagePct", "damageMore", "spellPower", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "attackRating", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "physicalRes", "resFire", "resCold", "resLightning", "resPoison", "resMagic", "moveSpeed", "hpRegen", "mpRegen", "magicFind" };
+        var order = new List<string> { "damageFlat", "damagePct", "damageMore", "spellPower", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "attackRating", "pierceChance", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "physicalRes", "resFire", "resCold", "resLightning", "resPoison", "resMagic", "resAll", "moveSpeed", "hpRegen", "mpRegen", "magicFind", "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "dodgeChance", "avoidChance", "evadeChance", "stunChance", "manaAbsorbPct" };
         var list = new List<KeyValuePair<string, float>>();
         foreach (var key in order)
             if (mods.TryGetValue(key, out float v) && MathF.Abs(v) > 0.0001f) list.Add(new KeyValuePair<string, float>(key, v));

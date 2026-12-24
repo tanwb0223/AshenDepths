@@ -92,6 +92,7 @@ public static class UiKit
         TexCache.Clear();
         StyleCache.Clear();
         EmptyCache.Clear();
+        SkillIcons.ClearCache();
         Font = null;
         _placeholder = null;
     }

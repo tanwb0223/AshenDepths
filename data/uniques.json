@@ -11,6 +11,9 @@
     {"id": "oathkeeper", "name": "守誓者", "base": "shield_iron", "reqLevel": 7, "weight": 90, "mods": {"armor": 18, "maxHp": 40, "resCold": 20, "hpRegen": 1.0}, "flavor": "誓言比铁更坚。"},
     {"id": "soulflame", "name": "魂焰", "base": "amulet_bone", "reqLevel": 6, "weight": 90, "mods": {"spellPower": 8, "damagePct": 8, "maxMp": 30, "mpRegen": 0.8}, "flavor": "火焰中映出无数面孔。"},
     {"id": "bonecarver", "name": "刻骨", "base": "dagger", "reqLevel": 4, "weight": 90, "mods": {"damageFlat": 3, "critChance": 5, "attackSpeed": 12, "lifeLeech": 2}, "flavor": "骨上刻着无人能识的名字。"},
-    {"id": "ashbringer", "name": "烬裁", "base": "greatsword", "reqLevel": 12, "weight": 60, "mods": {"damageFlat": 12, "damagePct": 20, "resFire": 25, "critDamage": 30}, "flavor": "它以灰烬为刃，以余火为锋。"}
+    {"id": "ashbringer", "name": "烬裁", "base": "greatsword", "reqLevel": 12, "weight": 60, "mods": {"damageFlat": 12, "damagePct": 20, "resFire": 25, "critDamage": 30}, "flavor": "它以灰烬为刃，以余火为锋。"},
+    {"id": "windwhisper", "name": "风语", "base": "long_bow", "reqLevel": 8, "weight": 70, "mods": {"damageFlat": 5, "attackSpeed": 12, "dexterity": 5, "deadlyStrike": 6}, "flavor": "弦动无声，风过无痕。"},
+    {"id": "stormpike", "name": "雷枪", "base": "war_spear", "reqLevel": 8, "weight": 70, "mods": {"damageFlat": 6, "damagePct": 12, "penetration": 12, "attackSpeed": 6}, "flavor": "掷出之时，天穹裂开一线。"},
+    {"id": "flameborn", "name": "焰生", "base": "apprentice_wand", "reqLevel": 6, "weight": 80, "mods": {"spellPower": 12, "fireDmgPct": 18, "penetration": 10, "maxMp": 20}, "flavor": "杖首余火，自学徒时代便未曾熄灭。"}
   ]
 }

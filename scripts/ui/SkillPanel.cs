@@ -119,7 +119,7 @@ public partial class SkillPanel : Control
 
             var slot = new Rect2(r.Position.X + 2, r.Position.Y + 1, 22, 22);
             PanelKit.DrawSlot(this, slot, false);
-            var icon = UiKit.Tex($"ui/{def.Icon}.png");
+            var icon = SkillIcons.Get(def);
             DrawTextureRect(icon, new Rect2(slot.Position.X + 1, slot.Position.Y + 1, 20, 20), false, known ? Colors.White : new Color(0.38f, 0.36f, 0.46f));
 
             Color nameCol = known ? UiKit.Gold : (canInvest ? UiKit.TextCol : UiKit.Muted);
@@ -169,7 +169,9 @@ public partial class SkillPanel : Control
         float x = DetailRect.Position.X + 8;
         float y = DetailRect.Position.Y + 6;
 
-        UiKit.DrawText(this, def.Name, x, y, UiKit.Gold, 12);
+        var bigIcon = SkillIcons.Get(def);
+        DrawTextureRect(bigIcon, new Rect2(x, y, 24, 24), false);
+        UiKit.DrawText(this, def.Name, x + 30, y, UiKit.Gold, 12);
         string kindLabel = def.Kind switch
         {
             "passive" => "被动",
@@ -178,9 +180,8 @@ public partial class SkillPanel : Control
             _ => "主动",
         };
         UiKit.DrawText(this, kindLabel, DetailRect.End.X - 8, y, UiKit.Muted, 12, false, 2);
-        y += 14;
-        UiKit.DrawText(this, $"等级 {lvl}/{def.MaxRank} · 需求 Lv{def.ReqLevel}", x, y, UiKit.TextCol, 12);
-        y += 16;
+        UiKit.DrawText(this, $"等级 {lvl}/{def.MaxRank} 需Lv{def.ReqLevel}", x + 30, y + 14, UiKit.TextCol, 12);
+        y += 30;
 
         var lines = (def.Desc ?? "").Split('\n');
         for (int k = 0; k < lines.Length && k < 3; k++)
