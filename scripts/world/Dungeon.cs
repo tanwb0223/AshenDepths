@@ -35,6 +35,10 @@ public class DungeonMap
     public Vector2I? AltarCell;
     public Vector2I? BossCell;
     public bool BossFloor;
+    // v5 story: campfire + NPC slots in the start room
+    public Vector2I? CampfireCell;
+    public Vector2I? NpcCell;
+    public Vector2I? NpcCell2;
 
     public bool InBounds(int x, int y) => x >= 0 && y >= 0 && x < W && y < H;
     public bool IsFloor(int x, int y) => InBounds(x, y) && Tiles[x, y] == 1;
@@ -114,6 +118,34 @@ public static class DungeonGenerator
         start.Kind = "start";
         map.StartCell = new Vector2I(start.CX, start.CY);
         map.AltarCell = new Vector2I(start.X + 1, start.Y + 1);
+        // ---- campfire + NPC slots in the start room (avoid start / altar, spread across the room) ----
+        Vector2I PickStartCell(int cx, int cy)
+        {
+            Vector2I fallback = new Vector2I(cx, cy);
+            for (int radius = 0; radius <= 4; radius++)
+            {
+                for (int dy = -radius; dy <= radius; dy++)
+                    for (int dx = -radius; dx <= radius; dx++)
+                    {
+                        if (Math.Abs(dx) != radius && Math.Abs(dy) != radius) continue;
+                        int x = cx + dx, y = cy + dy;
+                        if (x < start.X + 1 || y < start.Y + 1 || x >= start.X + start.W - 1 || y >= start.Y + start.H - 1) continue;
+                        if (x == map.StartCell.X && y == map.StartCell.Y) continue;
+                        if (x == map.AltarCell.Value.X && y == map.AltarCell.Value.Y) continue;
+                        if (x == fallback.X && y == fallback.Y) continue;
+                        return new Vector2I(x, y);
+                    }
+            }
+            return fallback;
+        }
+        // campfire left-bottom, main NPC right-top, second NPC right-bottom (may be omitted by placement fallback)
+        Vector2I camp = PickStartCell(start.X + 2, start.Y + start.H - 2);
+        if (camp == map.StartCell || camp == map.AltarCell.Value) camp = new Vector2I(start.X + 1, start.Y + start.H - 2);
+        map.CampfireCell = camp;
+        Vector2I npc1 = PickStartCell(start.X + start.W - 2, start.Y + 2);
+        if (npc1 != camp && npc1 != map.StartCell && npc1 != map.AltarCell.Value) map.NpcCell = npc1;
+        Vector2I npc2 = PickStartCell(start.X + start.W - 2, start.Y + start.H - 2);
+        if (npc2 != camp && npc2 != map.StartCell && npc2 != map.AltarCell.Value && (!map.NpcCell.HasValue || npc2 != map.NpcCell.Value)) map.NpcCell2 = npc2;
 
         Room far = null;
         float farD = -1;
@@ -189,6 +221,9 @@ public static class DungeonGenerator
                     if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
                     if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
                     if (map.AltarCell.HasValue && map.AltarCell.Value.X == tx && map.AltarCell.Value.Y == ty) continue;
+                    if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == tx && map.CampfireCell.Value.Y == ty) continue;
+                    if (map.NpcCell.HasValue && map.NpcCell.Value.X == tx && map.NpcCell.Value.Y == ty) continue;
+                    if (map.NpcCell2.HasValue && map.NpcCell2.Value.X == tx && map.NpcCell2.Value.Y == ty) continue;
                     if (map.BossCell.HasValue && map.BossCell.Value.X == tx && map.BossCell.Value.Y == ty) continue;
                     if (map.StartCell.X == tx && map.StartCell.Y == ty) continue;
                     bool dup = false;
@@ -267,6 +302,9 @@ public static class DungeonGenerator
             if (map.BossCell.HasValue && map.BossCell.Value.X == x && map.BossCell.Value.Y == y) continue;
             if (map.ChestCell.HasValue && map.ChestCell.Value.X == x && map.ChestCell.Value.Y == y) continue;
             if (map.AltarCell.HasValue && map.AltarCell.Value.X == x && map.AltarCell.Value.Y == y) continue;
+            if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == x && map.CampfireCell.Value.Y == y) continue;
+            if (map.NpcCell.HasValue && map.NpcCell.Value.X == x && map.NpcCell.Value.Y == y) continue;
+            if (map.NpcCell2.HasValue && map.NpcCell2.Value.X == x && map.NpcCell2.Value.Y == y) continue;
             bool onTorch = false;
             foreach (var t in map.Torches) if (t.X == x && t.Y == y) { onTorch = true; break; }
             if (onTorch) continue;

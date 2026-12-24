@@ -120,6 +120,7 @@ public partial class InventoryPanel : Control
     {
         if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
             Level.Player.RecalcStats(false);
+        Story.OnEquipChanged();
         QueueRedraw();
     }
 
@@ -209,6 +210,7 @@ public partial class InventoryPanel : Control
                 Level.DropItem(dropPos, item);
                 AudioManager.I?.PlaySfx("pickup", -10f, 0.2f);
                 _hoverInv = -1;
+                Story.OnEquipChanged();
                 QueueRedraw();
             }
             return;

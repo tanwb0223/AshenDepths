@@ -350,9 +350,11 @@ public partial class VictoryScreen : Control
     {
         var d = Game.I.Data;
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.03f, 0.02f, 0.05f, 0.84f));
-        UiKit.DrawText(this, "灰烬守望者已被击败", 322, 72, new Color(0.02f, 0.01f, 0.03f, 0.9f), 24, false, 1);
-        UiKit.DrawText(this, "灰烬守望者已被击败", 320, 70, UiKit.Gold, 24, outline: true, align: 1);
-        UiKit.DrawText(this, "深渊的封印松动了一角，但更深处的低语仍在回荡……", 320, 110, UiKit.Muted, 12, outline: true, align: 1);
+        var ch = DataRegistry.Chapter(1);
+        string title = ch != null ? $"第一章 · {ch.Name}" : "第一章 · 守门之人";
+        UiKit.DrawText(this, title, 322, 72, new Color(0.02f, 0.01f, 0.03f, 0.9f), 24, false, 1);
+        UiKit.DrawText(this, title, 320, 70, UiKit.Gold, 24, outline: true, align: 1);
+        UiKit.DrawText(this, "封印松动了一角——不是裂开，而是被重新点燃。", 320, 110, UiKit.Muted, 12, outline: true, align: 1);
 
         var rect = new Rect2(210, 134, 220, 88);
         DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
@@ -363,5 +365,56 @@ public partial class VictoryScreen : Control
         UiKit.DrawText(this, $"击杀敌人    {d.Kills}", 320, 176, UiKit.TextCol, 12, false, 1);
         UiKit.DrawText(this, $"冒险用时    {mins} 分 {secs} 秒", 320, 192, UiKit.TextCol, 12, false, 1);
         UiKit.DrawText(this, "你可以继续深入无尽的地牢，或返回主菜单。", 320, 314, UiKit.Muted, 12, outline: true, align: 1);
+    }
+}
+
+/// <summary>True ending screen (chapter 5 finale): ending choice flavour + stats + endless unlock.</summary>
+public partial class EndingScreen : Control
+{
+    public void Build()
+    {
+        Size = new Vector2(640, 360);
+        MouseFilter = MouseFilterEnum.Stop;
+        ProcessMode = ProcessModeEnum.Always;
+        Visible = false;
+
+        var cont = UiKit.MakeButton("继续深入（无尽）", () => Game.I.Ui.HideEnding(), 140, 26);
+        cont.Position = new Vector2(250, 252);
+        AddChild(cont);
+        var menu = UiKit.MakeButton("返回主菜单", () =>
+        {
+            Game.I.Ui.HideEnding();
+            Game.I.BackToMenu(true);
+        }, 140, 26);
+        menu.Position = new Vector2(250, 284);
+        AddChild(menu);
+    }
+
+    public override void _Draw()
+    {
+        if (!Visible) return;
+        var d = Game.I.Data;
+        DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.015f, 0.03f, 0.9f));
+        UiKit.DrawText(this, "灰 烬 已 冷", 322, 54, new Color(0.02f, 0.01f, 0.03f, 0.9f), 32, false, 1);
+        UiKit.DrawText(this, "灰 烬 已 冷", 320, 52, UiKit.Gold, 32, outline: true, align: 1);
+        UiKit.DrawText(this, "终章 · 灰烬之王", 320, 96, new Color("#c8a860"), 12, outline: true, align: 1);
+
+        string choice = Story.FlagValue("ending_choice");
+        string epilogue = choice == "flame"
+            ? "你留了下来。火没有熄——只是换了一个人看着它。"
+            : "你走出深渊时，身后再没有火光。风里只剩灰烬的味道。";
+        UiKit.DrawText(this, epilogue, 320, 122, new Color("#d8d4c8"), 12, outline: true, align: 1);
+
+        var rect = new Rect2(190, 146, 260, 92);
+        DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        int mins = (int)(d.PlayTime / 60f);
+        int secs = (int)(d.PlayTime % 60f);
+        UiKit.DrawText(this, $"到达深度    第 {d.Depth} 层", 320, 156, UiKit.TextCol, 12, false, 1);
+        UiKit.DrawText(this, $"角色等级    {d.Level} 级", 320, 172, UiKit.TextCol, 12, false, 1);
+        UiKit.DrawText(this, $"击杀敌人    {d.Kills}", 320, 188, UiKit.TextCol, 12, false, 1);
+        UiKit.DrawText(this, $"冒险用时    {mins} 分 {secs} 秒", 320, 204, UiKit.TextCol, 12, false, 1);
+        UiKit.DrawText(this, $"已选结局    {(choice == "flame" ? "接过火种" : "熄灭余烬")}", 320, 220, UiKit.Gold, 12, false, 1);
+
+        UiKit.DrawText(this, "无尽模式已解锁：余烬循环。", 320, 336, UiKit.Muted, 12, outline: true, align: 1);
     }
 }

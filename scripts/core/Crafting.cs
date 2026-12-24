@@ -100,6 +100,7 @@ public static class Crafting
                 data.Inventory.RemoveAt(invIndex);
                 data.Embers += embers;
                 message = $"分解 {item.DisplayName}，获得 {embers} 灰烬。";
+                Story.OnCraft("salvage");
                 return true;
             }
             case CraftAction.Upgrade:
@@ -111,6 +112,7 @@ public static class Crafting
                 data.Embers -= embers;
                 data.Inventory[invIndex] = upgraded;
                 message = $"稀有度提升：{upgraded.DisplayName}（{ItemGenerator.RarityName(target)}）";
+                Story.OnCraft("upgrade");
                 return true;
             }
             case CraftAction.Reroll:
@@ -121,6 +123,7 @@ public static class Crafting
                 data.Embers -= embers;
                 data.Inventory[invIndex] = rerolled;
                 message = $"重铸词缀：{rerolled.DisplayName}";
+                Story.OnCraft("reroll");
                 return true;
             }
             case CraftAction.ForgeUnique:
@@ -132,6 +135,7 @@ public static class Crafting
                 data.Embers -= embers;
                 data.Inventory[invIndex] = unique;
                 message = $"熔铸成功：{unique.DisplayName}！";
+                Story.OnCraft("forge");
                 return true;
             }
         }
@@ -215,6 +219,7 @@ public static class Crafting
         data.Gems[gemId] = data.Gems[gemId] - 1;
         if (data.Gems[gemId] <= 0) data.Gems.Remove(gemId);
         message = $"将 {gem.Name} 镶嵌到 {item.DisplayName}（{item.Socketed.Count}/{item.SocketCount}）。";
+        Story.OnSocket(gemId);
         return true;
     }
 
@@ -343,6 +348,7 @@ public static class Crafting
         if (data.Inventory.Count < SaveData.InventorySize) data.Inventory.Add(result);
         else { message = "背包已满，无法获得合成结果"; return false; }
         message = $"{def.Name}：获得 {result.DisplayName}";
+        Story.OnCraft("cube");
         return true;
     }
 }

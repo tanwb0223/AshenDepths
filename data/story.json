@@ -1,0 +1,2790 @@
+{
+ "chapters": [
+  {
+   "id": 1,
+   "name": "守门之人",
+   "depthMin": 1,
+   "depthMax": 3,
+   "boss": "warden",
+   "intro": "你踏入了灰烬深渊。火在下面烧着。",
+   "outro": "warden_death_1"
+  },
+  {
+   "id": 2,
+   "name": "血肉之锁",
+   "depthMin": 4,
+   "depthMax": 6,
+   "boss": "butcher",
+   "intro": "你听见锁链在深处拖动的声音。",
+   "outro": "butcher_death_1"
+  },
+  {
+   "id": 3,
+   "name": "星辉与猎影",
+   "depthMin": 7,
+   "depthMax": 9,
+   "boss": "overlord",
+   "intro": "星辉在头顶碎裂成尘。",
+   "outro": "overlord_death_1"
+  },
+  {
+   "id": 4,
+   "name": "亡魂骑士",
+   "depthMin": 10,
+   "depthMax": 12,
+   "boss": "butcher",
+   "intro": "有人在你身后，轻轻念着誓词。",
+   "outro": "butcher2_death_1"
+  },
+  {
+   "id": 5,
+   "name": "灰烬之王",
+   "depthMin": 13,
+   "depthMax": 15,
+   "boss": "warden",
+   "intro": "火越来越亮了。它在等你。",
+   "outro": "ending_intro_1"
+  },
+  {
+   "id": 6,
+   "name": "余烬循环",
+   "depthMin": 16,
+   "depthMax": 0,
+   "boss": "",
+   "intro": "火还亮着。深渊没有尽头。",
+   "outro": ""
+  }
+ ],
+ "npcs": [
+  {
+   "id": "moen",
+   "name": "守火人·莫恩",
+   "title": "余烬营火的看守",
+   "sprite": "moen",
+   "slot": 0,
+   "chance": 1.0,
+   "depthMin": 1,
+   "depthMax": 0,
+   "chapters": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "classes": [],
+   "shop": null,
+   "greeting": [
+    {
+     "node": "moen_sq1_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_moen_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "moen_sq2_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_moen_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "moen_endless",
+     "when": {
+      "chapter": {
+       "min": 6
+      }
+     }
+    },
+    {
+     "node": "moen_intro_1",
+     "when": {
+      "flag": {
+       "id": "intro_seen",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "moen_mq5_offer",
+     "when": {
+      "quest": {
+       "id": "mq5",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "moen_mq2_offer",
+     "when": {
+      "quest": {
+       "id": "mq2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "moen_mq3_offer",
+     "when": {
+      "quest": {
+       "id": "mq3",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch1",
+     "when": {
+      "chapter": {
+       "min": 1,
+       "max": 1
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch2",
+     "when": {
+      "chapter": {
+       "min": 2,
+       "max": 2
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch3",
+     "when": {
+      "chapter": {
+       "min": 3,
+       "max": 3
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch4",
+     "when": {
+      "chapter": {
+       "min": 4,
+       "max": 4
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch5",
+     "when": {
+      "chapter": {
+       "min": 5,
+       "max": 5
+      }
+     }
+    },
+    {
+     "node": "moen_idle_ch1"
+    }
+   ]
+  },
+  {
+   "id": "pip",
+   "name": "拾灰商人·皮普",
+   "title": "什么都卖，除了良心",
+   "sprite": "pip",
+   "slot": 1,
+   "chance": 0.35,
+   "depthMin": 2,
+   "depthMax": 0,
+   "chapters": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "classes": [],
+   "shop": "pip",
+   "greeting": [
+    {
+     "node": "pip_sq1_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_pip_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "pip_sq2_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_pip_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "pip_sq3_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_pip_3",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "pip_sq4_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_pip_4",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "pip_intro",
+     "when": {
+      "flag": {
+       "id": "met_pip",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "pip_idle"
+    }
+   ]
+  },
+  {
+   "id": "greta",
+   "name": "灰烬铁匠·格蕾塔",
+   "title": "熔炉的女儿",
+   "sprite": "greta",
+   "slot": 1,
+   "chance": 0.4,
+   "depthMin": 4,
+   "depthMax": 0,
+   "chapters": [
+    2,
+    3,
+    4,
+    5,
+    6
+   ],
+   "classes": [],
+   "shop": null,
+   "greeting": [
+    {
+     "node": "greta_sq1_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_greta_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "greta_sq2_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_greta_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "greta_sq3_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_greta_3",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "greta_intro",
+     "when": {
+      "flag": {
+       "id": "met_greta",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "greta_idle"
+    }
+   ]
+  },
+  {
+   "id": "ithelryn",
+   "name": "星语者·伊瑟琳",
+   "title": "观星者",
+   "sprite": "ithelryn",
+   "slot": 1,
+   "chance": 0.45,
+   "depthMin": 7,
+   "depthMax": 0,
+   "chapters": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "classes": [
+    "mage"
+   ],
+   "shop": null,
+   "greeting": [
+    {
+     "node": "ith_cq1_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_mage_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "ith_cq2_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_mage_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "ith_intro",
+     "when": {
+      "flag": {
+       "id": "met_ith",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "ith_cq2_offer",
+     "when": {
+      "quest": {
+       "id": "cq_mage_2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "ith_cq1_offer",
+     "when": {
+      "quest": {
+       "id": "cq_mage_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "ith_idle"
+    }
+   ]
+  },
+  {
+   "id": "cass",
+   "name": "猎影者·卡珊",
+   "title": "送行者",
+   "sprite": "cass",
+   "slot": 1,
+   "chance": 0.45,
+   "depthMin": 7,
+   "depthMax": 0,
+   "chapters": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "classes": [
+    "hunter"
+   ],
+   "shop": null,
+   "greeting": [
+    {
+     "node": "cass_cq1_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_hunter_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "cass_cq2_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_hunter_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "cass_intro",
+     "when": {
+      "flag": {
+       "id": "met_cass",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "cass_cq2_offer",
+     "when": {
+      "quest": {
+       "id": "cq_hunter_2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "cass_cq1_offer",
+     "when": {
+      "quest": {
+       "id": "cq_hunter_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "cass_idle"
+    }
+   ]
+  },
+  {
+   "id": "seraphina",
+   "name": "亡魂骑士·塞拉菲娜",
+   "title": "最后的守誓者",
+   "sprite": "seraphina",
+   "slot": 0,
+   "chance": 1.0,
+   "depthMin": 10,
+   "depthMax": 0,
+   "chapters": [
+    4,
+    5,
+    6
+   ],
+   "classes": [],
+   "shop": null,
+   "greeting": [
+    {
+     "node": "sera_sq1_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_sera_1",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "sera_sq2_turnin",
+     "when": {
+      "quest": {
+       "id": "sq_sera_2",
+       "state": "ready"
+      }
+     }
+    },
+    {
+     "node": "sera_cq1_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_warrior_1",
+       "state": "ready"
+      },
+      "class": "warrior"
+     }
+    },
+    {
+     "node": "sera_cq2_turnin",
+     "when": {
+      "quest": {
+       "id": "cq_warrior_2",
+       "state": "ready"
+      },
+      "class": "warrior"
+     }
+    },
+    {
+     "node": "sera_intro",
+     "when": {
+      "flag": {
+       "id": "met_sera",
+       "not": true
+      }
+     }
+    },
+    {
+     "node": "sera_mq4_offer",
+     "when": {
+      "quest": {
+       "id": "mq4",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "node": "sera_idle"
+    }
+   ]
+  }
+ ],
+ "spawnRules": [
+  {
+   "chapterMin": 1,
+   "chapterMax": 1,
+   "main": "moen",
+   "wander": [
+    {
+     "npc": "pip",
+     "chance": 0.35,
+     "minDepth": 2
+    }
+   ]
+  },
+  {
+   "chapterMin": 2,
+   "chapterMax": 2,
+   "main": "moen",
+   "wander": [
+    {
+     "npc": "greta",
+     "chance": 0.4
+    },
+    {
+     "npc": "pip",
+     "chance": 0.35
+    }
+   ]
+  },
+  {
+   "chapterMin": 3,
+   "chapterMax": 3,
+   "main": "moen",
+   "wander": [
+    {
+     "npc": "@class",
+     "chance": 0.45
+    },
+    {
+     "npc": "greta",
+     "chance": 0.35
+    },
+    {
+     "npc": "pip",
+     "chance": 0.3
+    }
+   ]
+  },
+  {
+   "chapterMin": 4,
+   "chapterMax": 4,
+   "main": "seraphina",
+   "wander": [
+    {
+     "npc": "moen",
+     "chance": 0.5
+    },
+    {
+     "npc": "greta",
+     "chance": 0.3
+    },
+    {
+     "npc": "pip",
+     "chance": 0.25
+    }
+   ]
+  },
+  {
+   "chapterMin": 5,
+   "chapterMax": 5,
+   "main": "moen",
+   "wander": [
+    {
+     "npc": "seraphina",
+     "chance": 0.4
+    },
+    {
+     "npc": "greta",
+     "chance": 0.25
+    },
+    {
+     "npc": "pip",
+     "chance": 0.2
+    }
+   ]
+  },
+  {
+   "chapterMin": 6,
+   "chapterMax": 99,
+   "main": "moen",
+   "wander": [
+    {
+     "npc": "seraphina",
+     "chance": 0.4
+    },
+    {
+     "npc": "pip",
+     "chance": 0.25
+    },
+    {
+     "npc": "greta",
+     "chance": 0.25
+    }
+   ]
+  }
+ ],
+ "quests": [
+  {
+   "id": "mq0",
+   "name": "灰烬余温",
+   "type": "main",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 1,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "talk",
+     "desc": "与守火人莫恩交谈",
+     "target": "moen"
+    }
+   ],
+   "rewards": {},
+   "summary": "序章：营火旁醒来，听莫恩讲述深渊。",
+   "desc": "在营火旁醒来，与守火人莫恩交谈。",
+   "autoComplete": true
+  },
+  {
+   "id": "mq1",
+   "name": "守门之人",
+   "type": "main",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 1,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "boss",
+     "desc": "击败灰烬守望者",
+     "target": "warden",
+     "minDepth": 3
+    }
+   ],
+   "rewards": {
+    "xp": 120,
+    "gold": 120,
+    "embers": 30,
+    "items": [
+     {
+      "kind": "random",
+      "count": 1,
+      "rarity": "rare",
+      "ilvl": 4
+     }
+    ]
+   },
+   "summary": "第一章：守门之人。",
+   "desc": "击败第 3 层的灰烬守望者，打开通往深处的路。",
+   "autoComplete": true
+  },
+  {
+   "id": "mq2",
+   "name": "血肉之锁",
+   "type": "main",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 2,
+   "requires": [
+    "mq1"
+   ],
+   "objectives": [
+    {
+     "type": "boss",
+     "desc": "击败血肉屠夫",
+     "target": "butcher",
+     "minDepth": 6
+    }
+   ],
+   "rewards": {
+    "xp": 260,
+    "gold": 250,
+    "embers": 60,
+    "items": [
+     {
+      "kind": "random_unique",
+      "count": 1
+     }
+    ]
+   },
+   "summary": "第二章：血肉之锁。",
+   "desc": "击败第 6 层的血肉屠夫。",
+   "autoComplete": true
+  },
+  {
+   "id": "mq3",
+   "name": "星辉与猎影",
+   "type": "main",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 3,
+   "requires": [
+    "mq2"
+   ],
+   "objectives": [
+    {
+     "type": "boss",
+     "desc": "击败深渊领主",
+     "target": "overlord",
+     "minDepth": 9
+    }
+   ],
+   "rewards": {
+    "xp": 450,
+    "gold": 400,
+    "embers": 100,
+    "skillPoints": 1
+   },
+   "summary": "第三章：星辉与猎影。",
+   "desc": "击败第 9 层的深渊领主。",
+   "autoComplete": true
+  },
+  {
+   "id": "mq4",
+   "name": "亡魂骑士",
+   "type": "main",
+   "giver": "seraphina",
+   "turnin": "seraphina",
+   "chapter": 4,
+   "requires": [
+    "mq3"
+   ],
+   "objectives": [
+    {
+     "type": "boss",
+     "desc": "击败重铸的血肉屠夫",
+     "target": "butcher",
+     "minDepth": 12
+    }
+   ],
+   "rewards": {
+    "xp": 700,
+    "gold": 600,
+    "embers": 150,
+    "items": [
+     {
+      "kind": "random",
+      "count": 1,
+      "rarity": "rare",
+      "ilvl": 13
+     }
+    ]
+   },
+   "summary": "第四章：亡魂骑士。",
+   "desc": "击败第 12 层重铸的血肉之锁，完成塞拉菲娜的托付。",
+   "autoComplete": true
+  },
+  {
+   "id": "mq5",
+   "name": "灰烬之王",
+   "type": "main",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 5,
+   "requires": [
+    "mq4"
+   ],
+   "objectives": [
+    {
+     "type": "boss",
+     "desc": "击败第 15 层的灰烬守望者",
+     "target": "warden",
+     "minDepth": 15
+    }
+   ],
+   "rewards": {
+    "xp": 1200,
+    "gold": 1000,
+    "embers": 300
+   },
+   "summary": "第五章：灰烬之王。",
+   "desc": "抵达第 15 层，击败灰烬守望者，直面终局。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_pip_1",
+   "name": "皮普的订单",
+   "type": "side",
+   "giver": "pip",
+   "turnin": "pip",
+   "chapter": 1,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "kill",
+     "desc": "击杀任意怪物",
+     "target": "any",
+     "count": 25
+    }
+   ],
+   "rewards": {
+    "gold": 150,
+    "potions": 2
+   },
+   "summary": "皮普的订单：清掉 25 只怪。",
+   "desc": "清掉 25 只怪物。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_pip_2",
+   "name": "深渊见闻",
+   "type": "side",
+   "giver": "pip",
+   "turnin": "pip",
+   "chapter": 2,
+   "requires": [
+    "sq_pip_1"
+   ],
+   "objectives": [
+    {
+     "type": "kill",
+     "desc": "击杀精英怪",
+     "target": "elite",
+     "count": 4
+    }
+   ],
+   "rewards": {
+    "gold": 280,
+    "items": [
+     {
+      "kind": "random",
+      "count": 1,
+      "rarity": "rare"
+     }
+    ]
+   },
+   "summary": "深渊见闻：放倒 4 只精英。",
+   "desc": "放倒 4 只精英怪。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_pip_3",
+   "name": "灰烬里的好货",
+   "type": "side",
+   "giver": "pip",
+   "turnin": "pip",
+   "chapter": 3,
+   "requires": [
+    "sq_pip_2"
+   ],
+   "objectives": [
+    {
+     "type": "equip",
+     "desc": "同时装备 3 件稀有或独特装备",
+     "count": 3,
+     "rarity": "rare"
+    }
+   ],
+   "rewards": {
+    "gold": 350,
+    "items": [
+     {
+      "kind": "random",
+      "count": 1,
+      "rarity": "rare",
+      "depthOffset": 1
+     }
+    ]
+   },
+   "summary": "灰烬里的好货：穿 3 件稀有。",
+   "desc": "同时装备 3 件稀有或独特装备。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_pip_4",
+   "name": "赌一把",
+   "type": "side",
+   "giver": "pip",
+   "turnin": "pip",
+   "chapter": 2,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "shop_buy",
+     "desc": "在皮普处购买 3 次",
+     "target": "pip",
+     "count": 3
+    }
+   ],
+   "rewards": {
+    "items": [
+     {
+      "kind": "random_unique",
+      "count": 1
+     }
+    ]
+   },
+   "summary": "赌一把：买 3 次换一件压箱底宝贝。",
+   "desc": "在皮普处购买 3 次商品。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_greta_1",
+   "name": "熔炉之心",
+   "type": "side",
+   "giver": "greta",
+   "turnin": "greta",
+   "chapter": 2,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "craft",
+     "desc": "完成任意锻造 3 次",
+     "count": 3
+    }
+   ],
+   "rewards": {
+    "gold": 150,
+    "embers": 80
+   },
+   "summary": "熔炉之心：做 3 次锻造。",
+   "desc": "完成 3 次锻造动作。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_greta_2",
+   "name": "镶嵌之道",
+   "type": "side",
+   "giver": "greta",
+   "turnin": "greta",
+   "chapter": 2,
+   "requires": [
+    "sq_greta_1"
+   ],
+   "objectives": [
+    {
+     "type": "socket",
+     "desc": "成功镶嵌 2 颗宝石",
+     "count": 2
+    }
+   ],
+   "rewards": {
+    "gold": 250,
+    "embers": 100
+   },
+   "summary": "镶嵌之道：镶 2 颗宝石。",
+   "desc": "成功镶嵌 2 颗宝石。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_greta_3",
+   "name": "炉火纯青",
+   "type": "side",
+   "giver": "greta",
+   "turnin": "greta",
+   "chapter": 3,
+   "requires": [
+    "sq_greta_2"
+   ],
+   "objectives": [
+    {
+     "type": "craft",
+     "desc": "完成 8 次锻造",
+     "count": 8
+    }
+   ],
+   "rewards": {
+    "gold": 300,
+    "embers": 150
+   },
+   "summary": "炉火纯青：再做 8 次锻造。",
+   "desc": "接取后累计完成 8 次锻造。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_moen_1",
+   "name": "余烬的记忆",
+   "type": "side",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 2,
+   "requires": [
+    "mq1"
+   ],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 4 层",
+     "target": "4"
+    }
+   ],
+   "rewards": {
+    "xp": 100,
+    "gold": 100
+   },
+   "summary": "余烬的记忆：去第 4 层看看。",
+   "desc": "抵达第 4 层。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_moen_2",
+   "name": "深渊的耳语",
+   "type": "side",
+   "giver": "moen",
+   "turnin": "moen",
+   "chapter": 3,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 7 层",
+     "target": "7"
+    }
+   ],
+   "rewards": {
+    "xp": 200,
+    "potions": 1
+   },
+   "summary": "深渊的耳语：去第 7 层听听。",
+   "desc": "抵达第 7 层。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_sera_1",
+   "name": "未竟之誓",
+   "type": "side",
+   "giver": "seraphina",
+   "turnin": "seraphina",
+   "chapter": 4,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "kill",
+     "desc": "击杀 4 只精英",
+     "target": "elite",
+     "count": 4
+    }
+   ],
+   "rewards": {
+    "xp": 300,
+    "embers": 60
+   },
+   "summary": "未竟之誓：送走 4 只精英。",
+   "desc": "送走 4 只精英。",
+   "autoComplete": false
+  },
+  {
+   "id": "sq_sera_2",
+   "name": "安魂",
+   "type": "side",
+   "giver": "seraphina",
+   "turnin": "seraphina",
+   "chapter": 5,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 15 层",
+     "target": "15"
+    }
+   ],
+   "rewards": {
+    "xp": 500,
+    "embers": 100
+   },
+   "summary": "安魂：抵达第 15 层。",
+   "desc": "抵达第 15 层。",
+   "autoComplete": false
+  },
+  {
+   "id": "cq_warrior_1",
+   "name": "不灭战魂·试炼",
+   "type": "class",
+   "giver": "seraphina",
+   "turnin": "seraphina",
+   "chapter": 4,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "kill",
+     "desc": "击杀 3 只精英",
+     "target": "elite",
+     "count": 3
+    }
+   ],
+   "rewards": {
+    "xp": 350,
+    "embers": 80
+   },
+   "summary": "不灭战魂·试炼：放倒 3 只精英。",
+   "desc": "放倒 3 只精英。",
+   "autoComplete": false,
+   "classReq": "warrior"
+  },
+  {
+   "id": "cq_warrior_2",
+   "name": "不灭战魂·守誓",
+   "type": "class",
+   "giver": "seraphina",
+   "turnin": "seraphina",
+   "chapter": 4,
+   "requires": [
+    "cq_warrior_1"
+   ],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 10 层",
+     "target": "10"
+    }
+   ],
+   "rewards": {
+    "uniques": [
+     "oathkeeper",
+     "set_war_helm"
+    ]
+   },
+   "summary": "不灭战魂·守誓：抵达第 10 层。",
+   "desc": "抵达第 10 层。",
+   "autoComplete": false,
+   "classReq": "warrior"
+  },
+  {
+   "id": "cq_mage_1",
+   "name": "星辉秘仪·观星",
+   "type": "class",
+   "giver": "ithelryn",
+   "turnin": "ithelryn",
+   "chapter": 3,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "skill",
+     "desc": "任意本系主动技能达到 6 级",
+     "target": "any_tree",
+     "count": 6,
+     "tree": "fire,lightning,cold"
+    }
+   ],
+   "rewards": {
+    "xp": 350,
+    "embers": 80
+   },
+   "summary": "星辉秘仪·观星：一系法术练到第六重。",
+   "desc": "任意火/冰/雷主动技能达到 6 级。",
+   "autoComplete": false,
+   "classReq": "mage"
+  },
+  {
+   "id": "cq_mage_2",
+   "name": "星辉秘仪·炉心",
+   "type": "class",
+   "giver": "ithelryn",
+   "turnin": "ithelryn",
+   "chapter": 3,
+   "requires": [
+    "cq_mage_1"
+   ],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 10 层",
+     "target": "10"
+    }
+   ],
+   "rewards": {
+    "uniques": [
+     "flameborn",
+     "set_mage_robe"
+    ]
+   },
+   "summary": "星辉秘仪·炉心：抵达第 10 层。",
+   "desc": "抵达第 10 层。",
+   "autoComplete": false,
+   "classReq": "mage"
+  },
+  {
+   "id": "cq_hunter_1",
+   "name": "猎影之誓·送行",
+   "type": "class",
+   "giver": "cass",
+   "turnin": "cass",
+   "chapter": 3,
+   "requires": [],
+   "objectives": [
+    {
+     "type": "kill",
+     "desc": "击杀任意怪物 30 只",
+     "target": "any",
+     "count": 30
+    }
+   ],
+   "rewards": {
+    "xp": 350,
+    "embers": 80
+   },
+   "summary": "猎影之誓·送行：击杀 30 只。",
+   "desc": "击杀 30 只怪物。",
+   "autoComplete": false,
+   "classReq": "hunter"
+  },
+  {
+   "id": "cq_hunter_2",
+   "name": "猎影之誓·无声",
+   "type": "class",
+   "giver": "cass",
+   "turnin": "cass",
+   "chapter": 3,
+   "requires": [
+    "cq_hunter_1"
+   ],
+   "objectives": [
+    {
+     "type": "depth",
+     "desc": "抵达第 10 层",
+     "target": "10"
+    }
+   ],
+   "rewards": {
+    "uniques": [
+     "windwhisper",
+     "set_hunter_armor"
+    ]
+   },
+   "summary": "猎影之誓·无声：抵达第 10 层。",
+   "desc": "抵达第 10 层。",
+   "autoComplete": false,
+   "classReq": "hunter"
+  }
+ ],
+ "shops": {
+  "pip": {
+   "id": "pip",
+   "name": "皮普的货摊",
+   "refreshCost": 25,
+   "items": [
+    {
+     "id": "potion",
+     "name": "生命药水",
+     "desc": "药水 +1",
+     "price": 30,
+     "kind": "potion"
+    },
+    {
+     "id": "ember_pack",
+     "name": "灰烬包",
+     "desc": "灰烬 +25",
+     "price": 120,
+     "kind": "embers",
+     "amount": 25
+    },
+    {
+     "id": "magic_item",
+     "name": "随机魔法装备",
+     "desc": "1 件魔法装备（深度+1）",
+     "price": 90,
+     "kind": "item",
+     "rarity": "magic",
+     "depthOffset": 1
+    },
+    {
+     "id": "rare_item",
+     "name": "随机稀有装备",
+     "desc": "1 件稀有装备（深度+2）",
+     "price": 220,
+     "kind": "item",
+     "rarity": "rare",
+     "depthOffset": 2
+    }
+   ]
+  }
+ },
+ "dialogues": {
+  "moen_intro_1": {
+   "speaker": "moen",
+   "text": "（营火噼啪作响。披灰斗篷的老人没有抬头，只往火里添了一截骨头。）又醒了一个。……别急着谢我，火只认得两种人：还没死透的，和不肯死透的。",
+   "options": [
+    {
+     "text": "这里是什么地方？",
+     "next": "moen_intro_where"
+    },
+    {
+     "text": "我该做什么？",
+     "next": "moen_intro_what"
+    },
+    {
+     "text": "（沉默地环顾四周）",
+     "next": "moen_intro_silent"
+    }
+   ]
+  },
+  "moen_intro_where": {
+   "speaker": "moen",
+   "text": "这里是灰烬深渊。它一直在烧，从没熄过。你脚下每一层，都是它烧过的记忆。",
+   "next": "moen_intro_2"
+  },
+  "moen_intro_what": {
+   "speaker": "moen",
+   "text": "往下走。走到第三层，把那扇门的守望者叫醒。它醒了，路才会开。",
+   "next": "moen_intro_2"
+  },
+  "moen_intro_silent": {
+   "speaker": "",
+   "text": "（火光照亮了一小片石壁，上面刻满了名字，大多已经磨平。）",
+   "next": "moen_intro_2"
+  },
+  "moen_intro_2": {
+   "speaker": "moen",
+   "text": "别盯着那些名字看。看久了，它们会记住你。……去吧。记住，火只认得两种人——别做第一种。",
+   "next": "moen_intro_accept"
+  },
+  "moen_intro_accept": {
+   "speaker": "moen",
+   "text": "（老人把一截还温着的木炭拨到你脚边。）拿着这个。路上用得着。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "mq1"
+    },
+    {
+     "type": "set_flag",
+     "id": "intro_seen"
+    }
+   ]
+  },
+  "moen_mq2_offer": {
+   "speaker": "moen",
+   "text": "第三层的锁断了。……你听见了吗？更深处的呼吸变重了。",
+   "options": [
+    {
+     "text": "下一道锁在哪？",
+     "next": "moen_mq2_accept"
+    },
+    {
+     "text": "我先歇口气。"
+    }
+   ]
+  },
+  "moen_mq2_accept": {
+   "speaker": "moen",
+   "text": "第六层，血肉屠夫。它曾是我们当中最怕疼的一个。……现在它不知道疼了。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "mq2"
+    }
+   ]
+  },
+  "moen_mq3_offer": {
+   "speaker": "moen",
+   "text": "第六层的锁也断了。可熔炉没有凉，反而更旺了。",
+   "options": [
+    {
+     "text": "深渊到底是什么？",
+     "next": "moen_mq3_accept"
+    },
+    {
+     "text": "再等等。"
+    }
+   ]
+  },
+  "moen_mq3_accept": {
+   "speaker": "moen",
+   "text": "我早该想到的。锁不是用来封火的，是用来添柴的。……第九层，深渊领主。去把它放倒。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "mq3"
+    }
+   ]
+  },
+  "moen_mq5_offer": {
+   "speaker": "moen",
+   "text": "她走了？……嗯。誓言了了，她终于可以睡了。",
+   "options": [
+    {
+     "text": "你呢？",
+     "next": "moen_mq5_offer_b"
+    },
+    {
+     "text": "（沉默）",
+     "next": "moen_mq5_offer_b"
+    }
+   ]
+  },
+  "moen_mq5_offer_b": {
+   "speaker": "moen",
+   "text": "我？我还有最后一件事没做完。……去第十五层。那里有团火，烧了很久很久。",
+   "options": [
+    {
+     "text": "最后一件事是什么？",
+     "next": "moen_mq5_accept"
+    },
+    {
+     "text": "我这就去。",
+     "next": "moen_mq5_accept"
+    }
+   ]
+  },
+  "moen_mq5_accept": {
+   "speaker": "moen",
+   "text": "替我看看，它到底是谁点的。……去吧，我在这儿等你。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "mq5"
+    }
+   ]
+  },
+  "moen_idle_ch1": {
+   "speaker": "moen",
+   "text": "第三层，守望者。别让它等太久。",
+   "options": [
+    {
+     "text": "有什么我能帮的？",
+     "next": "moen_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "moen_idle_ch2": {
+   "speaker": "moen",
+   "text": "第二道锁在第六层。它以前是个屠夫，现在只认得血肉。",
+   "options": [
+    {
+     "text": "有什么我能帮的？",
+     "next": "moen_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "你以前是谁？",
+     "next": "moen_chat_past"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "moen_idle_ch3": {
+   "speaker": "moen",
+   "text": "第九层。那东西没有脸，也没有名字。别听它说话。",
+   "options": [
+    {
+     "text": "有什么我能帮的？",
+     "next": "moen_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "你以前是谁？",
+     "next": "moen_chat_past"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "moen_idle_ch4": {
+   "speaker": "moen",
+   "text": "塞拉菲娜会告诉你剩下的。……她比我诚实。",
+   "options": [
+    {
+     "text": "有什么我能帮的？",
+     "next": "moen_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "你以前是谁？",
+     "next": "moen_chat_past"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "moen_idle_ch5": {
+   "speaker": "moen",
+   "text": "第十五层。火最亮的地方。……去吧，我在这儿等你。",
+   "options": [
+    {
+     "text": "有什么我能帮的？",
+     "next": "moen_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "你以前是谁？",
+     "next": "moen_chat_past"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "moen_jobs": {
+   "speaker": "moen",
+   "text": "……也好。火边正缺个帮手。",
+   "options": [
+    {
+     "text": "余烬的记忆：去第 4 层看看",
+     "next": "moen_sq1_offer",
+     "when": {
+      "quest": {
+       "id": "sq_moen_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "深渊的耳语：去第 7 层听听",
+     "next": "moen_sq2_offer",
+     "when": {
+      "quest": {
+       "id": "sq_moen_2",
+       "state": "available"
+      }
+     }
+    }
+   ]
+  },
+  "moen_endless": {
+   "speaker": "moen",
+   "text": "火还亮着。……你又回来了。要再往下走吗？",
+   "options": [
+    {
+     "text": "继续深入"
+    },
+    {
+     "text": "（在火边坐一会儿）",
+     "next": "moen_endless_rest"
+    },
+    {
+     "text": "你以前是谁？",
+     "next": "moen_chat_past"
+    }
+   ]
+  },
+  "moen_endless_rest": {
+   "speaker": "",
+   "text": "（你在火边坐下了。老人没有说话，只是把火拨得更旺了一些。）"
+  },
+  "moen_chat_past": {
+   "speaker": "moen",
+   "text": "我以前是谁不重要。重要的是，我还在添柴。……去吧，别让我这把老骨头白等。",
+   "once": true
+  },
+  "moen_sq1_offer": {
+   "speaker": "moen",
+   "text": "有件小事。第四层往下，火的味道不一样。替我去看一眼，回来告诉我。",
+   "options": [
+    {
+     "text": "我答应你。",
+     "next": "moen_sq1_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "moen_sq1_accept": {
+   "speaker": "moen",
+   "text": "不用特意做什么，走下去就行。到了第四层，你自然就明白了。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_moen_1"
+    }
+   ]
+  },
+  "moen_sq1_turnin": {
+   "speaker": "moen",
+   "text": "到了？……嗯，你身上有第四层的灰。说说看，火是什么味道？",
+   "options": [
+    {
+     "text": "像烧过的骨头。",
+     "next": "moen_sq1_done"
+    },
+    {
+     "text": "像有人在哭。",
+     "next": "moen_sq1_done"
+    }
+   ]
+  },
+  "moen_sq1_done": {
+   "speaker": "moen",
+   "text": "都对。……那是它还记得自己烧过什么。拿着，这是你应得的。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_moen_1"
+    }
+   ]
+  },
+  "moen_sq2_offer": {
+   "speaker": "moen",
+   "text": "第七层往下，火的味道变了。替我去听一听，那边有什么在说话。",
+   "options": [
+    {
+     "text": "我去听听。",
+     "next": "moen_sq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "moen_sq2_accept": {
+   "speaker": "moen",
+   "text": "听到了什么，回来告诉我。别搭话。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_moen_2"
+    }
+   ]
+  },
+  "moen_sq2_turnin": {
+   "speaker": "moen",
+   "text": "你听到了？……嗯。那不是风。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_moen_2"
+    }
+   ]
+  },
+  "pip_intro": {
+   "speaker": "pip",
+   "text": "嘿！活的！……我是说，还会说话的。我叫皮普，什么都卖。",
+   "options": [
+    {
+     "text": "看看你的货",
+     "actions": [
+      {
+       "type": "open_shop",
+       "npc": "pip"
+      }
+     ]
+    },
+    {
+     "text": "有什么活儿？",
+     "next": "pip_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "（离开）"
+    }
+   ],
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "met_pip"
+    }
+   ]
+  },
+  "pip_idle": {
+   "speaker": "pip",
+   "text": "灰烬里什么都有，只要你肯翻。今天想翻点什么？",
+   "options": [
+    {
+     "text": "看看你的货",
+     "actions": [
+      {
+       "type": "open_shop",
+       "npc": "pip"
+      }
+     ]
+    },
+    {
+     "text": "有什么活儿？",
+     "next": "pip_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "聊两句",
+     "next": "pip_chat"
+    }
+   ]
+  },
+  "pip_chat": {
+   "speaker": "pip",
+   "text": "听说深渊底下是座大熔炉？我只关心它会不会把我的货烤糊。",
+   "next": "pip_idle"
+  },
+  "pip_jobs": {
+   "speaker": "pip",
+   "text": "我这儿有几桩买卖，你挑一个。",
+   "options": [
+    {
+     "text": "皮普的订单：清掉 25 只怪",
+     "next": "pip_sq1_offer",
+     "when": {
+      "quest": {
+       "id": "sq_pip_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "赌一把：在我这儿买 3 次",
+     "next": "pip_sq4_offer",
+     "when": {
+      "quest": {
+       "id": "sq_pip_4",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "深渊见闻：放倒 4 只精英",
+     "next": "pip_sq2_offer",
+     "when": {
+      "quest": {
+       "id": "sq_pip_2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "灰烬里的好货：穿 3 件稀有",
+     "next": "pip_sq3_offer",
+     "when": {
+      "quest": {
+       "id": "sq_pip_3",
+       "state": "available"
+      }
+     }
+    }
+   ]
+  },
+  "pip_sq1_offer": {
+   "speaker": "pip",
+   "text": "清掉二十五只不长眼的。报酬好说，皮普从不赖账。",
+   "options": [
+    {
+     "text": "我接了。",
+     "next": "pip_sq1_accept"
+    },
+    {
+     "text": "再想想。"
+    }
+   ]
+  },
+  "pip_sq1_accept": {
+   "speaker": "pip",
+   "text": "爽快！记住，二十五只，一只都不能少。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_pip_1"
+    }
+   ]
+  },
+  "pip_sq1_turnin": {
+   "speaker": "pip",
+   "text": "好家伙，真利索。喏，你的份，数数看。",
+   "next": "pip_sq1_done",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_pip_1"
+    }
+   ]
+  },
+  "pip_sq1_done": {
+   "speaker": "pip",
+   "text": "以后有这种活儿，我还找你。……要是你能活着回来的话。"
+  },
+  "pip_sq2_offer": {
+   "speaker": "pip",
+   "text": "那些发光的大家伙，身上好东西多。替我放倒四只，我出双倍。",
+   "options": [
+    {
+     "text": "交给我。",
+     "next": "pip_sq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "pip_sq2_accept": {
+   "speaker": "pip",
+   "text": "四只精英，多一只算你送我的。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_pip_2"
+    }
+   ]
+  },
+  "pip_sq2_turnin": {
+   "speaker": "pip",
+   "text": "四只！我看看……嗯，货真价实。这单值了。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_pip_2"
+    }
+   ]
+  },
+  "pip_sq3_offer": {
+   "speaker": "pip",
+   "text": "穿三件像样的货给我瞧瞧。稀有的、独特的都行——穿在身上才算数。",
+   "options": [
+    {
+     "text": "这有何难。",
+     "next": "pip_sq3_accept"
+    },
+    {
+     "text": "回头再说。"
+    }
+   ]
+  },
+  "pip_sq3_accept": {
+   "speaker": "pip",
+   "text": "记住，得穿在身上，锁在包里可不算。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_pip_3"
+    }
+   ]
+  },
+  "pip_sq3_turnin": {
+   "speaker": "pip",
+   "text": "哟，这一身……看着就值钱。行，眼光不错。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_pip_3"
+    }
+   ]
+  },
+  "pip_sq4_offer": {
+   "speaker": "pip",
+   "text": "敢不敢赌一把？在我这儿买三次东西，我送你一件压箱底的宝贝。",
+   "options": [
+    {
+     "text": "赌了。",
+     "next": "pip_sq4_accept"
+    },
+    {
+     "text": "不赌。"
+    }
+   ]
+  },
+  "pip_sq4_accept": {
+   "speaker": "pip",
+   "text": "爽快！买什么都算，三次。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_pip_4"
+    }
+   ]
+  },
+  "pip_sq4_turnin": {
+   "speaker": "pip",
+   "text": "三次！说话算话。喏，压箱底的，归你了。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_pip_4"
+    }
+   ]
+  },
+  "greta_intro": {
+   "speaker": "greta",
+   "text": "别碰那把锤子。……哦，新来的。要打铁，还是只是来取暖？",
+   "options": [
+    {
+     "text": "借你的熔炉一用",
+     "actions": [
+      {
+       "type": "open_craft"
+      }
+     ]
+    },
+    {
+     "text": "有什么我能帮的？",
+     "next": "greta_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "只是路过",
+     "next": "greta_intro_b"
+    }
+   ],
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "met_greta"
+    }
+   ]
+  },
+  "greta_intro_b": {
+   "speaker": "greta",
+   "text": "路过也好。炉子还热着，正缺个帮手。"
+  },
+  "greta_idle": {
+   "speaker": "greta",
+   "text": "每一撮灰都曾是一个名字。别浪费它们。",
+   "options": [
+    {
+     "text": "借你的熔炉一用",
+     "actions": [
+      {
+       "type": "open_craft"
+      }
+     ]
+    },
+    {
+     "text": "有什么我能帮的？",
+     "next": "greta_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "greta_jobs": {
+   "speaker": "greta",
+   "text": "炉子还热着。要搭把手吗？",
+   "options": [
+    {
+     "text": "熔炉之心：做 3 次锻造",
+     "next": "greta_sq1_offer",
+     "when": {
+      "quest": {
+       "id": "sq_greta_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "镶嵌之道：镶 2 颗宝石",
+     "next": "greta_sq2_offer",
+     "when": {
+      "quest": {
+       "id": "sq_greta_2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "炉火纯青：再做 8 次锻造",
+     "next": "greta_sq3_offer",
+     "when": {
+      "quest": {
+       "id": "sq_greta_3",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "返回",
+     "next": "greta_idle"
+    }
+   ]
+  },
+  "greta_sq1_offer": {
+   "speaker": "greta",
+   "text": "帮我把熔炉喂饱。分解、升级、重铸、熔铸——做上三次，随你挑哪样。",
+   "options": [
+    {
+     "text": "交给我。",
+     "next": "greta_sq1_accept"
+    },
+    {
+     "text": "回头再说。"
+    }
+   ]
+  },
+  "greta_sq1_accept": {
+   "speaker": "greta",
+   "text": "灰烬不骗人。你往里添多少，它就还你多少。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_greta_1"
+    }
+   ]
+  },
+  "greta_sq1_turnin": {
+   "speaker": "greta",
+   "text": "炉火稳了。……手艺不错。拿着，这是工钱。",
+   "next": "greta_sq1_done",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_greta_1"
+    }
+   ]
+  },
+  "greta_sq1_done": {
+   "speaker": "greta",
+   "text": "还有件事。你要是手里有宝石，往装备上镶两颗给我看看。",
+   "options": [
+    {
+     "text": "行。",
+     "next": "greta_sq2_accept"
+    },
+    {
+     "text": "再说吧。"
+    }
+   ]
+  },
+  "greta_sq2_offer": {
+   "speaker": "greta",
+   "text": "宝石不是装饰。镶对了地方，铁会记住它的脾气。去镶两颗。",
+   "options": [
+    {
+     "text": "我试试。",
+     "next": "greta_sq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "greta_sq2_accept": {
+   "speaker": "greta",
+   "text": "别镶歪了。歪了，铁会记仇。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_greta_2"
+    }
+   ]
+  },
+  "greta_sq2_turnin": {
+   "speaker": "greta",
+   "text": "嗯……镶得不错。铁没吭声，就是认了。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_greta_2"
+    }
+   ]
+  },
+  "greta_sq3_offer": {
+   "speaker": "greta",
+   "text": "炉子还没喂饱。再做八次——分解、升级、重铸、熔铸，随你。",
+   "options": [
+    {
+     "text": "包在我身上。",
+     "next": "greta_sq3_accept"
+    },
+    {
+     "text": "回头再说。"
+    }
+   ]
+  },
+  "greta_sq3_accept": {
+   "speaker": "greta",
+   "text": "炉火纯青，靠的就是火候。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_greta_3"
+    }
+   ]
+  },
+  "greta_sq3_turnin": {
+   "speaker": "greta",
+   "text": "成了。这炉火，终于有了点当年的样子。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_greta_3"
+    }
+   ]
+  },
+  "ith_intro": {
+   "speaker": "ithelryn",
+   "text": "你身上的星辉还没散尽。……坐吧，炉膛很暖。",
+   "options": [
+    {
+     "text": "这里是地狱吗？",
+     "next": "ith_intro_b"
+    },
+    {
+     "text": "你是谁？",
+     "next": "ith_intro_b"
+    }
+   ],
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "met_ith"
+    }
+   ]
+  },
+  "ith_intro_b": {
+   "speaker": "ithelryn",
+   "text": "他们管这里叫地狱。不对。地狱不烧东西，熔炉才烧。……我想知道，是谁点的火，又是为谁烧的。",
+   "options": [
+    {
+     "text": "我能做什么？",
+     "next": "ith_cq1_offer"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "ith_idle": {
+   "speaker": "ithelryn",
+   "text": "星轨向下，火也向下。它们迟早会在同一个地方碰头。",
+   "options": [
+    {
+     "text": "有什么我能做的？",
+     "next": "ith_cq1_offer",
+     "when": {
+      "quest": {
+       "id": "cq_mage_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "离开"
+    }
+   ]
+  },
+  "ith_cq1_offer": {
+   "speaker": "ithelryn",
+   "text": "把你最拿手的一系法术，练到第六重。让我看看星辉够不够亮。",
+   "options": [
+    {
+     "text": "好。",
+     "next": "ith_cq1_accept"
+    },
+    {
+     "text": "再等等。"
+    }
+   ]
+  },
+  "ith_cq1_accept": {
+   "speaker": "ithelryn",
+   "text": "火、冰、雷，随你挑。炉子不挑食。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_mage_1"
+    }
+   ]
+  },
+  "ith_cq1_turnin": {
+   "speaker": "ithelryn",
+   "text": "星辉够亮了。……你听见炉膛里的回声了吗？它在学你说话。",
+   "next": "ith_cq1_done",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_mage_1"
+    }
+   ]
+  },
+  "ith_cq1_done": {
+   "speaker": "ithelryn",
+   "text": "再往下走十层。到了那儿，你会明白我为什么盯着这团火看。"
+  },
+  "ith_cq2_offer": {
+   "speaker": "ithelryn",
+   "text": "到第十层去。站在熔炉边上，替我看一眼它的心。",
+   "options": [
+    {
+     "text": "我去。",
+     "next": "ith_cq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "ith_cq2_accept": {
+   "speaker": "ithelryn",
+   "text": "记住，别靠太近。好奇心会烫伤人。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_mage_2"
+    }
+   ]
+  },
+  "ith_cq2_turnin": {
+   "speaker": "ithelryn",
+   "text": "你看到了。……炉心不是火，是有人在里面。谢谢你替我确认。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_mage_2"
+    }
+   ]
+  },
+  "cass_intro": {
+   "speaker": "cass",
+   "text": "脚步放轻。这里的死人耳朵很灵。",
+   "options": [
+    {
+     "text": "你是猎影者？",
+     "next": "cass_intro_b"
+    },
+    {
+     "text": "（点头）",
+     "next": "cass_intro_b"
+    }
+   ],
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "met_cass"
+    }
+   ]
+  },
+  "cass_intro_b": {
+   "speaker": "cass",
+   "text": "曾经是。现在只是个替死人记账的。……账本上还有几笔没清。",
+   "options": [
+    {
+     "text": "我帮你清。",
+     "next": "cass_cq1_offer"
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "cass_idle": {
+   "speaker": "cass",
+   "text": "死人就该闭嘴。灰烬不该说话。……你听见什么了？",
+   "options": [
+    {
+     "text": "有什么我能做的？",
+     "next": "cass_cq1_offer",
+     "when": {
+      "quest": {
+       "id": "cq_hunter_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "离开"
+    }
+   ]
+  },
+  "cass_cq1_offer": {
+   "speaker": "cass",
+   "text": "三十只。用你的弓，你的矛，随便什么。让它们安静下来。",
+   "options": [
+    {
+     "text": "交给我。",
+     "next": "cass_cq1_accept"
+    },
+    {
+     "text": "再想想。"
+    }
+   ]
+  },
+  "cass_cq1_accept": {
+   "speaker": "cass",
+   "text": "别数错。多一只，账本上就多一行。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_hunter_1"
+    }
+   ]
+  },
+  "cass_cq1_turnin": {
+   "speaker": "cass",
+   "text": "安静了。……手艺没生疏。",
+   "next": "cass_cq1_done",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_hunter_1"
+    }
+   ]
+  },
+  "cass_cq1_done": {
+   "speaker": "cass",
+   "text": "再往下走十层。到了那儿，替我看一眼那些不肯闭嘴的东西。"
+  },
+  "cass_cq2_offer": {
+   "speaker": "cass",
+   "text": "第十层。到那儿去，看看它们到底在念什么。",
+   "options": [
+    {
+     "text": "我去。",
+     "next": "cass_cq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "cass_cq2_accept": {
+   "speaker": "cass",
+   "text": "别搭话。它们最会骗人。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_hunter_2"
+    }
+   ]
+  },
+  "cass_cq2_turnin": {
+   "speaker": "cass",
+   "text": "嗯。……你听见了，对吧？那不是遗言，是有人在数数。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_hunter_2"
+    }
+   ]
+  },
+  "sera_intro": {
+   "speaker": "seraphina",
+   "text": "站住。……你身上有守望者的灰。",
+   "options": [
+    {
+     "text": "你认识它？",
+     "next": "sera_intro_b"
+    },
+    {
+     "text": "（握紧武器）",
+     "next": "sera_intro_b"
+    }
+   ],
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "met_sera"
+    }
+   ]
+  },
+  "sera_intro_b": {
+   "speaker": "seraphina",
+   "text": "我曾是守望者的一员。我们发誓守门，直到火熄。可火没有熄，誓言却先烂了。",
+   "options": [
+    {
+     "text": "第十二层有什么？",
+     "next": "sera_mq4_offer",
+     "when": {
+      "quest": {
+       "id": "mq4",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "sera_idle": {
+   "speaker": "seraphina",
+   "text": "誓词我还记得。……只是念它的人越来越少了。",
+   "options": [
+    {
+     "text": "聊聊守望者",
+     "next": "sera_chat_oath"
+    },
+    {
+     "text": "有什么我能做的？",
+     "next": "sera_jobs",
+     "when": {
+      "quest": {
+       "any": true,
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "（离开）"
+    }
+   ]
+  },
+  "sera_jobs": {
+   "speaker": "seraphina",
+   "text": "……也好。让我看看你值不值得托付。",
+   "options": [
+    {
+     "text": "未竟之誓：送走 4 只精英",
+     "next": "sera_sq1_offer",
+     "when": {
+      "quest": {
+       "id": "sq_sera_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "安魂：抵达第 15 层",
+     "next": "sera_sq2_offer",
+     "when": {
+      "quest": {
+       "id": "sq_sera_2",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "不灭战魂·试炼：放倒 3 只精英",
+     "next": "sera_cq1_offer",
+     "when": {
+      "quest": {
+       "id": "cq_warrior_1",
+       "state": "available"
+      }
+     }
+    },
+    {
+     "text": "不灭战魂·守誓：抵达第 10 层",
+     "next": "sera_cq2_offer",
+     "when": {
+      "quest": {
+       "id": "cq_warrior_2",
+       "state": "available"
+      }
+     }
+    }
+   ]
+  },
+  "sera_chat_oath": {
+   "speaker": "seraphina",
+   "text": "守望者从不闭眼。可我们守的那扇门，早就从里面烧穿了。……你杀的每一个守望者，都是我的兄弟。也是我。",
+   "once": true
+  },
+  "sera_mq4_offer": {
+   "speaker": "seraphina",
+   "text": "第十二层。那东西被重新缝好了，又站了起来。……去把它放倒，别让它再站起来第三次。",
+   "options": [
+    {
+     "text": "我明白了。",
+     "next": "sera_mq4_accept"
+    },
+    {
+     "text": "稍等。"
+    }
+   ]
+  },
+  "sera_mq4_accept": {
+   "speaker": "seraphina",
+   "text": "它倒下的时候，替我告诉它：誓词已经念完了。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "mq4"
+    }
+   ]
+  },
+  "sera_sq1_offer": {
+   "speaker": "seraphina",
+   "text": "这里有些东西死而不僵。替我送走四只，别让它们再爬起来。",
+   "options": [
+    {
+     "text": "交给我。",
+     "next": "sera_sq1_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "sera_sq1_accept": {
+   "speaker": "seraphina",
+   "text": "记住，是送走，不是杀。它们早就不算活着了。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_sera_1"
+    }
+   ]
+  },
+  "sera_sq1_turnin": {
+   "speaker": "seraphina",
+   "text": "安静了。……替他们谢谢你。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_sera_1"
+    }
+   ]
+  },
+  "sera_sq2_offer": {
+   "speaker": "seraphina",
+   "text": "第十五层。到那儿去，替我看看那团火到底是谁点的。",
+   "options": [
+    {
+     "text": "我会去的。",
+     "next": "sera_sq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "sera_sq2_accept": {
+   "speaker": "seraphina",
+   "text": "安魂曲的最后一段，该由活着的人来唱。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "sq_sera_2"
+    }
+   ]
+  },
+  "sera_sq2_turnin": {
+   "speaker": "seraphina",
+   "text": "你看见了……那就够了。愿他们安睡。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "sq_sera_2"
+    }
+   ]
+  },
+  "sera_cq1_offer": {
+   "speaker": "seraphina",
+   "text": "你的战魂还没熄。去证明它——放倒三只精英，别借别人的手。",
+   "options": [
+    {
+     "text": "看我的。",
+     "next": "sera_cq1_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "sera_cq1_accept": {
+   "speaker": "seraphina",
+   "text": "战魂不灭，刃锋不朽。去吧。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_warrior_1"
+    }
+   ]
+  },
+  "sera_cq1_turnin": {
+   "speaker": "seraphina",
+   "text": "好。……你听见它在你胸口敲鼓了吗？",
+   "next": "sera_cq1_done",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_warrior_1"
+    }
+   ]
+  },
+  "sera_cq1_done": {
+   "speaker": "seraphina",
+   "text": "再往下走十层。到了那儿，替我把最后一句誓词念完。"
+  },
+  "sera_cq2_offer": {
+   "speaker": "seraphina",
+   "text": "第十层。到那儿去，站在火最亮的地方，把誓词念完。",
+   "options": [
+    {
+     "text": "我去。",
+     "next": "sera_cq2_accept"
+    },
+    {
+     "text": "以后再说。"
+    }
+   ]
+  },
+  "sera_cq2_accept": {
+   "speaker": "seraphina",
+   "text": "誓言比铁更坚。……至少曾经是。",
+   "actions": [
+    {
+     "type": "accept_quest",
+     "id": "cq_warrior_2"
+    }
+   ]
+  },
+  "sera_cq2_turnin": {
+   "speaker": "seraphina",
+   "text": "念完了。……谢谢你。这件甲，该由你穿着继续走下去。",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "cq_warrior_2"
+    }
+   ]
+  },
+  "warden_death_1": {
+   "speaker": "",
+   "text": "（灰烬从铠甲缝隙里流出来，像沙一样。）",
+   "next": "warden_death_2"
+  },
+  "warden_death_2": {
+   "speaker": "",
+   "text": "……火……还没熄……",
+   "next": "warden_death_3"
+  },
+  "warden_death_3": {
+   "speaker": "",
+   "text": "（然后它不再动了。楼梯尽头的封印，松动了一角。）"
+  },
+  "butcher_death_1": {
+   "speaker": "",
+   "text": "（庞大的身躯轰然倒地，血里混着火星。）",
+   "next": "butcher_death_2"
+  },
+  "butcher_death_2": {
+   "speaker": "",
+   "text": "……疼……不疼了……"
+  },
+  "overlord_death_1": {
+   "speaker": "",
+   "text": "（它的轮廓像烟一样散开，只留下一句低语。）",
+   "next": "overlord_death_2"
+  },
+  "overlord_death_2": {
+   "speaker": "",
+   "text": "……炉……还……旺……"
+  },
+  "butcher2_death_1": {
+   "speaker": "",
+   "text": "（重新缝合的血肉再次裂开，这一次没有再合上。）",
+   "next": "butcher2_death_2"
+  },
+  "butcher2_death_2": {
+   "speaker": "",
+   "text": "……这次……真的……睡了……"
+  },
+  "ending_intro_1": {
+   "speaker": "moen",
+   "text": "（老人摘下了兜帽。斗篷下没有脸，只有余烬在缓缓燃烧。）",
+   "next": "ending_intro_2"
+  },
+  "ending_intro_2": {
+   "speaker": "moen",
+   "text": "很久以前，我也站在你现在的位置。第一位拾灰者，第一位守望者。",
+   "next": "ending_intro_3"
+  },
+  "ending_intro_3": {
+   "speaker": "moen",
+   "text": "我把整座城烧了，换来一道门。可门后那东西一直在呼吸，火就得一直烧下去。",
+   "next": "ending_intro_4"
+  },
+  "ending_intro_4": {
+   "speaker": "moen",
+   "text": "每一次有人走到这里，火就会再亮一分。……现在，轮到你了。",
+   "options": [
+    {
+     "text": "熄灭余烬",
+     "next": "ending_dark"
+    },
+    {
+     "text": "接过火种",
+     "next": "ending_light"
+    }
+   ]
+  },
+  "ending_dark": {
+   "speaker": "moen",
+   "text": "……好。那就让它凉下去吧。",
+   "next": "ending_finish",
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "ending_choice",
+     "value": "ember"
+    }
+   ]
+  },
+  "ending_light": {
+   "speaker": "moen",
+   "text": "……好。那就由你接着烧。",
+   "next": "ending_finish",
+   "actions": [
+    {
+     "type": "set_flag",
+     "id": "ending_choice",
+     "value": "flame"
+    }
+   ]
+  },
+  "ending_finish": {
+   "speaker": "",
+   "text": "（余烬从老人身上剥落，像雪一样落进火里。营火第一次，暗了下去。）",
+   "actions": [
+    {
+     "type": "complete_quest",
+     "id": "mq5"
+    },
+    {
+     "type": "set_flag",
+     "id": "ending_seen"
+    },
+    {
+     "type": "start_ending"
+    }
+   ]
+  }
+ }
+}

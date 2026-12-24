@@ -19,6 +19,7 @@ public partial class Hud : Control
 
     private HudBar _bar;
     private HudOverlay _overlay;
+    public float QuestFlash;
 
     public void Build()
     {
@@ -46,9 +47,16 @@ public partial class Hud : Control
         while (Messages.Count > 7) Messages.RemoveAt(0);
     }
 
+    public void FlashQuest()
+    {
+        QuestFlash = 0.6f;
+        AudioManager.I?.PlaySfx("ui_click", -14f, 0.03f);
+    }
+
     public override void _Process(double delta)
     {
         float dt = (float)delta;
+        if (QuestFlash > 0f) QuestFlash = Mathf.Max(0f, QuestFlash - dt);
         for (int i = Messages.Count - 1; i >= 0; i--)
         {
             Messages[i].Age += dt;
@@ -387,6 +395,9 @@ public partial class HudOverlay : Control
             }
         }
 
+        // ---------------- quest tracker (left, y=48) ----------------
+        DrawQuestTracker(data);
+
         // ---------------- low hp vignette ----------------
         if (player != null && IsInstanceValid(player) && !player.Dead)
         {
@@ -399,6 +410,71 @@ public partial class HudOverlay : Control
                 DrawRect(new Rect2(0, 5, 5, 350), new Color(0.8f, 0.05f, 0.05f, a));
                 DrawRect(new Rect2(635, 5, 5, 350), new Color(0.8f, 0.05f, 0.05f, a));
             }
+        }
+    }
+
+    private void DrawQuestTracker(SaveData data)
+    {
+        if (data == null) return;
+        var shown = new System.Collections.Generic.List<(QuestDef q, string state, string line)>();
+        string mainId = null;
+        foreach (var q in DataRegistry.StoryData.Quests ?? new System.Collections.Generic.List<QuestDef>())
+        {
+            if (q == null) continue;
+            string st = Story.QuestState(q.Id);
+            if (st != "active" && st != "ready") continue;
+            if (q.Type == "main" && mainId == null) mainId = q.Id;
+            if (shown.Count >= 3) continue;
+            if (q.Type != "main" && shown.Exists(x => x.q.Id == q.Id)) continue;
+            shown.Add((q, st, null));
+        }
+        // mainline first, then side/class (up to 2)
+        var ordered = new System.Collections.Generic.List<(QuestDef q, string st)>();
+        if (mainId != null)
+        {
+            var mq = DataRegistry.Quest(mainId);
+            ordered.Add((mq, Story.QuestState(mainId)));
+        }
+        int extra = 0;
+        foreach (var q in DataRegistry.StoryData.Quests ?? new System.Collections.Generic.List<QuestDef>())
+        {
+            if (q == null || q.Type == "main") continue;
+            string st = Story.QuestState(q.Id);
+            if (st != "active" && st != "ready") continue;
+            if (extra >= 2) break;
+            ordered.Add((q, st));
+            extra++;
+        }
+        float y = 60f;
+        float flash = Hud != null ? Hud.QuestFlash : 0f;
+        if (ordered.Count == 0)
+        {
+            UiKit.DrawText(this, "J 任务日志", 8, y, new Color(0.34f, 0.32f, 0.42f), 12, outline: true);
+            return;
+        }
+        foreach (var (q, st) in ordered)
+        {
+            string target = "";
+            string progress = "";
+            if (q.Objectives != null && q.Objectives.Count > 0)
+            {
+                var od = q.Objectives[0];
+                if (od != null)
+                {
+                    target = od.Desc ?? "";
+                    if (od.Type != "equip" && od.Type != "skill" && od.Type != "level")
+                    {
+                        int prog = Story.ObjectiveProgress(q, 0, od);
+                        int need = Mathf.Max(1, od.Count);
+                        progress = $" ({prog}/{need})";
+                    }
+                }
+            }
+            string line = (st == "ready" ? "◆ " : "◆ ") + q.Name + (string.IsNullOrEmpty(target) ? "" : " · " + target) + progress + (st == "ready" ? " ?" : "");
+            Color c = q.Type == "main" ? new Color("#ffd84a") : new Color("#b0acc0");
+            if (flash > 0f && Mathf.Sin(flash * 40f) > 0f) c = c.Lerp(Colors.White, 0.6f);
+            UiKit.DrawText(this, line, 8, y, c, 12, outline: true);
+            y += 14f;
         }
     }
 }

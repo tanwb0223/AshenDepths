@@ -103,6 +103,7 @@ public partial class Game : Node
     public void StartNewGame(string classId = "warrior")
     {
         Data = SaveData.CreateNew(classId);
+        Story.OnNewGame();
         Data.FloorSeed = new Random().Next(1, 999999);
         InGame = true;
         _autosaveTimer = 0f;
@@ -127,6 +128,7 @@ public partial class Game : Node
             Data = SaveData.CreateNew();
             Data.FloorSeed = new Random().Next(1, 999999);
         }
+        Story.OnLoad();
         InGame = true;
         _autosaveTimer = 0f;
         GetTree().Paused = false;
@@ -169,6 +171,7 @@ public partial class Game : Node
             level.Player.Mp = Mathf.Clamp(Data.Mp, 0f, level.Player.MaxMp);
         Ui.BindLevel(level);
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
+        Story.OnFloorEntered(depth);
     }
 
     /// <summary>Defers a floor change to the end of the frame so the caller (old Level/Player) finishes cleanly.</summary>
@@ -277,7 +280,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 4;
+    public const int SaveVersion = 5;
 
     public SaveData Load()
     {
@@ -340,6 +343,34 @@ public partial class Game : Node
             // v3 -> v4: sockets, gems/runes, set/unique specials (additive only; no points touched)
             d.Gems ??= new Dictionary<string, int>();
             d.Version = 4;
+        }
+        if (d.Version < 5)
+        {
+            // v4 -> v5: story system (additive; all v4 fields & points preserved)
+            d.StoryFlags ??= new List<string>();
+            d.Quests ??= new Dictionary<string, QuestState>();
+            d.NpcTalks ??= new Dictionary<string, int>();
+            d.Chapter = Math.Clamp(d.Chapter <= 0 ? 1 : d.Chapter, 1, 6);
+            // derive chapter from progress for older saves
+            if (d.Depth >= 15) d.Chapter = Math.Max(d.Chapter, 5);
+            else if (d.Depth >= 10) d.Chapter = Math.Max(d.Chapter, 4);
+            else if (d.Depth >= 7) d.Chapter = Math.Max(d.Chapter, 3);
+            else if (d.Depth >= 4) d.Chapter = Math.Max(d.Chapter, 2);
+            if (d.DefeatedWarden)
+            {
+                d.Chapter = Math.Max(d.Chapter, 2);
+                d.Quests["mq0"] = new QuestState { State = "done" };
+                d.Quests["mq1"] = new QuestState { State = "done" };
+                if (!d.StoryFlags.Contains("warden_defeated_once")) d.StoryFlags.Add("warden_defeated_once");
+            }
+            // fill completed mainline quests implied by the chapter (avoid soft-locks on old saves)
+            string[] mains = { "mq0", "mq1", "mq2", "mq3", "mq4" };
+            for (int mi = 0; mi < mains.Length; mi++)
+            {
+                if (d.Chapter >= mi + 2 && !d.Quests.ContainsKey(mains[mi]))
+                    d.Quests[mains[mi]] = new QuestState { State = "done" };
+            }
+            d.Version = 5;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
@@ -450,6 +481,49 @@ public partial class Game : Node
         d.PlayTime = Math.Max(0f, d.PlayTime);
         if (float.IsNaN(d.Hp) || float.IsInfinity(d.Hp)) d.Hp = -1f;
         if (float.IsNaN(d.Mp) || float.IsInfinity(d.Mp)) d.Mp = -1f;
+        // ---- v5 story state sanitize ----
+        d.Chapter = Math.Clamp(d.Chapter, 1, 6);
+        d.StoryFlags ??= new List<string>();
+        var cleanFlags = new List<string>();
+        foreach (var f in d.StoryFlags)
+        {
+            if (string.IsNullOrEmpty(f) || cleanFlags.Contains(f)) continue;
+            cleanFlags.Add(f);
+            if (cleanFlags.Count >= 256) break;
+        }
+        d.StoryFlags = cleanFlags;
+        d.NpcTalks ??= new Dictionary<string, int>();
+        var badNpc = new List<string>();
+        foreach (var kv in d.NpcTalks)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || !DataRegistry.NpcMap.ContainsKey(kv.Key)) { badNpc.Add(kv.Key); continue; }
+            d.NpcTalks[kv.Key] = Math.Clamp(kv.Value, 0, 999);
+        }
+        foreach (var k in badNpc) d.NpcTalks.Remove(k);
+        d.Quests ??= new Dictionary<string, QuestState>();
+        var badQuests = new List<string>();
+        foreach (var kv in d.Quests)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || !DataRegistry.QuestMap.TryGetValue(kv.Key, out var qdef) || kv.Value == null)
+            {
+                badQuests.Add(kv.Key);
+                continue;
+            }
+            if (kv.Value.State != "active" && kv.Value.State != "done") kv.Value.State = "active";
+            kv.Value.Progress ??= new Dictionary<string, int>();
+            int objCount = qdef.Objectives != null ? qdef.Objectives.Count : 0;
+            var cleanProg = new Dictionary<string, int>();
+            foreach (var pk in kv.Value.Progress)
+            {
+                if (!int.TryParse(pk.Key, out int oi) || oi < 0 || oi >= objCount) continue;
+                var od = qdef.Objectives[oi];
+                int need = Math.Max(1, od.Count);
+                int val = Math.Clamp(pk.Value, 0, od.Type == "equip" || od.Type == "skill" || od.Type == "level" ? 0 : need);
+                if (val > 0) cleanProg[pk.Key] = val;
+            }
+            kv.Value.Progress = cleanProg;
+        }
+        foreach (var k in badQuests) d.Quests.Remove(k);
         d.Version = SaveVersion;
     }
 

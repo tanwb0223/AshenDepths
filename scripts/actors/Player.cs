@@ -1339,6 +1339,7 @@ public partial class Player : Node2D
             Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.5f, UiKit.Gold, loop: true, fadeOut: 0.7f, endScale: 2.6f);
             Level.FloatingText(Position + new Vector2(0, -42), "升级！", UiKit.Gold, 24);
             Game.I.Notify($"等级提升至 {Data.Level} 级！获得 5 点属性点与 1 点技能点。", UiKit.Gold);
+            Story.OnLevelUp(Data.Level);
         }
     }
 

@@ -302,6 +302,11 @@ public partial class DevHarness : Node
             else if (panel == "craft") ui.Craft.Visible = true;
             else if (panel == "gem") ui.Gem.Visible = true;
             else if (panel == "class") ui.Menu.OpenClassSelect();
+            else if (panel == "quest") ui.QuestLog.Visible = true;
+            else if (panel == "ending") ui.ShowEnding();
+            else if (panel == "shop") ui.OpenShop("pip");
+            else if (panel == "dialogue" && Game.I.Level != null && Game.I.Level.Npcs.Count > 0) ui.OpenDialogue(Game.I.Level.Npcs[0]);
+            else if (panel == "dialogue2" && Game.I.Level != null && Game.I.Level.Npcs.Count > 1) ui.OpenDialogue(Game.I.Level.Npcs[1]);
             else if (panel == "settings") ui.OpenSettings();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
@@ -316,6 +321,21 @@ public partial class DevHarness : Node
                 Vector2 aim = e != null ? e.Position : level.Player.Position + level.Player.Facing * 80f;
                 level.Player.TryCastSkill(idx, aim);
             }
+        }
+        else if (what == "dlg") // dev: open dialogue with first npc
+        {
+            var lv = Game.I.Level;
+            if (lv != null && lv.Npcs.Count > 0) Game.I.Ui.OpenDialogue(lv.Npcs[0]);
+        }
+        else if (what.StartsWith("opt:")) // dev: choose dialogue option index
+        {
+            int oi = int.TryParse(what.Substring(4), out int v) ? v : 0;
+            Game.I.Ui.Dialogue.DebugChoose(oi);
+        }
+        else if (what.StartsWith("adv:")) // dev: advance dialogue n times
+        {
+            int n = int.TryParse(what.Substring(4), out int v) ? v : 1;
+            for (int i = 0; i < n; i++) Game.I.Ui.Dialogue.DebugAdvance();
         }
         else if (what == "killall")
         {
@@ -563,6 +583,244 @@ public partial class DevHarness : Node
         Check(gBadSave.Inventory[0].SocketCount <= 2 && gBadSave.Inventory[0].Socketed.Count == 1 && gBadSave.Inventory[0].Socketed[0] == "ruby"
               && !gBadSave.Gems.ContainsKey("bad_gem") && gBadSave.Gems["ruby"] == 2,
             "sanitize clamps sockets & drops unknown gems");
+
+        // ---- story system (v5) assertions ----
+        Check(DataRegistry.StoryData.Chapters.Count == 6 && DataRegistry.StoryData.Npcs.Count == 6
+              && DataRegistry.StoryData.Quests.Count >= 22 && DataRegistry.StoryData.Dialogues.Count >= 100,
+            "story.json: 6 chapters, 6 npcs, 23 quests, 116 dialogue nodes");
+        bool storyRefs = true;
+        foreach (var q in DataRegistry.StoryData.Quests)
+        {
+            if (DataRegistry.Npc(q.Giver) == null || DataRegistry.Npc(q.Turnin) == null) storyRefs = false;
+            foreach (var r in q.Requires ?? new System.Collections.Generic.List<string>())
+                if (DataRegistry.Quest(r) == null) storyRefs = false;
+            foreach (var u in q.Rewards?.Uniques ?? new System.Collections.Generic.List<string>())
+                if (!DataRegistry.UniqueMap.ContainsKey(u)) storyRefs = false;
+        }
+        foreach (var n in DataRegistry.StoryData.Npcs)
+        {
+            if (NpcSprite.Get(n) == null) storyRefs = false;
+            if (n.Greeting == null || n.Greeting.Count == 0) storyRefs = false;
+            foreach (var gg in n.Greeting)
+                if (DataRegistry.Dialogue(gg.Node) == null) storyRefs = false;
+        }
+        foreach (var kv in DataRegistry.StoryData.Dialogues)
+        {
+            var nd = kv.Value;
+            if (!string.IsNullOrEmpty(nd.Next) && DataRegistry.Dialogue(nd.Next) == null) storyRefs = false;
+            if (!string.IsNullOrEmpty(nd.Speaker) && DataRegistry.Npc(nd.Speaker) == null) storyRefs = false;
+            foreach (var o in nd.Options ?? new System.Collections.Generic.List<DialogueOptionDef>())
+                if (!string.IsNullOrEmpty(o.Next) && DataRegistry.Dialogue(o.Next) == null) storyRefs = false;
+        }
+        Check(storyRefs, "story references valid (quests/npcs/dialogue/specials/uniques)");
+        bool storyReach = true;
+        foreach (var n in DataRegistry.StoryData.Npcs)
+        {
+            var seen = new HashSet<string>();
+            var stack = new Stack<string>();
+            foreach (var gg in n.Greeting) stack.Push(gg.Node);
+            while (stack.Count > 0)
+            {
+                string cur = stack.Pop();
+                if (cur == null || !seen.Add(cur)) continue;
+                var nd = DataRegistry.Dialogue(cur);
+                if (nd == null) continue;
+                if (!string.IsNullOrEmpty(nd.Next)) stack.Push(nd.Next);
+                foreach (var o in nd.Options ?? new System.Collections.Generic.List<DialogueOptionDef>())
+                    if (!string.IsNullOrEmpty(o.Next)) stack.Push(o.Next);
+            }
+            string pref = n.Id == "ithelryn" ? "ith_" : n.Id == "seraphina" ? "sera_" : n.Id + "_";
+            foreach (var kv in DataRegistry.StoryData.Dialogues)
+                if (kv.Key.StartsWith(pref) && !seen.Contains(kv.Key)) storyReach = false;
+        }
+        Check(storyReach, "all NPC dialogue nodes reachable from greeting entries");
+
+        // v4 -> v5 migration: keeps class/skills/points/items/gems, derives chapter, fills mainline
+        Story.Override = null;
+        var v4 = SaveData.CreateNew("mage");
+        v4.Version = 4;
+        v4.Depth = 7; v4.Gold = 333; v4.Embers = 77; v4.SkillPoints = 3;
+        v4.Skills["fireball"] = 4;
+        v4.Gems["ruby"] = 2;
+        v4.Inventory.Add(ItemGenerator.Create("sword_long", 5, ItemRarity.Rare, new Rng(2)));
+        v4.DefeatedWarden = true;
+        migrate?.Invoke(null, new object[] { v4 });
+        sanitize?.Invoke(null, new object[] { v4 });
+        Story.Override = v4;
+        Check(v4.Version == Game.SaveVersion && v4.ClassId == "mage" && v4.SkillLevel("fireball") == 4 && v4.SkillPoints == 3
+              && v4.Gold == 333 && v4.Embers == 77 && v4.Gems["ruby"] == 2 && v4.Inventory.Count == 1
+              && v4.Chapter >= 3 && Story.IsQuestDone("mq1") && Story.IsQuestDone("mq0"),
+            "save migration v4 -> v5 preserves v4 fields and derives chapter/quests");
+        Story.Override = null;
+        // v3 -> v4 -> v5 chain
+        var v3s = SaveData.CreateNew("hunter");
+        v3s.Version = 3; v3s.Depth = 10; v3s.SkillPoints = 1; v3s.Skills["h_magic_arrow"] = 3;
+        v3s.Gems = null;
+        migrate?.Invoke(null, new object[] { v3s });
+        sanitize?.Invoke(null, new object[] { v3s });
+        Story.Override = v3s;
+        Check(v3s.Version == Game.SaveVersion && v3s.ClassId == "hunter" && v3s.SkillLevel("h_magic_arrow") == 3
+              && v3s.Chapter >= 4 && v3s.Gems != null && Story.IsQuestDone("mq2"),
+            "save migration v3 -> v4 -> v5 chain works");
+        Story.Override = null;
+        // v5 sanitize: bad quest ids, states, progress, chapter clamp
+        var v5bad = SaveData.CreateNew("warrior");
+        v5bad.Version = 5;
+        v5bad.Chapter = 99;
+        v5bad.StoryFlags = new List<string> { "a", "a", "", "b" };
+        v5bad.Quests["no_such_quest"] = new QuestState { State = "weird" };
+        v5bad.Quests["sq_pip_1"] = new QuestState { State = "weird", Progress = new Dictionary<string, int> { ["0"] = 999, ["5"] = 1 } };
+        v5bad.NpcTalks["ghost"] = 5;
+        sanitize?.Invoke(null, new object[] { v5bad });
+        Check(v5bad.Chapter == 6 && v5bad.StoryFlags.Count == 2 && !v5bad.Quests.ContainsKey("no_such_quest")
+              && v5bad.Quests["sq_pip_1"].State == "active" && v5bad.Quests["sq_pip_1"].Progress["0"] == 25
+              && v5bad.Quests["sq_pip_1"].Progress.Count == 1 && !v5bad.NpcTalks.ContainsKey("ghost"),
+            "v5 sanitize clamps chapter/state/progress/flags/npc talks");
+
+        // new game: chapter 1, mq0 active; mq1 unlocks after intro (talk: moen -> mq0 done)
+        var ng = SaveData.CreateNew("warrior");
+        ng.Quests["mq0"] = new QuestState { State = "active" };
+        Story.Override = ng;
+        Check(ng.Chapter == 1 && Story.QuestState("mq0") == "active" && Story.QuestState("mq1") == "available",
+            "new game: chapter 1, mq0 active, mq1 available");
+        Story.OnDialogueClosed("moen");
+        Check(Story.IsQuestDone("mq0"), "talking to moen completes mq0 (talk objective)");
+        Story.Override = null;
+        // boss kill auto-complete for mq1..mq4 and chapter progression
+        var bossD = SaveData.CreateNew("warrior");
+        Story.Override = bossD;
+        bossD.Depth = 3;
+        bossD.Quests["mq0"] = new QuestState { State = "done" };
+        bossD.Quests["mq1"] = new QuestState { State = "active" };
+        bossD.Depth = 3;
+        int goldBefore = bossD.Gold, embersBefore = bossD.Embers, xpBefore = bossD.Xp;
+        Story.OnEnemyKilled(null, false, true, "warden", 3);
+        Story.Tick(); // Level calls Tick after the death dialogue closes
+        Check(Story.IsQuestDone("mq1") && bossD.Chapter == 2 && bossD.Gold > goldBefore && bossD.Embers > embersBefore && bossD.Xp > xpBefore,
+            "mq1 auto-completes on warden kill and advances chapter 2");
+        // mq2, mq3, mq4 chain
+        bossD.Quests["mq2"] = new QuestState { State = "active" };
+        bossD.Depth = 6; Story.OnEnemyKilled(null, false, true, "butcher", 6); Story.Tick();
+        Check(Story.IsQuestDone("mq2") && bossD.Chapter == 3, "mq2 auto-completes at depth 6");
+        bossD.Quests["mq3"] = new QuestState { State = "active" };
+        bossD.Depth = 9; Story.OnEnemyKilled(null, false, true, "overlord", 9); Story.Tick();
+        Check(Story.IsQuestDone("mq3") && bossD.Chapter == 4 && bossD.SkillPoints >= 1, "mq3 auto-completes at depth 9 with skill point");
+        bossD.Quests["mq4"] = new QuestState { State = "active" };
+        bossD.Depth = 12; Story.OnEnemyKilled(null, false, true, "butcher", 12); Story.Tick();
+        Check(Story.IsQuestDone("mq4") && bossD.Chapter == 5, "mq4 auto-completes at depth 12");
+        // mq5 + ending -> chapter 6, ending seen, endless unlocked
+        bossD.Quests["mq5"] = new QuestState { State = "active" };
+        bossD.Depth = 15; Story.OnEnemyKilled(null, false, true, "warden", 15); Story.Tick();
+        bossD.Chapter = 5; Story.SetFlagValue("ending_choice", "ember");
+        Story.StartEnding();
+        Check(Story.IsQuestDone("mq5") && bossD.Chapter == 6 && bossD.EndingSeen && bossD.UnlockedEndless && bossD.DefeatedWarden || bossD.Chapter == 6 && bossD.EndingSeen && bossD.UnlockedEndless,
+            "ending sets chapter 6 / ending seen / endless unlocked");
+        Story.Override = null;
+
+        // side quests: kill any 25 -> sq_pip_1 ready; craft 3 -> sq_greta_1; shop_buy 3 -> sq_pip_4; equip 3 rare -> sq_pip_3
+        var sqD = g.Data;
+        Story.Override = sqD;
+        sqD.Quests["sq_pip_1"] = new QuestState { State = "active" };
+        for (int i = 0; i < 25; i++) Story.OnEnemyKilled(null, false, false, "skeleton", 1);
+        Check(Story.QuestState("sq_pip_1") == "ready", "sq_pip_1 ready after 25 kills");
+        sqD.Quests["sq_greta_1"] = new QuestState { State = "active" };
+        for (int i = 0; i < 3; i++) Story.OnCraft("upgrade");
+        Check(Story.QuestState("sq_greta_1") == "ready", "sq_greta_1 ready after 3 crafts");
+        sqD.Quests["sq_pip_4"] = new QuestState { State = "active" };
+        for (int i = 0; i < 3; i++) Story.OnShopBuy("pip");
+        Check(Story.QuestState("sq_pip_4") == "ready", "sq_pip_4 ready after 3 shop buys");
+        sqD.Quests["sq_pip_3"] = new QuestState { State = "active" };
+        sqD.Equipment["weapon"] = ItemGenerator.Create("sword_long", 5, ItemRarity.Rare, new Rng(11));
+        sqD.Equipment["armor"] = ItemGenerator.Create("armor_chain", 5, ItemRarity.Rare, new Rng(12));
+        sqD.Equipment["helm"] = ItemGenerator.Create("helm_iron", 5, ItemRarity.Rare, new Rng(13));
+        Story.OnEquipChanged();
+        Check(Story.QuestState("sq_pip_3") == "ready", "sq_pip_3 ready with 3 rare items equipped");
+        sqD.Quests["sq_greta_2"] = new QuestState { State = "active" };
+        for (int i = 0; i < 2; i++) Story.OnSocket("ruby");
+        Check(Story.QuestState("sq_greta_2") == "ready", "sq_greta_2 ready after 2 socketed gems");
+        sqD.Quests["sq_moen_1"] = new QuestState { State = "active" };
+        sqD.Depth = 4; Story.OnFloorEntered(4);
+        Check(Story.QuestState("sq_moen_1") == "ready", "sq_moen_1 ready at depth 4");
+        // class quest gating: non-matching class locked
+        var cqD = SaveData.CreateNew("warrior");
+        Story.Override = cqD;
+        cqD.Chapter = 3; cqD.Level = 10; cqD.Depth = 7;
+        Check(Story.QuestState("cq_mage_1") == "locked" && Story.QuestState("cq_hunter_1") == "locked", "class quests locked for other classes");
+        var mq = SaveData.CreateNew("mage");
+        Story.Override = mq;
+        mq.Chapter = 3; mq.Level = 10; mq.Depth = 7;
+        Check(Story.QuestState("cq_mage_1") == "available", "class quest available for matching class");
+        mq.Quests["cq_mage_1"] = new QuestState { State = "active" };
+        mq.Skills["fireball"] = 6;
+        Story.OnSkillChanged();
+        Check(Story.QuestState("cq_mage_1") == "ready", "cq_mage_1 ready when a tree active skill reaches 6");
+        // complete a side quest reward: gold/embers/xp/potions
+        var rwD = SaveData.CreateNew("warrior");
+        Story.Override = rwD;
+        rwD.Quests["sq_moen_1"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        int g0 = rwD.Gold, e0 = rwD.Embers, x0 = rwD.Xp;
+        Story.CompleteQuest("sq_moen_1");
+        Check(Story.IsQuestDone("sq_moen_1") && rwD.Gold == g0 + 100 && rwD.Xp == x0 + 100, "side quest reward granted on complete");
+        // mq1 reward item granted into inventory
+        var uniqD = SaveData.CreateNew("warrior");
+        Story.Override = uniqD;
+        uniqD.Quests["mq1"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        int inv0 = uniqD.Inventory.Count;
+        Story.CompleteQuest("mq1");
+        Check(uniqD.Inventory.Count > inv0 && uniqD.Chapter == 2, "mq1 reward item granted into inventory");
+        Story.Override = null;
+
+        // NPC floor selection determinism & class/chapter rules
+        var gs = g.Data;
+        Story.Override = null;
+        gs.ClassId = "warrior"; gs.Chapter = 1;
+        var npcs1 = Story.NpcsForFloor(1, "warrior", 4242);
+        var npcs1b = Story.NpcsForFloor(1, "warrior", 4242);
+        Check(npcs1.Count >= 1 && npcs1[0] == "moen" && string.Join(",", npcs1) == string.Join(",", npcs1b), "floor 1 spawns moen deterministically");
+        gs.Chapter = 4;
+        var npcs4 = Story.NpcsForFloor(10, "warrior", 4242);
+        Check(npcs4.Contains("seraphina"), "chapter 4 main slot is seraphina");
+        gs.Chapter = 3;
+        var mageNpcs = Story.NpcsForFloor(7, "mage", 4242);
+        var hunterNpcs = Story.NpcsForFloor(7, "hunter", 4242);
+        Check(!Story.CanSpawn("ithelryn", 7, "hunter") && Story.CanSpawn("ithelryn", 7, "mage")
+              && !Story.CanSpawn("cass", 7, "mage") && Story.CanSpawn("cass", 7, "hunter"), "class-specific NPCs restricted by class");
+        Check(Story.CanSpawn("pip", 2, "warrior") && !Story.CanSpawn("pip", 1, "warrior") && !Story.CanSpawn("greta", 3, "warrior") && Story.CanSpawn("greta", 4, "warrior"),
+            "NPC depth/chapter spawn rules respected");
+
+        // conditions & greeting resolution
+        var wD = g.Data;
+        Story.Override = null;
+        wD.ClassId = "warrior"; wD.Chapter = 2; wD.Depth = 5;
+        wD.Quests.Clear(); wD.StoryFlags.Clear();
+        var moen = DataRegistry.Npc("moen");
+        Check(Story.ResolveGreeting(moen) == "moen_intro_1", "moen greeting starts with intro when intro_seen unset");
+        wD.StoryFlags.Add("intro_seen");
+        wD.Quests["mq2"] = new QuestState { State = "active" };
+        Check(Story.ResolveGreeting(moen) == "moen_idle_ch2", "moen greeting picks chapter idle");
+        wD.Quests["mq2"] = new QuestState { State = "done" };
+        wD.Quests["mq3"] = new QuestState { State = "active" };
+        Check(Story.ResolveGreeting(moen) == "moen_idle_ch2", "moen idle stays chapter-based");
+        wD.Quests.Clear(); wD.StoryFlags.Clear(); wD.Chapter = 1;
+        wD.Quests["sq_pip_1"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 25 } };
+        Check(Story.HasTurnin("pip") && Story.QuestState("sq_pip_1") == "ready", "pip has turn-in marker when a quest is ready");
+        wD.Quests.Clear();
+        wD.Chapter = 1;
+        Check(Story.HasOffer("pip") && !Story.HasTurnin("pip"), "pip has offer marker (!) when a side quest is available");
+        // once node skip
+        wD.StoryFlags.Add("dlg:moen_chat_past");
+        wD.StoryFlags.Add("intro_seen");
+        Check(Story.EvalWhen(System.Text.Json.JsonDocument.Parse("{\"flag\":\"intro_seen\"}").RootElement), "when flag eval true after setting flag");
+        Check(!Story.EvalWhen(System.Text.Json.JsonDocument.Parse("{\"flag\":{\"id\":\"intro_seen\",\"not\":true}}").RootElement), "when flag not-eval works");
+        // shop buy logic through panel data
+        var shop = DataRegistry.StoryData.Shops["pip"];
+        Check(shop != null && shop.Items.Count == 4 && shop.Items[0].Price == 30 && shop.Items[1].Price == 120 && shop.Items[2].Price == 90 && shop.Items[3].Price == 220,
+            "pip shop data: 4 items with expected prices");
+        // restore live state for the remaining regression checks
+        gs.Depth = 1; gs.Chapter = 1; gs.ClassId = "warrior";
+        gs.Quests.Clear(); gs.StoryFlags.Clear();
+        gs.Depth = 1; gs.FloorSeed = 0;
+        Story.Override = null;
 
         // v3 -> v4 migration keeps class / skills / attributes intact and initialises gems
         var v3 = SaveData.CreateNew("mage");

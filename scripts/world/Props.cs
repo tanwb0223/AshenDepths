@@ -299,3 +299,55 @@ public partial class Altar : Node2D
         }
     }
 }
+
+/// <summary>
+/// Emberside campfire in the start room: 4-frame animated flame + warm light + embers.
+/// Purely visual anchor for the story hub (no interaction).
+/// </summary>
+public partial class Campfire : Node2D
+{
+    public Level Level;
+    private Sprite2D _sprite;
+    private PointLight2D _light;
+    private float _t;
+    private float _emberTimer;
+
+    public override void _Ready()
+    {
+        _t = GD.Randf() * 10f;
+        _sprite = new Sprite2D
+        {
+            Texture = UiKit.Tex("props/brazier.png"),
+            RegionEnabled = true,
+            RegionRect = new Rect2(0, 0, 16, 32),
+            Offset = new Vector2(0, -14),
+            Scale = new Vector2(1.5f, 1.35f),
+            Modulate = new Color(1.15f, 1.05f, 0.95f),
+        };
+        AddChild(_sprite);
+        _light = new PointLight2D
+        {
+            Texture = UiKit.Tex("fx/light.png"),
+            Color = new Color(1f, 0.68f, 0.34f),
+            Energy = 1.05f,
+            TextureScale = 1.75f,
+            Position = new Vector2(0, -18),
+        };
+        AddChild(_light);
+    }
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        _t += dt;
+        int f = (int)(_t * 7f) % 4;
+        if (_sprite != null) _sprite.RegionRect = new Rect2(f * 16, 0, 16, 32);
+        if (_light != null) _light.Energy = 0.98f + 0.12f * Mathf.Sin(_t * 6.1f) + 0.06f * Mathf.Sin(_t * 11.7f);
+        _emberTimer -= dt;
+        if (_emberTimer <= 0f)
+        {
+            _emberTimer = 0.28f + GD.Randf() * 0.5f;
+            Level?.Embers(Position + new Vector2(GD.Randf() * 10f - 5f, -24f), 1);
+        }
+    }
+}

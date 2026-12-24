@@ -323,6 +323,172 @@ public class SocketDef
     public int UnsocketGoldPerGem = 15;
 }
 
+// ---------------------------------------------------------------- story DTOs
+
+public class ChapterDef
+{
+    public int Id;
+    public string Name;
+    public int DepthMin;
+    public int DepthMax;
+    public string Boss;
+    public string Intro;
+    public string Outro;
+}
+
+public class GreetingDef
+{
+    public string Node;
+    public System.Text.Json.JsonElement When;
+}
+
+public class NpcDef
+{
+    public string Id;
+    public string Name;
+    public string Title;
+    public string Sprite;
+    public int Slot;
+    public float Chance = 1f;
+    public int DepthMin = 1;
+    public int DepthMax = 0;
+    public int[] Chapters;
+    public string[] Classes;
+    public string Shop;
+    public List<GreetingDef> Greeting = new();
+}
+
+public class WanderDef
+{
+    public string Npc;
+    public float Chance = 1f;
+    public int MinDepth = 1;
+}
+
+public class SpawnRuleDef
+{
+    public int ChapterMin = 1;
+    public int ChapterMax = 99;
+    public string Main;
+    public List<WanderDef> Wander = new();
+}
+
+public class ObjectiveDef
+{
+    /// <summary>talk | boss | depth | kill | craft | socket | equip | skill | level | shop_buy</summary>
+    public string Type;
+    public string Target;
+    public int MinDepth;
+    public int Count = 1;
+    public string Desc;
+    // equip / skill / kill extras
+    public string SetId;
+    public string Slot;
+    public string Rarity;
+    public string Tree;
+}
+
+public class RewardItemDef
+{
+    /// <summary>random | unique | random_unique</summary>
+    public string Kind = "random";
+    public string Rarity;
+    public int Ilvl;
+    public int DepthOffset;
+    public int Count = 1;
+    public string UniqueId;
+}
+
+public class RewardDef
+{
+    public int Xp;
+    public int Gold;
+    public int Embers;
+    public int Potions;
+    public int SkillPoints;
+    public int StatPoints;
+    public List<RewardItemDef> Items = new();
+    public List<string> Uniques = new();
+}
+
+public class QuestDef
+{
+    public string Id;
+    public string Name;
+    /// <summary>main | side | class</summary>
+    public string Type = "side";
+    public string Giver;
+    public string Turnin;
+    public int Chapter = 1;
+    public string ClassReq;
+    public List<string> Requires = new();
+    public string Summary;
+    public string Desc;
+    public bool AutoComplete;
+    public List<ObjectiveDef> Objectives = new();
+    public RewardDef Rewards = new();
+    public string AcceptText;
+    public string ProgressText;
+    public string DoneText;
+}
+
+public class DialogueActionDef
+{
+    public string Type;
+    public string Id;
+    public string Npc;
+    public string Value;
+}
+
+public class DialogueOptionDef
+{
+    public string Text;
+    public string Next;
+    public System.Text.Json.JsonElement When;
+    public List<DialogueActionDef> Actions = new();
+}
+
+public class DialogueNodeDef
+{
+    public string Speaker;
+    public string Text;
+    public string Next;
+    public List<DialogueOptionDef> Options = new();
+    public List<DialogueActionDef> Actions = new();
+    public bool Once;
+}
+
+public class ShopItemDef
+{
+    public string Id;
+    public string Name;
+    public string Desc;
+    public int Price;
+    /// <summary>potion | embers | item</summary>
+    public string Kind = "item";
+    public int Amount;
+    public string Rarity;
+    public int DepthOffset;
+}
+
+public class ShopDef
+{
+    public string Id;
+    public string Name;
+    public int RefreshCost = 25;
+    public List<ShopItemDef> Items = new();
+}
+
+public class StoryFile
+{
+    public List<ChapterDef> Chapters = new();
+    public List<NpcDef> Npcs = new();
+    public List<SpawnRuleDef> SpawnRules = new();
+    public List<QuestDef> Quests = new();
+    public Dictionary<string, ShopDef> Shops = new();
+    public Dictionary<string, DialogueNodeDef> Dialogues = new();
+}
+
 // ---------------------------------------------------------------- registry
 
 public static class DataRegistry
@@ -347,6 +513,10 @@ public static class DataRegistry
     public static Dictionary<string, ActorMeta> Actors = new();
     public static Dictionary<string, int> IconIndex = new();
     public static CraftingDefs Crafting = new();
+    public static StoryFile StoryData = new();
+    public static Dictionary<string, NpcDef> NpcMap = new();
+    public static Dictionary<string, QuestDef> QuestMap = new();
+    public static Dictionary<string, ChapterDef> ChapterMap = new();
     public static List<ClassDef> Classes = new();
     public static Dictionary<string, ClassDef> ClassMap = new();
     public static Dictionary<string, List<SkillDef>> SkillsByClass = new();
@@ -466,7 +636,19 @@ public static class DataRegistry
         Actors = LoadJson<Dictionary<string, ActorMeta>>("res://art/actors/actors.json");
         IconIndex = LoadJson<Dictionary<string, int>>("res://art/items/items.json");
         Crafting = LoadJson<CraftingDefs>("res://data/crafting.json");
+        StoryData = LoadJson<StoryFile>("res://data/story.json");
+        NpcMap.Clear();
+        foreach (var n in StoryData.Npcs ?? new List<NpcDef>()) NpcMap[n.Id] = n;
+        QuestMap.Clear();
+        foreach (var q in StoryData.Quests ?? new List<QuestDef>()) QuestMap[q.Id] = q;
+        ChapterMap.Clear();
+        foreach (var ch in StoryData.Chapters ?? new List<ChapterDef>()) ChapterMap[ch.Id.ToString()] = ch;
     }
+
+    public static NpcDef Npc(string id) => id != null && NpcMap.TryGetValue(id, out var n) ? n : null;
+    public static QuestDef Quest(string id) => id != null && QuestMap.TryGetValue(id, out var q) ? q : null;
+    public static ChapterDef Chapter(int id) => ChapterMap.TryGetValue(id.ToString(), out var c) ? c : null;
+    public static DialogueNodeDef Dialogue(string id) => id != null && StoryData.Dialogues != null && StoryData.Dialogues.TryGetValue(id, out var n) ? n : null;
 
     private static int KeyOrder(string key) => int.TryParse(key, out int n) ? (n == 0 ? 10 : n) : 99;
 

@@ -93,6 +93,7 @@ public static class UiKit
         StyleCache.Clear();
         EmptyCache.Clear();
         SkillIcons.ClearCache();
+        NpcSprite.ClearCache();
         Font = null;
         _placeholder = null;
     }
@@ -101,6 +102,33 @@ public static class UiKit
     {
         if (Font == null) return new Vector2(text.Length * size * 0.6f, size);
         return Font.GetStringSize(text, HorizontalAlignment.Left, -1, size);
+    }
+
+    /// <summary>Wraps text to the given pixel width, breaking at CJK characters or spaces.</summary>
+    public static List<string> WrapText(string text, float maxWidth, int size = 12)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrEmpty(text)) { lines.Add(""); return lines; }
+        foreach (var para in text.Split('\n'))
+        {
+            if (para.Length == 0) { lines.Add(""); continue; }
+            var cur = new System.Text.StringBuilder();
+            float curW = 0f;
+            foreach (char ch in para)
+            {
+                float cw = Font != null ? Font.GetStringSize(ch.ToString(), HorizontalAlignment.Left, -1, size).X : size * 0.6f;
+                if (curW + cw > maxWidth && cur.Length > 0)
+                {
+                    lines.Add(cur.ToString());
+                    cur.Clear();
+                    curW = 0f;
+                }
+                cur.Append(ch);
+                curW += cw;
+            }
+            if (cur.Length > 0) lines.Add(cur.ToString());
+        }
+        return lines;
     }
 
     public static float LineHeight(int size = 12) => Font?.GetHeight(size) ?? size;

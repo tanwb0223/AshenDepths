@@ -300,6 +300,7 @@ public partial class SkillPanel : Control
                 {
                     AudioManager.I?.PlaySfx("equip", -5f);
                     Game.I.Notify($"{def.Name} 提升至 {data.SkillLevel(def.Id)} 级。", UiKit.Gold);
+                    Story.OnSkillChanged();
                     if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
                         Level.Player.RecalcStats(false);
                 }

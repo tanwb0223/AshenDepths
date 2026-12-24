@@ -18,6 +18,8 @@ public partial class Level : Node2D
     public Enemy Boss;
     public Stairs Stairs;
     public Altar Altar;
+    public Campfire Campfire;
+    public readonly List<Npc> Npcs = new();
     public bool BossDefeated;
     public readonly List<Enemy> Enemies = new();
     public readonly List<Projectile> Projectiles = new();
@@ -178,6 +180,25 @@ public partial class Level : Node2D
             _entities.AddChild(Altar);
         }
 
+        // ---- story hub: campfire + up to 2 NPCs in the start room ----
+        if (Map.CampfireCell.HasValue)
+        {
+            Campfire = new Campfire { Level = this, Position = Map.CellCenter(Map.CampfireCell.Value), Name = "Campfire" };
+            _entities.AddChild(Campfire);
+        }
+        var npcIds = Story.NpcsForFloor(Depth, Game.I?.Data?.ClassId ?? "warrior", Seed);
+        var npcCells = new List<Vector2I>();
+        if (Map.NpcCell.HasValue) npcCells.Add(Map.NpcCell.Value);
+        if (Map.NpcCell2.HasValue) npcCells.Add(Map.NpcCell2.Value);
+        for (int i = 0; i < npcIds.Count && i < npcCells.Count; i++)
+        {
+            var ndef = DataRegistry.Npc(npcIds[i]);
+            if (ndef == null) continue;
+            var npc = new Npc { Level = this, Def = ndef, Position = Map.CellCenter(npcCells[i]), Name = "Npc_" + ndef.Id };
+            _entities.AddChild(npc);
+            Npcs.Add(npc);
+        }
+
         if (Map.ChestCell.HasValue)
         {
             var chest = new Chest { Level = this, Position = Map.CellCenter(Map.ChestCell.Value), LootIlvl = Depth + 1, Name = "Chest" };
@@ -268,6 +289,7 @@ public partial class Level : Node2D
         Projectiles.RemoveAll(p => !IsInstanceValid(p));
         Pickups.RemoveAll(p => !IsInstanceValid(p));
         Summons.RemoveAll(sm => !IsInstanceValid(sm));
+        Npcs.RemoveAll(n => !IsInstanceValid(n));
         Zones.RemoveAll(z => !IsInstanceValid(z));
         Chests.RemoveAll(c => !IsInstanceValid(c));
         Torches.RemoveAll(t => !IsInstanceValid(t));
@@ -584,6 +606,19 @@ public partial class Level : Node2D
         return null;
     }
 
+    public Npc GetNpcAt(Vector2 worldPos)
+    {
+        Npc best = null;
+        float bestD = float.MaxValue;
+        foreach (var n in Npcs)
+        {
+            if (!IsInstanceValid(n) || n.Def == null) continue;
+            float d = (n.Position + new Vector2(0, -8)).DistanceTo(worldPos);
+            if (d < 22f && d < bestD) { best = n; bestD = d; }
+        }
+        return best;
+    }
+
     public Enemy GetNearestEnemy(Vector2 pos, float maxDist, Enemy exclude = null)
     {
         Enemy best = null;
@@ -816,6 +851,9 @@ public partial class Level : Node2D
             if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
             Player.TriggerSpecialProcs("onkill");
         }
+        // story: kill / elite / boss objective tracking
+        Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", Depth);
+
         if (e.IsBoss)
         {
             BossDefeated = true;
@@ -824,12 +862,49 @@ public partial class Level : Node2D
             Game.I.Data.SkillPoints += 2;
             Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
             Stairs?.Refresh();
-            if (Depth == 3 && !Game.I.Data.DefeatedWarden)
+            // boss death lines / ending / chapter-1 victory
+            bool firstWardenCh1 = Depth == 3 && !Game.I.Data.DefeatedWarden;
+            if (firstWardenCh1)
             {
                 Game.I.Data.DefeatedWarden = true;
                 Game.I.Save();
-                Game.I.Ui.ShowVictory();
             }
+            HandleBossStory(e, firstWardenCh1);
+        }
+    }
+
+    private void HandleBossStory(Enemy e, bool firstWardenCh1)
+    {
+        var ui = Game.I?.Ui;
+        if (ui == null) return;
+        string deathNode = null;
+        bool ending = false;
+        if (Depth == 3) deathNode = "warden_death_1";
+        else if (Depth == 6) deathNode = "butcher_death_1";
+        else if (Depth == 9) deathNode = "overlord_death_1";
+        else if (Depth == 12) deathNode = "butcher2_death_1";
+        else if (Depth == 15 && !Game.I.Data.EndingSeen) { ending = true; }
+        if (deathNode != null)
+        {
+            bool wasCh1 = firstWardenCh1;
+            ui.BeginAutoDialogue(deathNode, null, () =>
+            {
+                Story.Tick();
+                if (wasCh1) ui.ShowVictory();
+            });
+        }
+        else if (ending)
+        {
+            // delay 1.2s so drops / death animation settle, then play the ending dialogue
+            GetTree().CreateTimer(1.2f, true, false, true).Timeout += () =>
+            {
+                if (Game.I == null || !IsInstanceValid(Game.I.Level)) return;
+                ui.BeginAutoDialogue("ending_intro_1", "moen", null);
+            };
+        }
+        else
+        {
+            Story.Tick();
         }
     }
 
@@ -878,6 +953,13 @@ public partial class Level : Node2D
                 if (c != null)
                 {
                     Player.WalkToInteract(c.Position, () => c.Open());
+                    return;
+                }
+                Npc npc = GetNpcAt(wp);
+                if (npc != null)
+                {
+                    var targetNpc = npc;
+                    Player.WalkToInteract(npc.Position, () => Game.I.Ui.OpenDialogue(targetNpc));
                     return;
                 }
                 if (Altar != null && IsInstanceValid(Altar) && (Altar.Position + new Vector2(0, -8)).DistanceTo(wp) < 20f)

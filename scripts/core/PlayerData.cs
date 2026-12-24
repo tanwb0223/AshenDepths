@@ -36,11 +36,18 @@ public class PlayerStats
     public string WeaponType = "";
 }
 
+public class QuestState
+{
+    /// <summary>active | done ("ready" is derived in Story).</summary>
+    public string State = "active";
+    public Dictionary<string, int> Progress = new();
+}
+
 public class SaveData
 {
     public const int InventorySize = 40;
 
-    public int Version = 4;
+    public int Version = 5;
     public string ClassId = "warrior";
     public int Level = 1;
     public int Xp = 0;
@@ -62,6 +69,14 @@ public class SaveData
     public int Kills = 0;
     public float PlayTime = 0;
     public bool DefeatedWarden = false;
+
+    // ---- v5 story system ----
+    public int Chapter = 1;
+    public List<string> StoryFlags = new();
+    public Dictionary<string, QuestState> Quests = new();
+    public Dictionary<string, int> NpcTalks = new();
+    public bool EndingSeen = false;
+    public bool UnlockedEndless = false;
 
     public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2" };
 

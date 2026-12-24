@@ -15,6 +15,10 @@ public partial class GameUi : CanvasLayer
     public AltarPanel Altar;
     public CraftPanel Craft;
     public GemPanel Gem;
+    public DialoguePanel Dialogue;
+    public QuestLogPanel QuestLog;
+    public NpcShopPanel Shop;
+    public EndingScreen Ending;
     public VictoryScreen Victory;
     public SettingsPanel Settings;
 
@@ -29,6 +33,10 @@ public partial class GameUi : CanvasLayer
         (Altar != null && Altar.Visible) ||
         (Craft != null && Craft.Visible) ||
         (Gem != null && Gem.Visible) ||
+        (Dialogue != null && Dialogue.Visible) ||
+        (QuestLog != null && QuestLog.Visible) ||
+        (Shop != null && Shop.Visible) ||
+        (Ending != null && Ending.Visible) ||
         (Victory != null && Victory.Visible) ||
         (Settings != null && Settings.Visible) ||
         MenuVisible;
@@ -74,6 +82,22 @@ public partial class GameUi : CanvasLayer
         AddChild(Gem);
         Gem.Build();
 
+        Dialogue = new DialoguePanel { Name = "DialoguePanel", Visible = false };
+        AddChild(Dialogue);
+        Dialogue.Build();
+
+        QuestLog = new QuestLogPanel { Name = "QuestLogPanel", Visible = false };
+        AddChild(QuestLog);
+        QuestLog.Build();
+
+        Shop = new NpcShopPanel { Name = "NpcShopPanel", Visible = false };
+        AddChild(Shop);
+        Shop.Build();
+
+        Ending = new EndingScreen { Name = "EndingScreen", Visible = false };
+        AddChild(Ending);
+        Ending.Build();
+
         Victory = new VictoryScreen { Name = "Victory", Visible = false };
         AddChild(Victory);
         Victory.Build();
@@ -96,6 +120,10 @@ public partial class GameUi : CanvasLayer
         if (Altar != null) Altar.Visible = false;
         if (Craft != null) Craft.Visible = false;
         if (Gem != null) Gem.Visible = false;
+        if (Dialogue != null) Dialogue.Visible = false;
+        if (QuestLog != null) QuestLog.Visible = false;
+        if (Shop != null) Shop.Visible = false;
+        if (Ending != null) Ending.Visible = false;
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
         Hud.Visible = false;
@@ -127,6 +155,7 @@ public partial class GameUi : CanvasLayer
         Altar?.Bind(level);
         Craft?.Bind(level);
         Gem?.Bind(level);
+        Shop?.Bind(level);
     }
 
     public void CloseAllPanels()
@@ -137,6 +166,85 @@ public partial class GameUi : CanvasLayer
         if (Altar != null) Altar.Visible = false;
         if (Craft != null) Craft.Visible = false;
         if (Gem != null) Gem.Visible = false;
+        if (QuestLog != null) QuestLog.Visible = false;
+        if (Shop != null) Shop.Visible = false;
+    }
+
+    public void BeginAutoDialogue(string nodeId, string speakerNpcId, System.Action onClose)
+    {
+        if (Dialogue == null) return;
+        CloseAllPanels();
+        Dialogue.BeginNode(nodeId, speakerNpcId, onClose);
+        if (Dialogue.Visible)
+        {
+            Dialogue.Visible = true;
+            GetTree().Paused = true;
+        }
+        else onClose?.Invoke();
+    }
+
+    public void OpenDialogue(Npc npc)
+    {
+        if (npc == null || npc.Def == null) return;
+        if (Dialogue == null) return;
+        CloseAllPanels();
+        Dialogue.Begin(npc);
+        if (Dialogue.Visible)
+        {
+            Dialogue.Visible = true;
+            GetTree().Paused = true;
+        }
+    }
+
+    public void CloseDialogue()
+    {
+        if (Dialogue != null && Dialogue.Visible)
+        {
+            Dialogue.Close();
+            GetTree().Paused = false;
+        }
+    }
+
+    public void OpenShop(string npcId)
+    {
+        if (Shop == null) return;
+        Shop.Open(npcId);
+        Shop.Visible = true;
+        GetTree().Paused = true;
+    }
+
+    public void CloseShop()
+    {
+        if (Shop != null && Shop.Visible)
+        {
+            Shop.Visible = false;
+            GetTree().Paused = false;
+        }
+    }
+
+    public void OpenCraftFromDialogue()
+    {
+        CloseAllPanels();
+        if (Craft != null) Craft.Visible = true;
+        GetTree().Paused = false;
+        AudioManager.I?.PlaySfx("ui_click", -8f, 0.03f);
+    }
+
+    public void ShowEnding()
+    {
+        CloseAllPanels();
+        GetTree().Paused = false;
+        if (Ending != null)
+        {
+            Ending.Visible = true;
+            GetTree().Paused = true;
+        }
+    }
+
+    public void HideEnding()
+    {
+        if (Ending != null) Ending.Visible = false;
+        GetTree().Paused = false;
     }
 
     public void OpenAltar()
@@ -161,6 +269,7 @@ public partial class GameUi : CanvasLayer
 
     public void ShowDeath()
     {
+        if (Dialogue != null && Dialogue.Visible) { Dialogue.Close(); GetTree().Paused = false; }
         CloseAllPanels();
         Death.Visible = true;
     }
@@ -218,13 +327,14 @@ public partial class GameUi : CanvasLayer
                 if (key == Key.Escape) HideVictory();
                 return;
             }
+            if (Dialogue.Visible || Shop.Visible || Ending.Visible) return;
             if (key == Key.Escape)
             {
                 if (Pause.Visible)
                 {
                     Resume();
                 }
-                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible)
+                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible || QuestLog.Visible)
                 {
                     CloseAllPanels();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
@@ -241,6 +351,7 @@ public partial class GameUi : CanvasLayer
             else if (key == Key.K) Toggle(Skills);
             else if (key == Key.F) Toggle(Craft);
             else if (key == Key.G) Toggle(Gem);
+            else if (key == Key.J) Toggle(QuestLog);
         }
     }
 }
