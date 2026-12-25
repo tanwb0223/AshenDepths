@@ -7,7 +7,7 @@ namespace AshenDepths;
 /// <summary>Title screen with animated embers, class selection and main buttons.</summary>
 public partial class MainMenu : Control
 {
-    private Button _continue, _new, _settings, _quit, _confirmYes, _confirmNo, _back, _difficulty;
+    private Button _continue, _new, _rush, _settings, _quit, _confirmYes, _confirmNo, _back, _difficulty;
     private readonly List<Button> _classButtons = new();
     private bool _hasSave;
     private bool _confirming;
@@ -44,6 +44,10 @@ public partial class MainMenu : Control
         _new = UiKit.MakeButton("新的旅程", OnNewGame, 120, 24);
         _new.Position = new Vector2(260, 220);
         AddChild(_new);
+
+        _rush = UiKit.MakeButton("试炼塔", () => Game.I.StartBossRush(), 120, 24);
+        _rush.Position = new Vector2(260, 246);
+        AddChild(_rush);
 
         _difficulty = UiKit.MakeButton("难度选择", () => Game.I.Ui.OpenDifficulty(false), 120, 24);
         _difficulty.Position = new Vector2(260, 252);
@@ -130,6 +134,7 @@ public partial class MainMenu : Control
         bool main = !_confirming && !_classSelecting;
         _continue.Visible = main && _hasSave;
         _new.Visible = main;
+        _rush.Visible = main;
         _settings.Visible = main;
         _quit.Visible = main;
         _difficulty.Visible = main;
@@ -147,18 +152,20 @@ public partial class MainMenu : Control
         RefreshButtons();
         if (v)
         {
-            _continue.Position = new Vector2(260, 160);
-            _new.Position = new Vector2(260, 190);
-            _difficulty.Position = new Vector2(260, 220);
-            _settings.Position = new Vector2(260, 250);
-            _quit.Position = new Vector2(260, 280);
+            _continue.Position = new Vector2(260, 146);
+            _new.Position = new Vector2(260, 173);
+            _rush.Position = new Vector2(260, 200);
+            _difficulty.Position = new Vector2(260, 227);
+            _settings.Position = new Vector2(260, 254);
+            _quit.Position = new Vector2(260, 281);
         }
         else
         {
-            _new.Position = new Vector2(260, 178);
-            _difficulty.Position = new Vector2(260, 208);
-            _settings.Position = new Vector2(260, 238);
-            _quit.Position = new Vector2(260, 268);
+            _new.Position = new Vector2(260, 162);
+            _rush.Position = new Vector2(260, 189);
+            _difficulty.Position = new Vector2(260, 216);
+            _settings.Position = new Vector2(260, 243);
+            _quit.Position = new Vector2(260, 270);
         }
     }
 

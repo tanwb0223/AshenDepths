@@ -35,7 +35,7 @@ public partial class DevHarness : Node
     {
         foreach (var a in Args())
         {
-            if (a == "--autostart" || a == "--bot" || a == "--continue" || a == "--give" || a == "--smoke") return true;
+            if (a == "--autostart" || a == "--bot" || a == "--continue" || a == "--give" || a == "--smoke" || a == "--rush") return true;
             if (a.StartsWith("--shots=") || a.StartsWith("--shotdir=") || a.StartsWith("--ui=") || a.StartsWith("--quit=") ||
                 a.StartsWith("--depth=") || a.StartsWith("--hover=") || a.StartsWith("--cast=") ||
                 a.StartsWith("--kill=") || a.StartsWith("--tp=") || a.StartsWith("--dieat=") ||
@@ -61,6 +61,8 @@ public partial class DevHarness : Node
             if (a == "--give") _give = true;
             if (a.StartsWith("--class=")) _cliClass = a.Substring(8);
             if (a == "--continue") _events.Add((_startAt, "continue"));
+            if (a == "--rush") _events.Add((_startAt, "rush"));
+            if (a.StartsWith("--rushkill=") && float.TryParse(a.Substring(11), NumberStyles.Float, CultureInfo.InvariantCulture, out float rkt)) _events.Add((rkt, "rushkill"));
             if (a.StartsWith("--hover=")) _events.Add((0.1f, "hover:" + a.Substring(8)));
             if (a.StartsWith("--dieat=") && float.TryParse(a.Substring(8), NumberStyles.Float, CultureInfo.InvariantCulture, out float dt2)) _events.Add((dt2, "die"));
             if (a.StartsWith("--saveat=") && float.TryParse(a.Substring(9), NumberStyles.Float, CultureInfo.InvariantCulture, out float sv)) _events.Add((sv, "save"));
@@ -340,6 +342,16 @@ public partial class DevHarness : Node
         {
             int n = int.TryParse(what.Substring(4), out int v) ? v : 1;
             for (int i = 0; i < n; i++) Game.I.Ui.Dialogue.DebugAdvance();
+        }
+        else if (what == "rush")
+        {
+            Game.I.StartBossRush();
+        }
+        else if (what == "rushkill")
+        {
+            var lv = Game.I.Level;
+            if (lv != null && lv.Boss != null && IsInstanceValid(lv.Boss) && !lv.Boss.Dead)
+                lv.Boss.TakeDamage(9999999f, DamageType.Physical, lv.Player, false, false);
         }
         else if (what == "killall")
         {
@@ -1324,7 +1336,7 @@ public partial class DevHarness : Node
         Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
               && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
             "difficulty data: normal / nightmare / hell loaded");
-        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 60, "achievements data loaded (~44)");
+        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 70, "achievements data loaded (~44)");
         string fitted = Hud.FitText("这是一段特别特别长的成就描述文字用来验证不会超出边框宽度", 10, 100f);
         Check(fitted.EndsWith("…") && UiKit.TextSize(fitted, 10).X <= 101f, "achievement toast text truncation fits width");
         bool achRefs = true;
@@ -1666,6 +1678,15 @@ public partial class DevHarness : Node
               && DataRegistry.Monsters.ContainsKey("spirit_priest")
               && DataRegistry.Uniques.Exists(u => u.Id == "glacier_aegis") && DataRegistry.Uniques.Exists(u => u.Id == "thunder_plate"),
             "deep monsters & unique gear configured");
+        Check(Game.RushBossForWave(1) == "warden" && Game.RushBossForWave(3) == "overlord"
+              && Game.RushBossForWave(6) == "void_herald" && Game.RushBossForWave(7) == "warden"
+              && Game.RushMlvl(1) == 10 && Game.RushMlvl(3) == 16, "boss rush wave helpers & scaling");
+        Check(DataRegistry.Achievements.Exists(a => a.Id == "ach_rush_5") && DataRegistry.Achievements.Exists(a => a.Id == "ach_rush_10"),
+            "boss rush achievements configured");
+        var rushSave = SaveData.CreateNew("warrior");
+        rushSave.RushBestWave = 9999; rushSave.RushBestTime = -5f;
+        sanitize?.Invoke(null, new object[] { rushSave });
+        Check(rushSave.RushBestWave == 999 && rushSave.RushBestTime == 0f, "sanitize clamps boss rush records");
         Check(Mathf.Abs(Enemy.EndlessFactor(15, 0.08f) - 1f) < 0.001f && Enemy.EndlessFactor(30, 0.08f) > 2.1f
               && Enemy.EndlessFactor(30, 0.055f) > 1.8f
               && DungeonGenerator.EliteChance(1) < DungeonGenerator.EliteChance(15)

@@ -751,6 +751,32 @@
    "reward": {
     "embers": 200
    }
+  },
+  {
+   "id": "ach_rush_5",
+   "category": "depth",
+   "name": "试炼新星",
+   "desc": "试炼塔到达第 5 波",
+   "kind": "max",
+   "event": "rush_best",
+   "target": 5,
+   "reward": {
+    "gold": 250,
+    "embers": 100
+   }
+  },
+  {
+   "id": "ach_rush_10",
+   "category": "depth",
+   "name": "试炼霸主",
+   "desc": "试炼塔到达第 10 波",
+   "kind": "max",
+   "event": "rush_best",
+   "target": 10,
+   "reward": {
+    "gold": 500,
+    "embers": 200
+   }
   }
  ]
 }

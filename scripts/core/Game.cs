@@ -21,6 +21,22 @@ public partial class Game : Node
     private bool _enterPending;
     private int _pendingDepth;
 
+    // ---- Boss Rush mode (试炼塔) ----
+    public bool InBossRush { get; private set; }
+    public int RushWave { get; private set; }
+    public float RushTime { get; private set; }
+    private string _rushSnapshot;
+    private int _rushSeed;
+    private float _rushNextDelay;
+    private static readonly string[] RushBossCycle = { "warden", "butcher", "overlord", "ash_sovereign", "frost_sovereign", "void_herald" };
+
+    /// <summary>Boss fought on a given 1-based wave of Boss Rush (cycles through all six bosses).</summary>
+    public static string RushBossForWave(int wave)
+        => RushBossCycle[((Math.Max(1, wave) - 1) % RushBossCycle.Length)];
+
+    /// <summary>Monster level used for wave scaling (10, 13, 16, ...).</summary>
+    public static int RushMlvl(int wave) => 10 + (Math.Max(0, wave) - 1) * 3;
+
     private static readonly JsonSerializerOptions SaveOpts = new()
     {
         IncludeFields = true,
@@ -42,6 +58,19 @@ public partial class Game : Node
     public override void _Process(double delta)
     {
         if (!InGame) return;
+        if (InBossRush)
+        {
+            if (!GetTree().Paused)
+            {
+                RushTime += (float)delta;
+                if (_rushNextDelay > 0f)
+                {
+                    _rushNextDelay -= (float)delta;
+                    if (_rushNextDelay <= 0f) EnterRushWave();
+                }
+            }
+            return;
+        }
         _autosaveTimer += (float)delta;
         if (_autosaveTimer >= 20f)
         {
@@ -111,6 +140,7 @@ public partial class Game : Node
 
     public void StartNewGame(string classId = "warrior")
     {
+        InBossRush = false;
         Data = SaveData.CreateNew(classId);
         string wantDiff = string.IsNullOrEmpty(NewGameDifficulty) ? "normal" : NewGameDifficulty;
         if (!DataRegistry.DifficultyMap.ContainsKey(wantDiff)) wantDiff = "normal";
@@ -282,12 +312,134 @@ public partial class Game : Node
             Ui.Hud.AddMessage("空气中弥漫着危险的气息……", new Color("#e85a4a"));
     }
 
+    // ------------------------------------------------------------------ Boss Rush (试炼塔)
+
+    /// <summary>Starts Boss Rush using a snapshot of the current save; the main save is restored when the run ends.</summary>
+    public void StartBossRush()
+    {
+        if (InBossRush) return;
+        if (!InGame)
+        {
+            if (HasSave())
+            {
+                try { Data = Load(); } catch { Data = SaveData.CreateNew(); }
+            }
+            else Data = SaveData.CreateNew(Data?.ClassId ?? "warrior");
+        }
+        if (Data == null) Data = SaveData.CreateNew();
+        _rushSnapshot = JsonSerializer.Serialize(Data, SaveOpts);
+        InBossRush = true;
+        RushWave = 0;
+        RushTime = 0f;
+        _rushNextDelay = 0f;
+        _rushSeed = new Random().Next(1, 999999);
+        Data.Hp = -1f;
+        Data.Mp = -1f;
+        GetTree().Paused = false;
+        InGame = true;
+        Ui.HideMenu();
+        Ui.CloseAllPanels();
+        _autosaveTimer = 0f;
+        AudioManager.I?.PlayMusic("boss");
+        EnterRushWave();
+    }
+
+    private void EnterRushWave()
+    {
+        if (!InBossRush) return;
+        CaptureVitals();
+        FreeLevel();
+        RushWave++;
+        Data.Depth = RushMlvl(RushWave);
+        Data.FloorSeed = _rushSeed + RushWave * 131;
+        var level = new Level { Depth = Data.Depth, Seed = Data.FloorSeed, Name = "Level", BossRushMode = true, RushWave = RushWave };
+        Root.AddChild(level);
+        Level = level;
+        if (Data.Hp > 0f && level.Player != null && IsInstanceValid(level.Player))
+            level.Player.Hp = Mathf.Clamp(Data.Hp, 1f, level.Player.MaxHp);
+        if (Data.Mp > 0f && level.Player != null && IsInstanceValid(level.Player))
+            level.Player.Mp = Mathf.Clamp(Data.Mp, 0f, level.Player.MaxMp);
+        Ui.BindLevel(level);
+        Achievements.OnValue("rush_best", RushWave);
+        Ui.Hud.AddMessage($"试炼塔 · 第 {RushWave} 波：{DataRegistry.Monsters[level.RushBossId]?.Name ?? "首领"}", new Color("#ffd84a"));
+    }
+
+    public void OnBossRushBossKilled(Enemy e)
+    {
+        if (!InBossRush || Level == null) return;
+        var p = Level.Player;
+        if (p != null && IsInstanceValid(p) && !p.Dead)
+        {
+            p.Hp = Mathf.Min(p.MaxHp, p.Hp + p.MaxHp * 0.3f);
+            p.Mp = Mathf.Min(p.MaxMp, p.Mp + p.MaxMp * 0.3f);
+            p.ClearStatuses();
+            Data.Hp = p.Hp;
+            Data.Mp = p.Mp;
+        }
+        Achievements.OnValue("rush_best", RushWave);
+        AudioManager.I?.PlaySfx("levelup", -4f, 0.04f);
+        Ui.Hud.AddMessage($"第 {RushWave} 波清除！恢复 30% 生命/法力，准备迎接下一位首领……", new Color("#ffd84a"));
+        _rushNextDelay = 1.4f;
+    }
+
+    /// <summary>Ends Boss Rush: restores the main save snapshot and merges records, rewards and earned achievements.</summary>
+    public void EndBossRush()
+    {
+        if (!InBossRush) return;
+        var rushData = Data;
+        int wave = RushWave;
+        float time = RushTime;
+        InBossRush = false;
+        _rushNextDelay = 0f;
+        FreeLevel();
+        SaveData main = null;
+        try { if (!string.IsNullOrEmpty(_rushSnapshot)) main = JsonSerializer.Deserialize<SaveData>(_rushSnapshot, SaveOpts); } catch { }
+        if (main == null) main = rushData;
+        Data = main;
+        // merge progress first, then unlock newly earned achievements on the restored save (grants their rewards once)
+        if (rushData != null)
+        {
+            Data.AchievementProgress ??= new Dictionary<string, int>();
+            if (rushData.AchievementProgress != null)
+                foreach (var kv in rushData.AchievementProgress)
+                {
+                    if (!DataRegistry.AchievementMap.ContainsKey(kv.Key)) continue;
+                    if (!Data.AchievementProgress.TryGetValue(kv.Key, out int cur) || kv.Value > cur)
+                        Data.AchievementProgress[kv.Key] = kv.Value;
+                }
+            Data.Achievements ??= new List<string>();
+            if (rushData.Achievements != null)
+                foreach (var id in rushData.Achievements)
+                    if (DataRegistry.AchievementMap.ContainsKey(id) && !Data.Achievements.Contains(id))
+                        Achievements.Unlock(id);
+        }
+        bool newRecord = wave > Data.RushBestWave;
+        if (newRecord) Data.RushBestWave = wave;
+        if (wave > 0 && (Data.RushBestTime <= 0f || time < Data.RushBestTime)) Data.RushBestTime = time;
+        int rewardEmbers = wave * 4;
+        if (rewardEmbers > 0) Data.Embers += rewardEmbers;
+        Data.Hp = -1f;
+        Data.Mp = -1f;
+        _rushSnapshot = null;
+        if (InGame) Save();
+        if (wave > 0)
+            Notify($"试炼塔结束：第 {wave} 波 · 用时 {time:0.0} 秒{(newRecord ? "（新纪录！）" : "")} · 余烬 +{rewardEmbers}", new Color("#c58cff"));
+    }
+
     public void RetryFloor()
     {
         Ui.HideDeath();
         // death retry always restores full vitals
         Data.Hp = -1f;
         Data.Mp = -1f;
+        if (InBossRush)
+        {
+            RushWave = 0;
+            RushTime = 0f;
+            _rushNextDelay = 0f;
+            EnterRushWave();
+            return;
+        }
         DeferredEnterFloor(Data.Depth);
     }
 
@@ -308,6 +460,16 @@ public partial class Game : Node
 
     public void BackToMenu(bool save)
     {
+        if (InBossRush)
+        {
+            EndBossRush();
+            GetTree().Paused = false;
+            Ui.HideDeath();
+            Ui.CloseAllPanels();
+            _enterPending = false;
+            ShowMenu();
+            return;
+        }
         if (save && InGame) Save();
         GetTree().Paused = false;
         Ui.HideDeath();
@@ -326,7 +488,7 @@ public partial class Game : Node
 
     public void Save()
     {
-        if (!InGame) return;
+        if (!InGame || InBossRush) return;
         try
         {
             CaptureVitals();
@@ -574,6 +736,8 @@ public partial class Game : Node
         d.Level = Math.Max(1, d.Level);
         d.Depth = Math.Max(1, d.Depth);
         d.MaxDepth = Math.Max(d.Depth, d.MaxDepth);
+        d.RushBestWave = Math.Clamp(d.RushBestWave, 0, 999);
+        if (float.IsNaN(d.RushBestTime) || float.IsInfinity(d.RushBestTime) || d.RushBestTime < 0f) d.RushBestTime = 0f;
         d.Xp = Math.Max(0, d.Xp);
         d.Gold = Math.Max(0, d.Gold);
         d.Embers = Math.Max(0, d.Embers);

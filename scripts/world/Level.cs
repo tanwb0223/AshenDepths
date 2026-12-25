@@ -22,6 +22,9 @@ public partial class Level : Node2D
     public Shrine Shrine;
     public string ModifierId = "";
     public FloorModifierDef Modifier => DataRegistry.Modifier(ModifierId);
+    public bool BossRushMode;
+    public int RushWave;
+    public string RushBossId = "";
     public readonly List<Npc> Npcs = new();
     public bool BossDefeated;
     public readonly List<Enemy> Enemies = new();
@@ -69,8 +72,17 @@ public partial class Level : Node2D
     public override void _Ready()
     {
         Rng = new Rng(Seed * 7 + Depth * 131 + 5);
-        Map = DungeonGenerator.Generate(Seed, Depth);
+        int genDepth = BossRushMode ? 3 : Depth; // boss rush always uses a boss-arena layout
+        Map = DungeonGenerator.Generate(Seed, genDepth);
         IsBossFloor = Map.BossFloor;
+        if (BossRushMode)
+        {
+            RushBossId = Game.RushBossForWave(RushWave);
+            Map.AltarCell = null; Map.CampfireCell = null; Map.NpcCell = null; Map.NpcCell2 = null;
+            Map.ChestCell = null; Map.ShrineCell = null; Map.ModifierId = "";
+            Vector2I bossCell = Map.BossCell ?? Map.StartCell;
+            Map.Spawns = new List<MonsterSpawn> { new MonsterSpawn { Cell = bossCell, MonsterId = RushBossId, Elite = false } };
+        }
         ModifierId = Map.ModifierId ?? "";
 
         BuildTiles();
@@ -177,8 +189,11 @@ public partial class Level : Node2D
         Player = new Player { Level = this, Position = Map.CellCenter(Map.StartCell), Name = "Player" };
         _entities.AddChild(Player);
 
-        Stairs = new Stairs { Level = this, Position = Map.CellCenter(Map.StairsCell), Name = "Stairs" };
-        _entities.AddChild(Stairs);
+        if (!BossRushMode)
+        {
+            Stairs = new Stairs { Level = this, Position = Map.CellCenter(Map.StairsCell), Name = "Stairs" };
+            _entities.AddChild(Stairs);
+        }
 
         if (Map.AltarCell.HasValue)
         {
@@ -891,13 +906,19 @@ public partial class Level : Node2D
         }
         // trial shrine guard tracking
         if (Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
-        // story: kill / elite / boss objective tracking
-        Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", Depth);
+        // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)
+        if (!BossRushMode)
+            Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", Depth);
 
         if (e.IsBoss)
         {
             BossDefeated = true;
             Shake(6f, 0.5f);
+            if (BossRushMode)
+            {
+                Game.I.OnBossRushBossKilled(e);
+                return;
+            }
             // D2-style quest reward: bosses grant extra skill points
             Game.I.Data.SkillPoints += 2;
             Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
@@ -992,6 +1013,7 @@ public partial class Level : Node2D
 
     public void TryUseStairs()
     {
+        if (BossRushMode) return;
         if (BossLock)
         {
             string bossName = Boss != null && IsInstanceValid(Boss) ? Boss.DisplayName : "守层首领";

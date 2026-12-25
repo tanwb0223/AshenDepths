@@ -204,14 +204,23 @@ public partial class HudBar : Control
         }
 
         // ---- left info ----
-        UiKit.DrawText(this, $"第 {data.Depth} 层", 78, 8, UiKit.Gold, 12);
-        var floorMod = Level != null && IsInstanceValid(Level) ? Level.Modifier : null;
-        if (floorMod != null)
+        bool rushHud = Level != null && IsInstanceValid(Level) && Level.BossRushMode;
+        if (rushHud)
         {
-            float fx = 78 + UiKit.TextSize($"第 {data.Depth} 层", 12).X + 4;
-            UiKit.DrawText(this, $"· {floorMod.Name}", fx, 9, Color.FromHtml(string.IsNullOrEmpty(floorMod.Color) ? "#c8a860" : floorMod.Color), 10);
+            UiKit.DrawText(this, $"试炼塔 · 第 {Level.RushWave} 波", 78, 8, new Color("#ff9a3c"), 12);
+            UiKit.DrawText(this, $"用时 {Game.I.RushTime:0.0}s", 78, 23, UiKit.TextCol, 12);
         }
-        UiKit.DrawText(this, $"等级 {data.Level}", 78, 23, UiKit.TextCol, 12);
+        else
+        {
+            UiKit.DrawText(this, $"第 {data.Depth} 层", 78, 8, UiKit.Gold, 12);
+            var floorMod = Level != null && IsInstanceValid(Level) ? Level.Modifier : null;
+            if (floorMod != null)
+            {
+                float fx = 78 + UiKit.TextSize($"第 {data.Depth} 层", 12).X + 4;
+                UiKit.DrawText(this, $"· {floorMod.Name}", fx, 9, Color.FromHtml(string.IsNullOrEmpty(floorMod.Color) ? "#c8a860" : floorMod.Color), 10);
+            }
+            UiKit.DrawText(this, $"等级 {data.Level}", 78, 23, UiKit.TextCol, 12);
+        }
         var coinIdx = DataRegistry.IconIndex["gold"];
         DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 48, (coinIdx / 4) * 48, 48, 48));
         UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);

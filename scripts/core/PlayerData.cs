@@ -96,6 +96,9 @@ public class SaveData
     public Dictionary<string, int> NpcTalks = new();
     public bool EndingSeen = false;
     public bool UnlockedEndless = false;
+    // ---- Boss Rush records ----
+    public int RushBestWave = 0;
+    public float RushBestTime = 0f;
 
     public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2" };
 
