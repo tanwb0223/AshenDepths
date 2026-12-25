@@ -6,18 +6,37 @@ namespace AshenDepths;
 /// <summary>Shared custom-drawn panel helpers (window frame, slots, item tooltip).</summary>
 public static class PanelKit
 {
-    public static Rect2 CloseRect(Rect2 win) => new(win.End.X - 30, win.Position.Y + 6, 20, 18);
+    /// <summary>Close button rect: a 16x14 box centered inside the 17px title strip, 8px from the right frame edge.</summary>
+    public static Rect2 CloseRect(Rect2 win) => new(win.End.X - 26, win.Position.Y + 7, 16, 14);
 
     public static void DrawWindow(CanvasItem ci, Rect2 win, string title)
     {
         ci.DrawStyleBox(UiKit.Style("ui/panel.png", 8, 4), win);
-        ci.DrawRect(new Rect2(win.Position.X + 6, win.Position.Y + 6, win.Size.X - 12, 17), new Color(0.07f, 0.06f, 0.11f, 0.9f));
+        // title strip (kept clear of the close button on the right)
+        var crStrip = CloseRect(win);
+        float stripW = Mathf.Max(0f, crStrip.Position.X - 4f - (win.Position.X + 6));
+        ci.DrawRect(new Rect2(win.Position.X + 6, win.Position.Y + 6, stripW, 17), new Color(0.07f, 0.06f, 0.11f, 0.9f));
         ci.DrawRect(new Rect2(win.Position.X + 6, win.Position.Y + 23, win.Size.X - 12, 1), new Color(0.35f, 0.3f, 0.46f, 0.7f));
         UiKit.DrawText(ci, title, win.Position.X + 12, win.Position.Y + 8, UiKit.Gold, 12);
+
+        // close button: centered box + crisp 7x7 pixel "x" drawn with diagonal lines (exact centering)
         var cr = CloseRect(win);
-        ci.DrawRect(cr, new Color(0.18f, 0.1f, 0.12f, 0.9f));
-        ci.DrawRect(new Rect2(cr.Position.X, cr.Position.Y, cr.Size.X, 1), new Color(0.45f, 0.3f, 0.3f, 0.8f));
-        UiKit.DrawText(ci, "X", cr.Position.X + cr.Size.X / 2f, cr.Position.Y + 1, new Color("#e0a0a0"), 12, false, 1);
+        bool hover = ci is Control ctrl && cr.HasPoint(ctrl.GetLocalMousePosition());
+        Color bg = hover ? new Color(0.32f, 0.14f, 0.16f, 0.98f) : new Color(0.16f, 0.085f, 0.1f, 0.95f);
+        Color border = hover ? new Color(0.85f, 0.45f, 0.45f, 0.95f) : new Color(0.42f, 0.25f, 0.27f, 0.9f);
+        ci.DrawRect(cr, bg);
+        ci.DrawRect(new Rect2(cr.Position.X, cr.Position.Y, cr.Size.X, 1), border);
+        ci.DrawRect(new Rect2(cr.Position.X, cr.End.Y - 1, cr.Size.X, 1), border);
+        ci.DrawRect(new Rect2(cr.Position.X, cr.Position.Y, 1, cr.Size.Y), border);
+        ci.DrawRect(new Rect2(cr.End.X - 1, cr.Position.Y, 1, cr.Size.Y), border);
+        Color glyph = hover ? new Color("#fff0f0") : new Color("#e8a0a0");
+        int gx = (int)cr.Position.X + 4;   // 7x7 glyph centered in 16x14 box
+        int gy = (int)cr.Position.Y + 3;
+        for (int i = 0; i < 7; i++)
+        {
+            ci.DrawRect(new Rect2(gx + i, gy + i, 1, 1), glyph);
+            ci.DrawRect(new Rect2(gx + 6 - i, gy + i, 1, 1), glyph);
+        }
     }
 
     public static void DrawSlot(CanvasItem ci, Rect2 r, bool hover)
