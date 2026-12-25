@@ -639,6 +639,29 @@ public partial class DevHarness : Node
         Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
             "charm equips into dedicated slot and applies its mods");
 
+        // appearance (幻化): unlock rules, cache key changes sprite, sanitize cleans
+        Check(HeroSprite.Appearances.Length == 8, "8 appearance themes configured");
+        var appD = SaveData.CreateNew("warrior");
+        HeroSprite.RefreshAppearances(appD);
+        Check(appD.UnlockedAppearances.Count == 0, "fresh character has no unlocked appearance themes");
+        appD.MaxDepth = 5;
+        HeroSprite.RefreshAppearances(appD);
+        Check(appD.UnlockedAppearances.Contains("ember"), "depth 5 unlocks 余烬行者 appearance");
+        appD.Appearance = "ember";
+        var sprDefault = HeroSprite.Get(SaveData.CreateNew("warrior"));
+        var sprEmber = HeroSprite.Get(appD);
+        Check(System.Convert.ToBase64String(sprDefault.GetImage().GetData()) != System.Convert.ToBase64String(sprEmber.GetImage().GetData()),
+            "appearance theme changes generated hero sprite");
+        var appBad = SaveData.CreateNew("warrior");
+        appBad.Appearance = "hacked"; appBad.UnlockedAppearances = new List<string> { "ember", "bad_app", "ember" };
+        sanitize?.Invoke(null, new object[] { appBad });
+        Check(appBad.Appearance == "" && appBad.UnlockedAppearances.Count == 1 && appBad.UnlockedAppearances[0] == "ember",
+            "sanitize cleans unknown appearance ids");
+        appBad.Appearance = "ember";
+        appBad.UnlockedAppearances = new List<string> { "ember" };
+        sanitize?.Invoke(null, new object[] { appBad });
+        Check(appBad.Appearance == "ember", "sanitize keeps unlocked appearance selection");
+
         // prestige / paragon: unlock condition, paragon bonuses, reset preserves meta, sanitize
         var presD = SaveData.CreateNew("warrior");
         presD.Level = 20; presD.MaxDepth = 5; presD.Chapter = 3;

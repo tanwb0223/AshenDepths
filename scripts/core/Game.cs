@@ -243,6 +243,7 @@ public partial class Game : Node
         Ui.BindLevel(level);
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
         Story.OnFloorEntered(depth);
+        HeroSprite.RefreshAppearances(Data);
         ApplyEndlessMilestone(depth);
         if (level.Modifier != null)
             Ui.Hud.AddMessage($"环境词缀：{level.Modifier.Name} — {level.Modifier.Desc}", Color.FromHtml(string.IsNullOrEmpty(level.Modifier.Color) ? "#c8a860" : level.Modifier.Color));
@@ -868,6 +869,13 @@ public partial class Game : Node
         foreach (var rid in d.SeenRelics)
             if (!string.IsNullOrEmpty(rid) && DataRegistry.RelicMap.ContainsKey(rid) && !seenRelics.Contains(rid)) seenRelics.Add(rid);
         d.SeenRelics = seenRelics;
+        d.UnlockedAppearances ??= new List<string>();
+        var validApp = new List<string>();
+        foreach (var aid in d.UnlockedAppearances)
+            if (!string.IsNullOrEmpty(aid) && System.Array.Exists(HeroSprite.Appearances, a => a.id == aid) && !validApp.Contains(aid)) validApp.Add(aid);
+        d.UnlockedAppearances = validApp;
+        if (!string.IsNullOrEmpty(d.Appearance) && !System.Array.Exists(HeroSprite.Appearances, a => a.id == d.Appearance)) d.Appearance = "";
+        if (!string.IsNullOrEmpty(d.Appearance) && !d.UnlockedAppearances.Contains(d.Appearance)) d.Appearance = "";
         d.Prestige = Math.Clamp(d.Prestige, 0, 99);
         d.ParagonPoints = Math.Clamp(d.ParagonPoints, 0, 999);
         d.LifetimeMaxDepth = Math.Max(d.LifetimeMaxDepth, d.MaxDepth);

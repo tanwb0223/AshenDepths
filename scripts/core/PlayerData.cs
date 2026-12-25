@@ -104,6 +104,11 @@ public class SaveData
     // ---- relics (run-scoped) & collection ----
     public List<string> Relics = new();
     public List<string> SeenRelics = new();
+    // ---- appearance (幻化) ----
+    /// <summary>Selected cloak/aura colour theme id (empty = default class colour).</summary>
+    public string Appearance = "";
+    /// <summary>Unlocked appearance theme ids (unlocked via achievements / codex).</summary>
+    public List<string> UnlockedAppearances = new();
     // ---- prestige (转生) ----
     /// <summary>Number of prestige resets completed (0 = never).</summary>
     public int Prestige = 0;

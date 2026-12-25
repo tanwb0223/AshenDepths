@@ -11,9 +11,10 @@ public partial class CharacterPanel : Control
     private readonly Rect2[] _plusRects = new Rect2[4];
     private static readonly Rect2 ResetRect = new(106, 298, 208, 20);
     private static readonly Rect2 PrestigeRect = new(330, 298, 204, 20);
+    private static readonly Rect2 AppearanceRect = new(300, 272, 234, 18);
     private int _hoverPlus = -1;
     private bool _hoverReset;
-    private bool _hoverPrestige;
+    private bool _hoverPrestige, _hoverAppearance;
     private bool _prestigeArmed;
 
     public void Build()
@@ -36,6 +37,7 @@ public partial class CharacterPanel : Control
         _hoverPlus = hp;
         _hoverReset = ResetRect.HasPoint(m);
         _hoverPrestige = PrestigeRect.HasPoint(m);
+        _hoverAppearance = AppearanceRect.HasPoint(m);
         QueueRedraw();
     }
 
@@ -73,7 +75,7 @@ public partial class CharacterPanel : Control
 
         UiKit.DrawText(this, $"生命上限  {Mathf.RoundToInt(stats.MaxHp)}", 106, 226, UiKit.TextCol, 12);
         UiKit.DrawText(this, $"法力上限  {Mathf.RoundToInt(stats.MaxMp)}", 106, 242, UiKit.TextCol, 12);
-        UiKit.DrawText(this, "点击 [+] 分配属性点 · 每级获得 5 点", 106, 270, UiKit.Muted, 12);
+        UiKit.DrawText(this, "点击 [+] 分配属性点", 106, 270, UiKit.Muted, 12);
         int respecCost = SaveData.RespecCost(data.Level);
         bool canReset = data.AllocatedStatPoints() > 0;
         bool afford = data.Gold >= respecCost;
@@ -90,6 +92,21 @@ public partial class CharacterPanel : Control
 
         if (data.ParagonPoints > 0)
             UiKit.DrawText(this, $"巅峰 {data.ParagonPoints} 点：伤害 +{data.ParagonPoints * 2}% · 生命 +{data.ParagonPoints * 2}% · 寻宝 +{data.ParagonPoints * 2}%", 300, 226, new Color("#c58cff"), 12);
+        // appearance (幻化) cycle button
+        HeroSprite.RefreshAppearances(data);
+        int appIdx = System.Array.FindIndex(HeroSprite.Appearances, a => a.id == (data.Appearance ?? ""));
+        if (appIdx < 0) appIdx = 0;
+        var appCur = HeroSprite.Appearances[appIdx];
+        var appNext = HeroSprite.Appearances[(appIdx + 1) % HeroSprite.Appearances.Length];
+        PanelKit.DrawSlot(this, AppearanceRect, _hoverAppearance);
+        string appTxt = $"外观：{appCur.name}";
+        if (appNext.id != "" && !data.UnlockedAppearances.Contains(appNext.id)) appTxt += "  ▸ 未解锁";
+        UiKit.DrawText(this, appTxt, AppearanceRect.Position.X + AppearanceRect.Size.X / 2f, AppearanceRect.Position.Y + 3,
+            _hoverAppearance ? Colors.White : new Color("#c8a860"), 12, false, 1);
+        // appearance swatch
+        var (swC, _, _, _) = HeroSprite.AppearanceColors(appCur.id);
+        DrawRect(new Rect2(AppearanceRect.Position.X + 6, AppearanceRect.Position.Y + 5, 8, 8), swC);
+        DrawRect(new Rect2(AppearanceRect.Position.X + 6, AppearanceRect.Position.Y + 5, 8, 1), swC.Lightened(0.4f));
         // ---- held relics (run-scoped) along the bottom ----
         string relicLine = Relics.HeldCount(data) == 0
             ? "遗物 0/6：暂无（击败首领 / 试炼神龛可选）"
@@ -148,6 +165,35 @@ public partial class CharacterPanel : Control
                 if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
                     Level.Player.RecalcStats(false);
                 break;
+            }
+            if (AppearanceRect.HasPoint(mb.Position))
+            {
+                HeroSprite.RefreshAppearances(data);
+                int ai = System.Array.FindIndex(HeroSprite.Appearances, a => a.id == (data.Appearance ?? ""));
+                if (ai < 0) ai = 0;
+                int tries = 0;
+                do
+                {
+                    ai = (ai + 1) % HeroSprite.Appearances.Length;
+                    tries++;
+                } while (tries < HeroSprite.Appearances.Length && HeroSprite.Appearances[ai].id != "" && !data.UnlockedAppearances.Contains(HeroSprite.Appearances[ai].id));
+                var chosen = HeroSprite.Appearances[ai];
+                if (chosen.id != "" && !data.UnlockedAppearances.Contains(chosen.id))
+                {
+                    Game.I.Notify($"{chosen.name} 尚未解锁：{HeroSprite.AppearanceUnlockHint(chosen.id)}", UiKit.Red);
+                    AudioManager.I?.PlaySfx("error", -8f);
+                }
+                else
+                {
+                    data.Appearance = chosen.id;
+                    if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
+                        Level.Player.RecalcStats(false);
+                    AudioManager.I?.PlaySfx("equip", -6f);
+                    Game.I.Notify($"已切换外观：{chosen.name}（{chosen.desc}）", UiKit.Gold);
+                }
+                QueueRedraw();
+                AcceptEvent();
+                return;
             }
             if (PrestigeRect.HasPoint(mb.Position))
             {

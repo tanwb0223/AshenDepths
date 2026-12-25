@@ -46,6 +46,58 @@ public static class HeroSprite
         public Color Eye;
     }
 
+    public static readonly (string id, string name, string desc)[] Appearances =
+    {
+        ("", "默认", "职业基础配色"),
+        ("ember", "余烬行者", "赤金斗篷 · 火眼"),
+        ("frost", "霜语者", "冰蓝斗篷 · 霜眼"),
+        ("storm", "雷鸣者", "电紫斗篷 · 金雷眼"),
+        ("venom", "瘴毒者", "毒绿斗篷 · 碧眼"),
+        ("royal", "星辉贵族", "紫金斗篷 · 星眼"),
+        ("ash", "灰烬遗民", "灰白斗篷 · 余烬眼"),
+        ("blood", "血誓者", "暗红斗篷 · 血眼"),
+    };
+
+    public static (Color cloth, Color clothL, Color clothD, Color eye) AppearanceColors(string id) => id switch
+    {
+        "ember" => (C("#7a3a22"), C("#b85a34"), C("#4a2014"), C("#ffb040")),
+        "frost" => (C("#2c4a7a"), C("#4e78b8"), C("#182a4a"), C("#9ae0ff")),
+        "storm" => (C("#4a3a7a"), C("#7a5cc0"), C("#2a1e4a"), C("#ffe066")),
+        "venom" => (C("#3a5a2a"), C("#5c8a42"), C("#22341a"), C("#b8f070")),
+        "royal" => (C("#5a3a7a"), C("#8a5cb8"), C("#341e4a"), C("#e0b0ff")),
+        "ash" => (C("#5a5a62"), C("#8a8a96"), C("#34343c"), C("#ffd45a")),
+        "blood" => (C("#6a2222"), C("#a03a3a"), C("#3e1212"), C("#ff6a5a")),
+        _ => (C("#39496b"), C("#566d96"), C("#232d46"), C("#ffd45a")),
+    };
+
+    /// <summary>Appearance theme id -> unlock condition text (empty = always available).</summary>
+    public static string AppearanceUnlockHint(string id) => id switch
+    {
+        "ember" => "到达第 5 层解锁",
+        "frost" => "击败灰烬守望者解锁",
+        "storm" => "击败深渊领主解锁",
+        "venom" => "完成 3 次试炼神龛解锁",
+        "royal" => "解锁无尽模式解锁",
+        "ash" => "完成第 1 次转生解锁",
+        "blood" => "在试炼塔到达第 5 波解锁",
+        _ => "",
+    };
+
+    /// <summary>Refreshes unlocked appearance list from current save progress.</summary>
+    public static void RefreshAppearances(SaveData d)
+    {
+        if (d == null) return;
+        d.UnlockedAppearances ??= new List<string>();
+        void U(string id) { if (!d.UnlockedAppearances.Contains(id)) d.UnlockedAppearances.Add(id); }
+        if (d.MaxDepth >= 5) U("ember");
+        if (d.DefeatedWarden || d.Chapter >= 2 || d.Achievements != null && d.Achievements.Contains("ach_boss_warden")) U("frost");
+        if (d.Chapter >= 4 || d.Achievements != null && d.Achievements.Contains("ach_boss_overlord")) U("storm");
+        if (d.AchievementProgress != null && d.AchievementProgress.TryGetValue("ach_trial_3", out int tr) && tr >= 3) U("venom");
+        if (d.UnlockedEndless || d.EndingSeen) U("royal");
+        if (d.Prestige >= 1) U("ash");
+        if (d.RushBestWave >= 5) U("blood");
+    }
+
     private static Gear BuildGear(SaveData data)
     {
         var g = new Gear
@@ -81,6 +133,13 @@ public static class HeroSprite
                 g.Cloth = C("#39496b"); g.ClothL = C("#566d96"); g.ClothD = C("#232d46");
                 g.Eye = C("#ffd45a");
                 break;
+        }
+
+        // appearance theme (幻化): recolours cloak / trim / eye glow
+        if (!string.IsNullOrEmpty(data.Appearance))
+        {
+            var (cl, cll, cld, eye) = AppearanceColors(data.Appearance);
+            g.Cloth = cl; g.ClothL = cll; g.ClothD = cld; g.Eye = eye;
         }
 
         ItemInstance Get(string slot)
@@ -207,7 +266,7 @@ public static class HeroSprite
     {
         if (data == null) return "none";
         string Slot(string s) => data.Equipment.TryGetValue(s, out var it) && it != null ? it.BaseId + ":" + it.Rarity : "-";
-        return (data.ClassId ?? "warrior") + "|" + Slot("weapon") + "|" + Slot("offhand") + "|" + Slot("armor") + "|" + Slot("helm") + "|" + Slot("boots") + "|" + Slot("gloves") + "|" + Slot("belt");
+        return (data.ClassId ?? "warrior") + "|app=" + (data.Appearance ?? "") + "|" + Slot("weapon") + "|" + Slot("offhand") + "|" + Slot("armor") + "|" + Slot("helm") + "|" + Slot("boots") + "|" + Slot("gloves") + "|" + Slot("belt");
     }
 
     private static ImageTexture Build(SaveData data)
