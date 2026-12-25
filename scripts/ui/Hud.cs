@@ -257,7 +257,7 @@ public partial class HudBar : Control
             var icon = SkillIcons.Get(def);
             Color mod = locked ? new Color(0.32f, 0.3f, 0.4f, 1f) : (affordable ? Colors.White : new Color(0.5f, 0.55f, 0.8f, 1f));
             DrawTextureRect(icon, new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), false, mod);
-            UiKit.DrawText(this, def.Key, r.Position.X + 1, r.Position.Y - 3, locked ? UiKit.Muted : UiKit.Gold, 12, outline: true);
+            UiKit.DrawText(this, GameSettings.SkillKey(def), r.Position.X + 1, r.Position.Y - 3, locked ? UiKit.Muted : UiKit.Gold, 12, outline: true);
             if (locked)
             {
                 UiKit.DrawText(this, $"{def.ReqLevel}", r.Position.X + 24, r.Position.Y + 10, new Color(0.6f, 0.55f, 0.62f), 12, outline: true, align: 2);

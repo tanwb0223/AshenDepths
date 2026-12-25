@@ -5,8 +5,8 @@ namespace AshenDepths;
 /// <summary>Settings window: music/sfx volume sliders and fullscreen toggle (auto-saved).</summary>
 public partial class SettingsPanel : Control
 {
-    private readonly Rect2 _win = new(184, 72, 272, 216);
-    private Rect2 _musicRect, _sfxRect, _fullRect, _autoRect;
+    private readonly Rect2 _win = new(184, 66, 272, 250);
+    private Rect2 _musicRect, _sfxRect, _fullRect, _autoRect, _keysRect;
     private int _drag = -1; // 0 = music, 1 = sfx
 
     public void Build()
@@ -15,10 +15,11 @@ public partial class SettingsPanel : Control
         Size = new Vector2(640, 360);
         ProcessMode = ProcessModeEnum.Always;
         Visible = false;
-        _musicRect = new Rect2(288, 140, 110, 8);
-        _sfxRect = new Rect2(288, 174, 110, 8);
-        _fullRect = new Rect2(288, 204, 64, 20);
-        _autoRect = new Rect2(288, 234, 64, 20);
+        _musicRect = new Rect2(288, 134, 110, 8);
+        _sfxRect = new Rect2(288, 168, 110, 8);
+        _fullRect = new Rect2(288, 198, 64, 20);
+        _autoRect = new Rect2(288, 228, 64, 20);
+        _keysRect = new Rect2(288, 258, 64, 20);
     }
 
     public void Open()
@@ -45,21 +46,28 @@ public partial class SettingsPanel : Control
         DrawSlider("音效音量", _sfxRect, GameSettings.SfxVolume, _drag == 1);
 
         bool fs = GameSettings.Fullscreen;
-        UiKit.DrawText(this, "全屏显示", 200, 207, UiKit.TextCol, 12);
+        UiKit.DrawText(this, "全屏显示", 200, 201, UiKit.TextCol, 12);
         DrawRect(_fullRect, fs ? new Color(0.18f, 0.3f, 0.2f, 0.95f) : new Color(0.1f, 0.09f, 0.16f, 0.95f));
         DrawRect(new Rect2(_fullRect.Position.X, _fullRect.Position.Y, _fullRect.Size.X, 1), new Color(0.4f, 0.36f, 0.52f, 0.9f));
         DrawRect(new Rect2(_fullRect.Position.X, _fullRect.Position.Y + _fullRect.Size.Y - 1, _fullRect.Size.X, 1), new Color(0.08f, 0.07f, 0.12f, 0.9f));
         UiKit.DrawText(this, fs ? "开启" : "关闭", _fullRect.Position.X + _fullRect.Size.X / 2f, _fullRect.Position.Y + 4, fs ? UiKit.Gold : UiKit.Muted, 12, false, 1);
 
         bool auto = GameSettings.AutoPotion;
-        UiKit.DrawText(this, "自动饮药", 200, 237, UiKit.TextCol, 12);
-        UiKit.DrawText(this, "生命≤30%时", 360, 239, UiKit.Muted, 10);
+        UiKit.DrawText(this, "自动饮药", 200, 231, UiKit.TextCol, 12);
+        UiKit.DrawText(this, "生命≤30%时", 360, 233, UiKit.Muted, 10);
         DrawRect(_autoRect, auto ? new Color(0.18f, 0.3f, 0.2f, 0.95f) : new Color(0.1f, 0.09f, 0.16f, 0.95f));
         DrawRect(new Rect2(_autoRect.Position.X, _autoRect.Position.Y, _autoRect.Size.X, 1), new Color(0.4f, 0.36f, 0.52f, 0.9f));
         DrawRect(new Rect2(_autoRect.Position.X, _autoRect.Position.Y + _autoRect.Size.Y - 1, _autoRect.Size.X, 1), new Color(0.08f, 0.07f, 0.12f, 0.9f));
         UiKit.DrawText(this, auto ? "开启" : "关闭", _autoRect.Position.X + _autoRect.Size.X / 2f, _autoRect.Position.Y + 4, auto ? UiKit.Gold : UiKit.Muted, 12, false, 1);
 
-        UiKit.DrawText(this, "点击 X 或按 Esc 关闭，设置自动保存", 320, 264, UiKit.Muted, 12, false, 1);
+        UiKit.DrawText(this, "技能快捷键", 200, 261, UiKit.TextCol, 12);
+        UiKit.DrawText(this, "1-0 / F1-F8", 360, 263, UiKit.Muted, 10);
+        DrawRect(_keysRect, new Color(0.12f, 0.1f, 0.2f, 0.95f));
+        DrawRect(new Rect2(_keysRect.Position.X, _keysRect.Position.Y, _keysRect.Size.X, 1), new Color(0.4f, 0.36f, 0.52f, 0.9f));
+        DrawRect(new Rect2(_keysRect.Position.X, _keysRect.Position.Y + _keysRect.Size.Y - 1, _keysRect.Size.X, 1), new Color(0.08f, 0.07f, 0.12f, 0.9f));
+        UiKit.DrawText(this, "设置", _keysRect.Position.X + _keysRect.Size.X / 2f, _keysRect.Position.Y + 4, UiKit.Gold, 12, false, 1);
+
+        UiKit.DrawText(this, "点击 X 或按 Esc 关闭，设置自动保存", 320, 296, UiKit.Muted, 12, false, 1);
     }
 
     private void DrawSlider(string label, Rect2 r, float value, bool active)
@@ -128,6 +136,13 @@ public partial class SettingsPanel : Control
                     GameSettings.Save();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
                     QueueRedraw();
+                    AcceptEvent();
+                    return;
+                }
+                if (_keysRect.HasPoint(mb.Position))
+                {
+                    Close();
+                    Game.I.Ui.OpenHotkeys();
                     AcceptEvent();
                     return;
                 }

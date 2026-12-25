@@ -24,6 +24,7 @@ public partial class GameUi : CanvasLayer
     public CodexPanel Codex;
     public VictoryScreen Victory;
     public SettingsPanel Settings;
+    public HotkeyPanel Hotkeys;
     public RelicChoicePanel RelicChoice;
 
     public bool MenuVisible => Menu != null && Menu.Visible;
@@ -46,6 +47,7 @@ public partial class GameUi : CanvasLayer
         (Codex != null && Codex.Visible) ||
         (Victory != null && Victory.Visible) ||
         (Settings != null && Settings.Visible) ||
+        (Hotkeys != null && Hotkeys.Visible) ||
         (RelicChoice != null && RelicChoice.Visible) ||
         MenuVisible;
 
@@ -127,6 +129,10 @@ public partial class GameUi : CanvasLayer
         AddChild(Settings);
         Settings.Build();
 
+        Hotkeys = new HotkeyPanel { Name = "HotkeyPanel", Visible = false };
+        AddChild(Hotkeys);
+        Hotkeys.Build();
+
         // Difficulty panel is added last so it draws above the main menu when opened from there.
         DiffPanel = new DifficultyPanel { Name = "DifficultyPanel", Visible = false };
         AddChild(DiffPanel);
@@ -161,6 +167,7 @@ public partial class GameUi : CanvasLayer
         if (Codex != null) Codex.Visible = false;
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
+        if (Hotkeys != null) Hotkeys.Visible = false;
         Hud.Visible = false;
         Menu.Visible = true;
         Menu.SetHasSave(hasSave);
@@ -173,11 +180,19 @@ public partial class GameUi : CanvasLayer
         Death.Visible = false;
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
+        if (Hotkeys != null) Hotkeys.Visible = false;
     }
 
     public void OpenSettings()
     {
         Settings.Open();
+        AudioManager.I?.PlaySfx("select", -8f, 0.03f);
+    }
+
+    public void OpenHotkeys()
+    {
+        if (Hotkeys == null) return;
+        Hotkeys.Open();
         AudioManager.I?.PlaySfx("select", -8f, 0.03f);
     }
 
@@ -196,6 +211,7 @@ public partial class GameUi : CanvasLayer
     public void CloseAllPanels()
     {
         if (RelicChoice != null && RelicChoice.Visible) { RelicChoice.Visible = false; GetTree().Paused = false; }
+        if (Hotkeys != null) Hotkeys.Visible = false;
         if (Inventory != null) Inventory.Visible = false;
         if (Character != null) Character.Visible = false;
         if (Skills != null) Skills.Visible = false;
@@ -377,6 +393,7 @@ public partial class GameUi : CanvasLayer
             }
             return;
         }
+        if (Hotkeys != null && Hotkeys.Visible) return;
         if (RelicChoice != null && RelicChoice.Visible) return;
         if (!Game.I.InGame || MenuVisible) return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo)

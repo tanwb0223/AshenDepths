@@ -280,7 +280,7 @@ public partial class DevHarness : Node
         else if (what.StartsWith("key:"))
         {
             string name = what.Substring(4).ToLowerInvariant();
-            Key key = name == "esc" || name == "escape" ? Key.Escape : name == "space" ? Key.Space : Key.None;
+            Key key = ParseDevKey(name);
             if (key != Key.None)
             {
                 SendKey(key, true);
@@ -290,7 +290,7 @@ public partial class DevHarness : Node
         else if (what.StartsWith("keyup:"))
         {
             string name = what.Substring(6).ToLowerInvariant();
-            Key key = name == "esc" || name == "escape" ? Key.Escape : name == "space" ? Key.Space : Key.None;
+            Key key = ParseDevKey(name);
             if (key != Key.None) SendKey(key, false);
         }
         else if (what.StartsWith("ui:"))
@@ -314,6 +314,7 @@ public partial class DevHarness : Node
             else if (panel == "dialogue" && Game.I.Level != null && Game.I.Level.Npcs.Count > 0) ui.OpenDialogue(Game.I.Level.Npcs[0]);
             else if (panel == "dialogue2" && Game.I.Level != null && Game.I.Level.Npcs.Count > 1) ui.OpenDialogue(Game.I.Level.Npcs[1]);
             else if (panel == "settings") ui.OpenSettings();
+            else if (panel == "hotkeys") ui.OpenHotkeys();
             else if (panel == "roles") ui.Menu?.OpenSlotSelect();
             else if (panel == "relic" && Game.I.Data != null)
             {
@@ -426,6 +427,16 @@ public partial class DevHarness : Node
             GlobalPosition = pos,
             ButtonMask = leftDown ? MouseButtonMask.Left : 0,
         });
+    }
+
+    private static Key ParseDevKey(string name)
+    {
+        if (name == "esc" || name == "escape") return Key.Escape;
+        if (name == "space") return Key.Space;
+        if (name.Length == 2 && name[0] == 'k' && char.IsDigit(name[1])) return DataRegistry.KeyFromString(name.Substring(1));
+        if (name.Length == 2 && name[0] == 'f' && int.TryParse(name.Substring(1), out int fn) && fn >= 1 && fn <= 8)
+            return DataRegistry.KeyFromString("F" + fn);
+        return Key.None;
     }
 
     private static void SendKey(Key key, bool pressed)
@@ -738,6 +749,75 @@ public partial class DevHarness : Node
         g.SelectSlot(0);
         Check(g.DeleteSlot(2) && !g.SlotHasSave(2), "slot delete removes the save file");
         Check(g.ActiveSlot == prevSlot, "slot selection restored for remaining tests");
+
+        // "新的旅程" never silently overwrites an existing character:
+        // with a free slot it switches to the empty slot, only confirming when all 3 are occupied
+        int savedSlot = g.ActiveSlot;
+        bool savedSlotHasSave = g.SlotHasSave(savedSlot);
+        int firstEmpty = g.FirstEmptySlot();
+        Check(firstEmpty >= 0 && firstEmpty != savedSlot, "a free character slot exists for a new journey");
+        if (savedSlotHasSave)
+        {
+            var savedSnap = g.LoadSlot(savedSlot);
+            int beforeLevel = savedSnap.Level;
+            int beforeGold = savedSnap.Gold;
+            ui.Menu.OnNewGame();
+            Check(ui.Menu.ClassSelecting && !ui.Menu.ConfirmingOverwrite && g.ActiveSlot == firstEmpty,
+                "new journey switches to an empty slot instead of overwriting the save");
+            // cancelling returns to the previous slot without writing anything
+            ui.Menu.CancelClassSelect();
+            Check(!ui.Menu.ClassSelecting && g.ActiveSlot == savedSlot, "cancelling class select restores the previous slot");
+            ui.Menu.OnNewGame();
+            g.Save(); // simulate the new character saving into the newly selected empty slot
+            Check(g.SlotHasSave(firstEmpty) && g.LoadSlot(savedSlot) != null && g.LoadSlot(savedSlot).Level == beforeLevel
+                  && g.LoadSlot(savedSlot).Gold == beforeGold,
+                "new journey writes to the new slot and keeps the old save intact");
+            Check(g.DeleteSlot(firstEmpty), "cleanup: new journey test slot removed");
+        }
+        g.SelectSlot(savedSlot);
+        // all slots occupied -> explicit confirmation required, and cancelling keeps the save
+        g.SelectSlot(0);
+        if (!g.SlotHasSave(0)) g.Save();
+        g.SelectSlot(1); g.Save(); g.SelectSlot(2); g.Save();
+        g.SelectSlot(0);
+        ui.Menu.OnNewGame();
+        Check(ui.Menu.ConfirmingOverwrite && !ui.Menu.ClassSelecting, "new journey asks for confirmation when all slots are occupied");
+        ui.Menu.CancelClassSelect();
+        Check(g.SlotHasSave(0) && g.SlotHasSave(1) && g.SlotHasSave(2), "cancelling the overwrite confirmation keeps every save");
+        g.SelectSlot(1); Check(g.DeleteSlot(1), "cleanup: test slot 1 removed");
+        g.SelectSlot(2); Check(g.DeleteSlot(2), "cleanup: test slot 2 removed");
+        g.SelectSlot(savedSlot);
+
+        // skill hotkey bindings: custom key routes to the skill, conflicts swap, validation + persistence
+        GameSettings.ResetSkillKeys(false);
+        var wActives = DataRegistry.ActiveSkills("warrior");
+        var firstSkill = wActives[0];
+        Check(GameSettings.SkillKey(firstSkill) == GameSettings.DefaultSkillKey(firstSkill) && GameSettings.IsBindableKey("F1"),
+            "default skill hotkeys come from data and F1-F8 are bindable");
+        GameSettings.BindSkillKey("warrior", firstSkill.Id, "F1", false);
+        Check(GameSettings.SkillKey(firstSkill) == "F1" && DataRegistry.ActiveIndexForKey("warrior", "F1") == DataRegistry.SkillIndexMap[firstSkill.Id],
+            "custom hotkey routes to the bound skill");
+        var secondSkill = wActives[1];
+        string secondOld = GameSettings.SkillKey(secondSkill);
+        GameSettings.BindSkillKey("warrior", secondSkill.Id, "F1", false);
+        Check(GameSettings.SkillKey(secondSkill) == "F1" && GameSettings.SkillKey(firstSkill) == secondOld,
+            "binding a conflicting key swaps the two skills");
+        GameSettings.ResetSkillKeys(false);
+        GameSettings.SkillKeys["bad_skill_id"] = "F1";
+        GameSettings.SkillKeys[firstSkill.Id] = "Bogus";
+        GameSettings.ValidateSkillKeys();
+        Check(!GameSettings.SkillKeys.ContainsKey("bad_skill_id") && !GameSettings.SkillKeys.ContainsKey(firstSkill.Id),
+            "invalid skill hotkey bindings are dropped");
+        GameSettings.BindSkillKey("warrior", firstSkill.Id, "F2", false);
+        var hkPanel = ui.Hotkeys;
+        ui.OpenHotkeys();
+        Check(hkPanel.Visible && ui.IsModalOpen && hkPanel.ClassIndex >= 0, "hotkey panel opens (modal)");
+        hkPanel.SelectClassTab(1);
+        Check(hkPanel.ClassIndex == 1, "hotkey panel switches class tab");
+        hkPanel.Close();
+        Check(!hkPanel.Visible, "hotkey panel closes");
+        GameSettings.ResetSkillKeys(false);
+        g.SelectSlot(savedSlot);
 
         // sanitize sockets / gems
         var gBadSave = SaveData.CreateNew("warrior");

@@ -60,6 +60,7 @@ public partial class Game : Node
                     if (SlotHasSave(s)) { ActiveSlot = s; break; }
         }
         DataRegistry.EnsureLoaded();
+        GameSettings.ValidateSkillKeys();
         UiKit.Init();
     }
 
@@ -171,16 +172,20 @@ public partial class Game : Node
 
     public void ContinueGame(string difficultyOverride = null)
     {
+        SaveData loaded;
         try
         {
-            Data = Load();
+            loaded = Load();
         }
         catch (Exception e)
         {
             GD.PrintErr("Load failed: " + e.Message);
-            Data = SaveData.CreateNew();
-            Data.FloorSeed = new Random().Next(1, 999999);
+            // Never replace an unreadable save with a fresh character (autosave would overwrite it).
+            Notify("存档读取失败，已返回主菜单（存档文件未被修改）", UiKit.Red);
+            if (InGame) { InGame = false; ShowMenu(); }
+            return;
         }
+        Data = loaded;
         if (!string.IsNullOrEmpty(difficultyOverride) && DataRegistry.DifficultyMap.ContainsKey(difficultyOverride)
             && Data.UnlockedDifficulties != null && Data.UnlockedDifficulties.Contains(difficultyOverride))
             Data.Difficulty = difficultyOverride;
@@ -330,6 +335,12 @@ public partial class Game : Node
         if (InBossRush) return;
         if (!InGame)
         {
+            // Prefer an existing character over an empty active slot so rush never invents a save.
+            if (!HasSave())
+            {
+                int occ = FirstOccupiedSlot();
+                if (occ >= 0) SelectSlot(occ);
+            }
             if (HasSave())
             {
                 try { Data = Load(); } catch { Data = SaveData.CreateNew(); }
@@ -577,6 +588,27 @@ public partial class Game : Node
     private string ActiveSaveTmpPath => ActiveSavePath + ".tmp";
 
     public bool SlotHasSave(int slot) => Godot.FileAccess.FileExists(SlotSavePath(slot));
+
+    /// <summary>True when at least one character slot has a save file.</summary>
+    public bool HasAnySave()
+    {
+        for (int s = 0; s < SlotCount; s++) if (SlotHasSave(s)) return true;
+        return false;
+    }
+
+    /// <summary>Index of the first empty character slot, or -1 when every slot is occupied.</summary>
+    public int FirstEmptySlot()
+    {
+        for (int s = 0; s < SlotCount; s++) if (!SlotHasSave(s)) return s;
+        return -1;
+    }
+
+    /// <summary>Index of the first occupied character slot, or -1 when there are no saves at all.</summary>
+    public int FirstOccupiedSlot()
+    {
+        for (int s = 0; s < SlotCount; s++) if (SlotHasSave(s)) return s;
+        return -1;
+    }
 
     /// <summary>Switches the active character slot (persisted in settings). Does not load the save by itself.</summary>
     public void SelectSlot(int slot)

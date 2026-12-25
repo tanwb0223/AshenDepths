@@ -15,6 +15,8 @@ public partial class MainMenu : Control
     private bool _classSelecting;
     private bool _slotSelecting;
     private bool _slotDeleteArmed;
+    private bool _newSlotPending;
+    private int _prevSlotBeforeNew;
     private int _slotSelected;
     private readonly SaveData[] _slotPreview = new SaveData[Game.SlotCount];
     private static Rect2 SlotCardRect(int i) => new(44 + i * 184, 56, 172, 206);
@@ -145,6 +147,7 @@ public partial class MainMenu : Control
     private void SlotPlayPressed()
     {
         int slot = Mathf.Clamp(_slotSelected, 0, Game.SlotCount - 1);
+        int prev = Game.I.ActiveSlot;
         Game.I.SelectSlot(slot);
         if (Game.I.SlotHasSave(slot))
         {
@@ -155,6 +158,8 @@ public partial class MainMenu : Control
             return;
         }
         _slotSelecting = false;
+        _prevSlotBeforeNew = prev;
+        _newSlotPending = true;
         ShowClassSelect(true);
     }
 
@@ -190,14 +195,26 @@ public partial class MainMenu : Control
         if (!_slotDeleteArmed) _slotDelete.Text = "删除存档";
     }
 
-    private void OnNewGame()
+    public void OnNewGame()
     {
-        if (Game.I.HasSave())
+        // "新的旅程" must never silently overwrite an existing character: when there is a free
+        // slot, switch to it first (the save is written to the new slot only); when all slots
+        // are occupied, ask for explicit confirmation before overwriting the current one.
+        if (!Game.I.HasSave())
         {
-            SetConfirm(true);
+            ShowClassSelect(true);
             return;
         }
-        ShowClassSelect(true);
+        int empty = Game.I.FirstEmptySlot();
+        if (empty >= 0)
+        {
+            _prevSlotBeforeNew = Game.I.ActiveSlot;
+            _newSlotPending = true;
+            Game.I.SelectSlot(empty);
+            ShowClassSelect(true);
+            return;
+        }
+        SetConfirm(true);
     }
 
     private void SetConfirm(bool on)
@@ -210,11 +227,24 @@ public partial class MainMenu : Control
 
     public void OpenClassSelect() => ShowClassSelect(true);
 
+    /// <summary>Dev/test hook: cancels the class-select screen like pressing Esc.</summary>
+    public void CancelClassSelect() => ShowClassSelect(false);
+
+    public bool ClassSelecting => _classSelecting;
+    public bool ConfirmingOverwrite => _confirming;
+
     private void ShowClassSelect(bool on)
     {
         _classSelecting = on;
         _confirming = false;
         _slotSelecting = false;
+        if (!on && _newSlotPending)
+        {
+            // cancelled after "新的旅程" switched to an empty slot: go back to the previous one
+            _newSlotPending = false;
+            if (_prevSlotBeforeNew >= 0 && _prevSlotBeforeNew < Game.SlotCount && _prevSlotBeforeNew != Game.I.ActiveSlot)
+                Game.I.SelectSlot(_prevSlotBeforeNew);
+        }
         RefreshButtons();
         QueueRedraw();
     }
@@ -222,6 +252,7 @@ public partial class MainMenu : Control
     private void ChooseClass(string classId)
     {
         _classSelecting = false;
+        _newSlotPending = false;
         RefreshButtons();
         Game.I.StartNewGame(classId);
     }
@@ -356,7 +387,8 @@ public partial class MainMenu : Control
             var box = new Rect2(160, 132, 320, 116);
             UiKit.DrawBox(this, "ui/panel_dark.png", box, 8);
             UiKit.DrawText(this, "已有存档", 320, 146, UiKit.Gold, 16, outline: true, align: 1);
-            UiKit.DrawText(this, "开始新的旅程将覆盖当前存档进度，确定继续吗？", 320, 172, UiKit.TextCol, 12, false, 1);
+            UiKit.DrawText(this, "所有 3 个角色槽位均已占用；继续将覆盖当前角色存档", 320, 172, UiKit.TextCol, 12, false, 1);
+            UiKit.DrawText(this, $"当前槽位：存档 {Game.I.ActiveSlot + 1}（可在「角色存档」中删除其他槽位）", 320, 188, UiKit.Muted, 12, false, 1);
         }
     }
 

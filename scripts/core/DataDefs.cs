@@ -820,12 +820,20 @@ public static class DataRegistry
     public static List<SkillDef> ActiveSkills(string classId)
         => ActiveSkillsByClass.TryGetValue(classId, out var list) ? list : new List<SkillDef>();
 
-    /// <summary>Global index into <see cref="Skills"/> for the given class hotkey string ("1".."9","0"), or -1.</summary>
+    /// <summary>
+    /// Global index into <see cref="Skills"/> for the given class hotkey string ("1".."9","0","F1".."F8"), or -1.
+    /// Honours user hotkey bindings from <see cref="GameSettings.SkillKeys"/> and falls back to the data defaults.
+    /// </summary>
     public static int ActiveIndexForKey(string classId, string key)
     {
         if (string.IsNullOrEmpty(key)) return -1;
-        if (ActiveIndexByClassKey.TryGetValue(classId, out var map) && map.TryGetValue(key, out int idx)) return idx;
-        if (string.IsNullOrEmpty(classId) && ActiveIndexByClassKey.TryGetValue("warrior", out var wmap) && wmap.TryGetValue(key, out idx)) return idx;
+        string cid = string.IsNullOrEmpty(classId) ? "warrior" : classId;
+        foreach (var def in ActiveSkills(cid))
+        {
+            if (def == null || GameSettings.SkillKey(def) != key) continue;
+            if (SkillIndexMap.TryGetValue(def.Id, out int idx)) return idx;
+        }
+        if (ActiveIndexByClassKey.TryGetValue(cid, out var map) && map.TryGetValue(key, out int defIdx)) return defIdx;
         return -1;
     }
 
@@ -882,6 +890,8 @@ public static class DataRegistry
     {
         "0" => Key.Key0, "1" => Key.Key1, "2" => Key.Key2, "3" => Key.Key3, "4" => Key.Key4,
         "5" => Key.Key5, "6" => Key.Key6, "7" => Key.Key7, "8" => Key.Key8, "9" => Key.Key9,
+        "F1" => Key.F1, "F2" => Key.F2, "F3" => Key.F3, "F4" => Key.F4,
+        "F5" => Key.F5, "F6" => Key.F6, "F7" => Key.F7, "F8" => Key.F8,
         _ => Key.None,
     };
 
@@ -889,6 +899,8 @@ public static class DataRegistry
     {
         Key.Key0 => "0", Key.Key1 => "1", Key.Key2 => "2", Key.Key3 => "3", Key.Key4 => "4",
         Key.Key5 => "5", Key.Key6 => "6", Key.Key7 => "7", Key.Key8 => "8", Key.Key9 => "9",
+        Key.F1 => "F1", Key.F2 => "F2", Key.F3 => "F3", Key.F4 => "F4",
+        Key.F5 => "F5", Key.F6 => "F6", Key.F7 => "F7", Key.F8 => "F8",
         _ => null,
     };
 }
