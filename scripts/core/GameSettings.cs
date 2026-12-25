@@ -11,6 +11,7 @@ public static class GameSettings
     public static float SfxVolume = 1.0f;
     public static bool Fullscreen = false;
     public static bool AutoPotion = false;
+    public static int LastSlot = 0;
 
     public static void Load()
     {
@@ -20,6 +21,7 @@ public static class GameSettings
         SfxVolume = Mathf.Clamp((float)cf.GetValue("audio", "sfx", SfxVolume), 0f, 1f);
         Fullscreen = (bool)cf.GetValue("display", "fullscreen", Fullscreen);
         AutoPotion = (bool)cf.GetValue("gameplay", "auto_potion", AutoPotion);
+        LastSlot = Mathf.Clamp((int)cf.GetValue("gameplay", "last_slot", LastSlot), 0, 2);
     }
 
     public static void Save()
@@ -29,6 +31,7 @@ public static class GameSettings
         cf.SetValue("audio", "sfx", SfxVolume);
         cf.SetValue("display", "fullscreen", Fullscreen);
         cf.SetValue("gameplay", "auto_potion", AutoPotion);
+        cf.SetValue("gameplay", "last_slot", LastSlot);
         cf.Save(Path);
     }
 

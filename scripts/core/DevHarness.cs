@@ -314,6 +314,7 @@ public partial class DevHarness : Node
             else if (panel == "dialogue" && Game.I.Level != null && Game.I.Level.Npcs.Count > 0) ui.OpenDialogue(Game.I.Level.Npcs[0]);
             else if (panel == "dialogue2" && Game.I.Level != null && Game.I.Level.Npcs.Count > 1) ui.OpenDialogue(Game.I.Level.Npcs[1]);
             else if (panel == "settings") ui.OpenSettings();
+            else if (panel == "roles") ui.Menu?.OpenSlotSelect();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
         }
@@ -600,6 +601,23 @@ public partial class DevHarness : Node
         Check(!Crafting.UpgradeRune("rune_el", out _), "rune upgrade requires 3 copies");
         sockD.Gems["rune_ral"] = 3;
         Check(!Crafting.UpgradeRune("rune_ral", out _), "ral is top-tier rune (no further upgrade)");
+        // multi-character save slots
+        int prevSlot = g.ActiveSlot;
+        int slotLevelBefore = g.Data.Level;
+        g.SelectSlot(2);
+        g.Save();
+        Check(g.SlotHasSave(2), "multi-character slot save creates slot file");
+        g.Data.Level = 77;
+        g.SelectSlot(0);
+        var slot2Loaded = g.LoadSlot(2);
+        Check(slot2Loaded != null && slot2Loaded.Level == slotLevelBefore, "multi-character slots store independent data");
+        g.Data.Level = slotLevelBefore;
+        g.SelectSlot(2);
+        var activeSlotLoaded = g.Load();
+        Check(activeSlotLoaded != null && activeSlotLoaded.Level == slotLevelBefore, "Load reads the active slot");
+        g.SelectSlot(0);
+        Check(g.DeleteSlot(2) && !g.SlotHasSave(2), "slot delete removes the save file");
+        Check(g.ActiveSlot == prevSlot, "slot selection restored for remaining tests");
 
         // sanitize sockets / gems
         var gBadSave = SaveData.CreateNew("warrior");

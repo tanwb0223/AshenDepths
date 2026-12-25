@@ -7,11 +7,17 @@ namespace AshenDepths;
 /// <summary>Title screen with animated embers, class selection and main buttons.</summary>
 public partial class MainMenu : Control
 {
-    private Button _continue, _new, _rush, _settings, _quit, _confirmYes, _confirmNo, _back, _difficulty;
+    private Button _continue, _new, _rush, _roles, _settings, _quit, _confirmYes, _confirmNo, _back, _difficulty;
+    private Button _slotPlay, _slotDelete, _slotBack;
     private readonly List<Button> _classButtons = new();
     private bool _hasSave;
     private bool _confirming;
     private bool _classSelecting;
+    private bool _slotSelecting;
+    private bool _slotDeleteArmed;
+    private int _slotSelected;
+    private readonly SaveData[] _slotPreview = new SaveData[Game.SlotCount];
+    private static Rect2 SlotCardRect(int i) => new(44 + i * 184, 56, 172, 206);
     private float _t;
 
     private struct Ember { public Vector2 Pos; public float Speed; public float Phase; public float Size; public Color Color; }
@@ -48,6 +54,10 @@ public partial class MainMenu : Control
         _rush = UiKit.MakeButton("试炼塔", () => Game.I.StartBossRush(), 120, 24);
         _rush.Position = new Vector2(260, 246);
         AddChild(_rush);
+
+        _roles = UiKit.MakeButton("角色存档", OpenSlotSelect, 120, 24);
+        _roles.Position = new Vector2(260, 246);
+        AddChild(_roles);
 
         _difficulty = UiKit.MakeButton("难度选择", () => Game.I.Ui.OpenDifficulty(false), 120, 24);
         _difficulty.Position = new Vector2(260, 252);
@@ -92,6 +102,92 @@ public partial class MainMenu : Control
         _back.Position = new Vector2(560, 16);
         _back.Visible = false;
         AddChild(_back);
+
+        // character slot panel buttons
+        _slotPlay = UiKit.MakeButton("继续角色", SlotPlayPressed, 110, 24);
+        _slotPlay.Position = new Vector2(118, 282);
+        _slotPlay.Visible = false;
+        AddChild(_slotPlay);
+        _slotDelete = UiKit.MakeButton("删除存档", SlotDeletePressed, 110, 24);
+        _slotDelete.Position = new Vector2(266, 282);
+        _slotDelete.Visible = false;
+        AddChild(_slotDelete);
+        _slotBack = UiKit.MakeButton("返回", CloseSlotSelect, 64, 22);
+        _slotBack.Position = new Vector2(560, 14);
+        _slotBack.Visible = false;
+        AddChild(_slotBack);
+    }
+
+    public void OpenSlotSelect()
+    {
+        _slotSelecting = true;
+        _confirming = false;
+        _classSelecting = false;
+        _slotDeleteArmed = false;
+        _slotSelected = Game.I.ActiveSlot;
+        RefreshSlotPreviews();
+        RefreshButtons();
+        QueueRedraw();
+    }
+
+    private void RefreshSlotPreviews()
+    {
+        for (int i = 0; i < Game.SlotCount; i++) _slotPreview[i] = Game.I.PeekSlot(i);
+    }
+
+    private void CloseSlotSelect()
+    {
+        _slotSelecting = false;
+        _slotDeleteArmed = false;
+        SetHasSave(Game.I.SlotHasSave(Game.I.ActiveSlot));
+    }
+
+    private void SlotPlayPressed()
+    {
+        int slot = Mathf.Clamp(_slotSelected, 0, Game.SlotCount - 1);
+        Game.I.SelectSlot(slot);
+        if (Game.I.SlotHasSave(slot))
+        {
+            _slotSelecting = false;
+            _classSelecting = false;
+            _confirming = false;
+            Game.I.ContinueGame();
+            return;
+        }
+        _slotSelecting = false;
+        ShowClassSelect(true);
+    }
+
+    private void SlotDeletePressed()
+    {
+        int slot = Mathf.Clamp(_slotSelected, 0, Game.SlotCount - 1);
+        if (!Game.I.SlotHasSave(slot)) return;
+        if (!_slotDeleteArmed)
+        {
+            _slotDeleteArmed = true;
+            _slotDelete.Text = "确认删除？";
+            AudioManager.I?.PlaySfx("ui_click", -8f);
+            QueueRedraw();
+            return;
+        }
+        Game.I.DeleteSlot(slot);
+        _slotDeleteArmed = false;
+        _slotDelete.Text = "删除存档";
+        AudioManager.I?.PlaySfx("error", -8f);
+        RefreshSlotPreviews();
+        RefreshButtons();
+        QueueRedraw();
+    }
+
+    private void RefreshSlotButtons()
+    {
+        int slot = Mathf.Clamp(_slotSelected, 0, Game.SlotCount - 1);
+        bool occupied = _slotPreview[slot] != null || Game.I.SlotHasSave(slot);
+        _slotPlay.Text = occupied ? "继续角色" : "新的角色";
+        _slotDelete.Visible = _slotSelecting && occupied;
+        _slotPlay.Visible = _slotSelecting;
+        _slotBack.Visible = _slotSelecting;
+        if (!_slotDeleteArmed) _slotDelete.Text = "删除存档";
     }
 
     private void OnNewGame()
@@ -118,6 +214,7 @@ public partial class MainMenu : Control
     {
         _classSelecting = on;
         _confirming = false;
+        _slotSelecting = false;
         RefreshButtons();
         QueueRedraw();
     }
@@ -131,10 +228,11 @@ public partial class MainMenu : Control
 
     private void RefreshButtons()
     {
-        bool main = !_confirming && !_classSelecting;
+        bool main = !_confirming && !_classSelecting && !_slotSelecting;
         _continue.Visible = main && _hasSave;
         _new.Visible = main;
         _rush.Visible = main;
+        _roles.Visible = main;
         _settings.Visible = main;
         _quit.Visible = main;
         _difficulty.Visible = main;
@@ -142,6 +240,7 @@ public partial class MainMenu : Control
         _confirmNo.Visible = _confirming;
         _back.Visible = _classSelecting;
         foreach (var b in _classButtons) b.Visible = _classSelecting;
+        RefreshSlotButtons();
     }
 
     public void SetHasSave(bool v)
@@ -152,29 +251,51 @@ public partial class MainMenu : Control
         RefreshButtons();
         if (v)
         {
-            _continue.Position = new Vector2(260, 146);
-            _new.Position = new Vector2(260, 173);
-            _rush.Position = new Vector2(260, 200);
-            _difficulty.Position = new Vector2(260, 227);
-            _settings.Position = new Vector2(260, 254);
-            _quit.Position = new Vector2(260, 281);
+            // 7 buttons: 24px tall, 25px pitch, last bottom = 318 (footer starts at 322)
+            _continue.Position = new Vector2(260, 144);
+            _new.Position = new Vector2(260, 169);
+            _roles.Position = new Vector2(260, 194);
+            _rush.Position = new Vector2(260, 219);
+            _difficulty.Position = new Vector2(260, 244);
+            _settings.Position = new Vector2(260, 269);
+            _quit.Position = new Vector2(260, 294);
         }
         else
         {
-            _new.Position = new Vector2(260, 162);
-            _rush.Position = new Vector2(260, 189);
-            _difficulty.Position = new Vector2(260, 216);
-            _settings.Position = new Vector2(260, 243);
-            _quit.Position = new Vector2(260, 270);
+            _new.Position = new Vector2(260, 156);
+            _roles.Position = new Vector2(260, 181);
+            _rush.Position = new Vector2(260, 206);
+            _difficulty.Position = new Vector2(260, 231);
+            _settings.Position = new Vector2(260, 256);
+            _quit.Position = new Vector2(260, 281);
         }
     }
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!Visible || !(_confirming || _classSelecting)) return;
+        if (!Visible) return;
+        if (_slotSelecting && @event is InputEventMouseButton smb && smb.Pressed && smb.ButtonIndex == MouseButton.Left)
+        {
+            Vector2 lm = GetLocalMousePosition();
+            for (int i = 0; i < Game.SlotCount; i++)
+            {
+                if (!SlotCardRect(i).HasPoint(lm)) continue;
+                _slotSelected = i;
+                Game.I.SelectSlot(i);
+                _slotDeleteArmed = false;
+                _slotDelete.Text = "删除存档";
+                RefreshSlotButtons();
+                AudioManager.I?.PlaySfx("ui_click", -8f);
+                QueueRedraw();
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+        }
+        if (!(_confirming || _classSelecting || _slotSelecting)) return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo && (k.PhysicalKeycode == Key.Escape || k.Keycode == Key.Escape))
         {
             if (_confirming) SetConfirm(false);
+            else if (_slotSelecting) CloseSlotSelect();
             else ShowClassSelect(false);
             GetViewport().SetInputAsHandled();
         }
@@ -206,6 +327,11 @@ public partial class MainMenu : Control
             DrawClassSelect();
             return;
         }
+        if (_slotSelecting)
+        {
+            DrawSlotSelect();
+            return;
+        }
         DrawTextureRect(UiKit.Tex("ui/title_bg.png"), new Rect2(0, 0, 640, 360), false);
         foreach (var e in _embers)
         {
@@ -216,9 +342,9 @@ public partial class MainMenu : Control
         // title
         UiKit.DrawText(this, "灰烬深渊", 323, 63, new Color(0.02f, 0.01f, 0.04f, 0.9f), 48, false, 1);
         UiKit.DrawText(this, "灰烬深渊", 320, 60, new Color("#f2d16b"), 48, outline: true, align: 1);
-        DrawRect(new Rect2(220, 130, 200, 1), new Color(0.55f, 0.45f, 0.25f, 0.9f));
-        DrawRect(new Rect2(260, 132, 120, 1), new Color(0.3f, 0.24f, 0.14f, 0.8f));
-        UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 138, new Color("#c8a860"), 12, outline: true, align: 1);
+        DrawRect(new Rect2(220, 118, 200, 1), new Color(0.55f, 0.45f, 0.25f, 0.9f));
+        DrawRect(new Rect2(260, 120, 120, 1), new Color(0.3f, 0.24f, 0.14f, 0.8f));
+        UiKit.DrawText(this, "A S H E N   D E P T H S", 320, 124, new Color("#c8a860"), 12, outline: true, align: 1);
 
         UiKit.DrawText(this, "WASD/点击 移动 · 点击敌人攻击 · 1-0 技能 · Q 药水", 320, 322, new Color("#b0acc0"), 12, outline: true, align: 1);
         UiKit.DrawText(this, "I 背包 · C 角色 · K 技能树 · F 锻造 · G 宝石 · J 任务 · U 成就 · B 图鉴", 320, 338, new Color("#7a768c"), 12, outline: true, align: 1);
@@ -276,6 +402,53 @@ public partial class MainMenu : Control
                 UiKit.DrawText(this, $"初始技能：{starter}", card.Position.X + 12, card.Position.Y + 232, UiKit.Muted, 12);
         }
         UiKit.DrawText(this, "选择职业后开始新的旅程 · Esc 返回", 320, 340, UiKit.Muted, 12, false, 1);
+    }
+
+    private void DrawSlotSelect()
+    {
+        DrawRect(new Rect2(0, 0, 640, 360), new Color(0.025f, 0.02f, 0.045f, 0.97f));
+        UiKit.DrawText(this, "角 色 存 档", 320, 14, UiKit.Gold, 24, outline: true, align: 1);
+        UiKit.DrawText(this, "点击卡片选择角色 · 每个存档独立记录进度", 320, 42, UiKit.Muted, 10, false, 1);
+        for (int i = 0; i < Game.SlotCount; i++)
+        {
+            var card = SlotCardRect(i);
+            bool sel = i == _slotSelected;
+            bool active = i == Game.I.ActiveSlot;
+            UiKit.DrawBox(this, sel ? "ui/panel.png" : "ui/panel_dark.png", card, 8);
+            if (sel)
+            {
+                var bc = new Color("#f2d16b");
+                DrawRect(new Rect2(card.Position.X + 2, card.Position.Y + 2, card.Size.X - 4, 2), bc);
+                DrawRect(new Rect2(card.Position.X + 2, card.End.Y - 4, card.Size.X - 4, 2), bc);
+            }
+            float x = card.Position.X + 12, y = card.Position.Y + 10;
+            UiKit.DrawText(this, $"存档 {i + 1}", x, y, sel ? UiKit.Gold : UiKit.TextCol, 14);
+            if (active) UiKit.DrawText(this, "● 使用中", card.End.X - 12, y + 2, UiKit.Green, 10, false, 2);
+            var d = _slotPreview[i];
+            y += 26;
+            if (d == null)
+            {
+                UiKit.DrawText(this, "— 空存档 —", card.Position.X + card.Size.X / 2f, y + 30, UiKit.Muted, 12, false, 1);
+                UiKit.DrawText(this, "选择后点击下方按钮", card.Position.X + card.Size.X / 2f, y + 50, new Color(0.48f, 0.45f, 0.56f), 10, false, 1);
+                UiKit.DrawText(this, "开始新的旅程", card.Position.X + card.Size.X / 2f, y + 64, new Color(0.48f, 0.45f, 0.56f), 10, false, 1);
+                continue;
+            }
+            var cls = DataRegistry.ClassFor(d.ClassId);
+            UiKit.DrawText(this, cls != null ? cls.Name : d.ClassId, x, y, UiKit.Gold, 16);
+            y += 22;
+            UiKit.DrawText(this, $"等级 {d.Level}  ·  第 {d.Depth} 层", x, y, UiKit.TextCol, 12); y += 16;
+            string diffName = DataRegistry.DifficultyMap.TryGetValue(d.Difficulty ?? "normal", out var df) ? df.Name : "普通";
+            UiKit.DrawText(this, $"难度：{diffName}", x, y, new Color(0.8f, 0.77f, 0.86f), 12); y += 16;
+            UiKit.DrawText(this, $"金币 {d.Gold}  ·  灰烬 {d.Embers}", x, y, UiKit.Muted, 12); y += 16;
+            int mins = (int)(d.PlayTime / 60f);
+            UiKit.DrawText(this, $"游玩 {mins} 分钟", x, y, UiKit.Muted, 12); y += 16;
+            UiKit.DrawText(this, $"成就 {d.Achievements?.Count ?? 0}  ·  最深 {d.MaxDepth} 层", x, y, UiKit.Muted, 12); y += 16;
+            if (d.RushBestWave > 0)
+                UiKit.DrawText(this, $"试炼塔最佳 第 {d.RushBestWave} 波", x, y, new Color("#ff9a3c"), 12); y += 16;
+            UiKit.DrawText(this, d.RushBestWave > 0 ? "" : (d.EndingSeen || d.UnlockedEndless ? "已通关 · 无尽已解锁" : $"进度：第 {d.Chapter}/6 章"), x, y, new Color(0.6f, 0.57f, 0.68f), 12);
+        }
+        UiKit.DrawText(this, "点击「继续角色」载入存档；空存档点击「新的角色」选择职业后开始", 320, 326, UiKit.Muted, 10, false, 1);
+        UiKit.DrawText(this, "删除存档需连续点击两次确认 · Esc 返回", 320, 340, new Color(0.48f, 0.45f, 0.56f), 10, false, 1);
     }
 }
 

@@ -51,6 +51,14 @@ public partial class Game : Node
         GetTree().AutoAcceptQuit = false;
         GameSettings.Load();
         GameSettings.ApplyWindow();
+        if (SmokeMode) ActiveSlot = 0;
+        else
+        {
+            ActiveSlot = Mathf.Clamp(GameSettings.LastSlot, 0, SlotCount - 1);
+            if (!SlotHasSave(ActiveSlot))
+                for (int s = 0; s < SlotCount; s++)
+                    if (SlotHasSave(s)) { ActiveSlot = s; break; }
+        }
         DataRegistry.EnsureLoaded();
         UiKit.Init();
     }
@@ -479,12 +487,49 @@ public partial class Game : Node
     }
 
     private static readonly bool SmokeMode = Array.IndexOf(OS.GetCmdlineArgs(), "--smoke") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--smoke") >= 0;
-    private const string SavePath = "user://save.json";
-    private const string SaveTmpPath = "user://save.json.tmp";
-    private const string SmokeSavePath = "user://save.smoke.json";
-    private const string SmokeSaveTmpPath = "user://save.smoke.json.tmp";
-    private static string ActiveSavePath => SmokeMode ? SmokeSavePath : SavePath;
-    private static string ActiveSaveTmpPath => SmokeMode ? SmokeSaveTmpPath : SaveTmpPath;
+    /// <summary>Number of character save slots (slot 0 keeps the legacy save.json path).</summary>
+    public const int SlotCount = 3;
+    public int ActiveSlot { get; private set; } = 0;
+
+    private static string SlotSavePath(int slot)
+    {
+        slot = Mathf.Clamp(slot, 0, SlotCount - 1);
+        if (SmokeMode) return slot == 0 ? "user://save.smoke.json" : $"user://save.smoke{slot + 1}.json";
+        return slot == 0 ? "user://save.json" : $"user://save_slot{slot + 1}.json";
+    }
+
+    private string ActiveSavePath => SlotSavePath(ActiveSlot);
+    private string ActiveSaveTmpPath => ActiveSavePath + ".tmp";
+
+    public bool SlotHasSave(int slot) => Godot.FileAccess.FileExists(SlotSavePath(slot));
+
+    /// <summary>Switches the active character slot (persisted in settings). Does not load the save by itself.</summary>
+    public void SelectSlot(int slot)
+    {
+        ActiveSlot = Mathf.Clamp(slot, 0, SlotCount - 1);
+        GameSettings.LastSlot = ActiveSlot;
+        if (!SmokeMode) GameSettings.Save();
+    }
+
+    /// <summary>Loads a specific slot without switching the active slot (used for menu previews).</summary>
+    public SaveData PeekSlot(int slot)
+    {
+        if (!SlotHasSave(slot)) return null;
+        try { return LoadSlot(slot); } catch { return null; }
+    }
+
+    public bool DeleteSlot(int slot)
+    {
+        slot = Mathf.Clamp(slot, 0, SlotCount - 1);
+        bool removed = false;
+        var dir = DirAccess.Open("user://");
+        if (dir == null) return false;
+        string path = SlotSavePath(slot);
+        string name = path.Substring("user://".Length);
+        if (Godot.FileAccess.FileExists(path) && dir.Remove(name) == Error.Ok) removed = true;
+        if (Godot.FileAccess.FileExists(path + ".tmp")) dir.Remove(name + ".tmp");
+        return removed;
+    }
 
     public void Save()
     {
@@ -524,9 +569,11 @@ public partial class Game : Node
 
     public const int SaveVersion = 6;
 
-    public SaveData Load()
+    public SaveData Load() => LoadSlot(ActiveSlot);
+
+    public SaveData LoadSlot(int slot)
     {
-        string json = Godot.FileAccess.GetFileAsString(ActiveSavePath);
+        string json = Godot.FileAccess.GetFileAsString(SlotSavePath(slot));
         if (string.IsNullOrEmpty(json)) throw new Exception("empty save");
         var d = JsonSerializer.Deserialize<SaveData>(json, SaveOpts);
         if (d == null) throw new Exception("bad save");
