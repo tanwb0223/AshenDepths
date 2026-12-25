@@ -70,6 +70,10 @@ public partial class Game : Node
         if (_quitting) return;
         _quitting = true;
         if (save && InGame) Save();
+        // Stop gameplay before shutting audio down: otherwise SFX triggered during the
+        // wait below would reload streams and leak at exit.
+        InGame = false;
+        if (IsInsideTree()) GetTree().Paused = true;
         AudioManager.I?.Shutdown();
         // Give the audio server a couple of frames to drop its playback references
         // before tearing the tree down, otherwise Godot reports leaked streams on exit.
@@ -77,7 +81,10 @@ public partial class Game : Node
         {
             // Give the audio server a couple of mix cycles to drop its playback references
             // before tearing the tree down, otherwise Godot reports leaked streams on exit.
-            await ToSignal(GetTree().CreateTimer(0.25f, true, false, true), SceneTreeTimer.SignalName.Timeout);
+            // Give the audio server a few mix cycles to release playback references
+            // (0.5s is enough even when SFX were triggered in the final frame).
+            // Give the audio server a couple of mix cycles to drop playback references.
+            await ToSignal(GetTree().CreateTimer(0.5f, true, false, true), SceneTreeTimer.SignalName.Timeout);
         }
         UiKit.ClearCaches();
         if (IsInsideTree()) GetTree().Quit(exitCode);
