@@ -1,0 +1,16 @@
+{
+  "relics": [
+    {"id": "flame_heart", "name": "熔火之心", "color": "#ff7a3c", "desc": "火焰伤害 +20%", "mods": {"fireDmgPct": 20}},
+    {"id": "gale_feather", "name": "疾风羽", "color": "#9ae05a", "desc": "移动速度 +10%，攻击速度 +8%", "mods": {"moveSpeedPct": 10, "attackSpeed": 8}},
+    {"id": "frost_prism", "name": "碎冰棱", "color": "#7ad7ff", "desc": "冰霜伤害 +20%", "mods": {"coldDmgPct": 20}},
+    {"id": "greedy_coin", "name": "贪婪硬币", "color": "#ffd45a", "desc": "寻宝 +25%，金币寻找 +25%", "mods": {"magicFind": 25, "goldFind": 25}},
+    {"id": "storm_lens", "name": "雷纹透镜", "color": "#ffe066", "desc": "闪电伤害 +22%，暴击几率 +4%", "mods": {"lightningDmgPct": 22, "critChance": 4}},
+    {"id": "venom_sac", "name": "毒囊", "color": "#9ae05a", "desc": "毒素伤害 +22%，生命回复 +0.8/秒", "mods": {"poisonDmgPct": 22, "hpRegen": 0.8}},
+    {"id": "iron_heart", "name": "铁心", "color": "#c8c8d8", "desc": "生命上限 +60，物理抗性 +5%", "mods": {"maxHp": 60, "physicalRes": 5}},
+    {"id": "arcane_tome", "name": "奥术典籍", "color": "#c58cff", "desc": "法术强度 +12，法力上限 +40，法力回复 +1.0", "mods": {"spellPower": 12, "maxMp": 40, "mpRegen": 1.0}},
+    {"id": "hunter_mark", "name": "猎手印记", "color": "#e0b050", "desc": "攻击准确 +80，暴击几率 +5%，暴击伤害 +20%", "mods": {"attackRating": 80, "critChance": 5, "critDamage": 20}},
+    {"id": "executioner", "name": "处刑者之刃", "color": "#e05050", "desc": "伤害加成 +12%，抗性穿透 +8%", "mods": {"damagePct": 12, "penetration": 8}},
+    {"id": "stone_skin", "name": "石肤", "color": "#b0a090", "desc": "防御 +45，全抗 +10%", "mods": {"armor": 45, "resAll": 10}},
+    {"id": "life_bloom", "name": "生命绽放", "color": "#7ae06a", "desc": "生命上限 +50，生命偷取 +3%", "mods": {"maxHp": 50, "lifeLeech": 3}}
+  ]
+}

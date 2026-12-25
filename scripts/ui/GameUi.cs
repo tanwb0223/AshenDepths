@@ -24,6 +24,7 @@ public partial class GameUi : CanvasLayer
     public CodexPanel Codex;
     public VictoryScreen Victory;
     public SettingsPanel Settings;
+    public RelicChoicePanel RelicChoice;
 
     public bool MenuVisible => Menu != null && Menu.Visible;
 
@@ -45,6 +46,7 @@ public partial class GameUi : CanvasLayer
         (Codex != null && Codex.Visible) ||
         (Victory != null && Victory.Visible) ||
         (Settings != null && Settings.Visible) ||
+        (RelicChoice != null && RelicChoice.Visible) ||
         MenuVisible;
 
     public void Build()
@@ -129,6 +131,16 @@ public partial class GameUi : CanvasLayer
         DiffPanel = new DifficultyPanel { Name = "DifficultyPanel", Visible = false };
         AddChild(DiffPanel);
         DiffPanel.Build();
+
+        RelicChoice = new RelicChoicePanel { Name = "RelicChoice", Visible = false };
+        AddChild(RelicChoice);
+        RelicChoice.Build();
+    }
+
+    public void OpenRelicChoice(System.Collections.Generic.List<string> relicIds, System.Action onDone, bool allowSkip = true)
+    {
+        if (RelicChoice == null) { onDone?.Invoke(); return; }
+        RelicChoice.Open(relicIds, onDone, allowSkip);
     }
 
     public void ShowMenu(bool hasSave)
@@ -183,6 +195,7 @@ public partial class GameUi : CanvasLayer
 
     public void CloseAllPanels()
     {
+        if (RelicChoice != null && RelicChoice.Visible) { RelicChoice.Visible = false; GetTree().Paused = false; }
         if (Inventory != null) Inventory.Visible = false;
         if (Character != null) Character.Visible = false;
         if (Skills != null) Skills.Visible = false;
@@ -364,6 +377,7 @@ public partial class GameUi : CanvasLayer
             }
             return;
         }
+        if (RelicChoice != null && RelicChoice.Visible) return;
         if (!Game.I.InGame || MenuVisible) return;
         if (@event is InputEventKey k && k.Pressed && !k.Echo)
         {

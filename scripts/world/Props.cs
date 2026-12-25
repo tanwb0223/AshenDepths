@@ -540,6 +540,20 @@ public partial class Shrine : Node2D
         TrialActive = false;
         if (Level == null) return;
         var data = Game.I.Data;
+        // relics: trial shrines offer a choice of two unowned relics (when available)
+        var relicChoices = Relics.PickChoices(data, 2);
+        if (relicChoices.Count > 0 && Game.I.Ui != null)
+        {
+            Game.I.Ui.OpenRelicChoice(relicChoices, () => GrantTrialRewards());
+            return;
+        }
+        GrantTrialRewards();
+    }
+
+    private void GrantTrialRewards()
+    {
+        if (Level == null) return;
+        var data = Game.I.Data;
         int gold = 60 + Level.Depth * 10;
         int embers = 25 + Level.Depth * 4;
         data.Gold += gold;

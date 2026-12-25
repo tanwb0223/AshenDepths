@@ -179,6 +179,17 @@ public class FloorModifierDef
 }
 
 public class ModifiersFile { public List<FloorModifierDef> Modifiers; }
+public class RelicDef
+{
+    public string Id;
+    public string Name;
+    public string Color = "#c8a860";
+    public string Desc;
+    public Dictionary<string, float> Mods;
+}
+
+public class RelicsFile { public List<RelicDef> Relics; }
+
 
 public class MonstersFile { public List<MonsterDef> Monsters; }
 
@@ -588,6 +599,8 @@ public static class DataRegistry
     public static Dictionary<string, DifficultyDef> DifficultyMap = new();
     public static List<FloorModifierDef> Modifiers = new();
     public static Dictionary<string, FloorModifierDef> ModifierMap = new();
+    public static List<RelicDef> Relics = new();
+    public static Dictionary<string, RelicDef> RelicMap = new();
     public static List<AchievementDef> Achievements = new();
     public static Dictionary<string, AchievementDef> AchievementMap = new();
     public static Dictionary<string, NpcDef> NpcMap = new();
@@ -640,6 +653,9 @@ public static class DataRegistry
 
     public static FloorModifierDef Modifier(string id)
         => id != null && ModifierMap.TryGetValue(id, out var m) ? m : null;
+
+    public static RelicDef Relic(string id)
+        => id != null && RelicMap.TryGetValue(id, out var r) ? r : null;
 
     public static SetDef SetFor(string id)
         => id != null && SetMap.TryGetValue(id, out var st) ? st : null;
@@ -751,6 +767,9 @@ public static class DataRegistry
         Modifiers = LoadJson<ModifiersFile>("res://data/modifiers.json")?.Modifiers ?? new List<FloorModifierDef>();
         ModifierMap.Clear();
         foreach (var fm in Modifiers) if (fm != null && !string.IsNullOrEmpty(fm.Id)) ModifierMap[fm.Id] = fm;
+        Relics = LoadJson<RelicsFile>("res://data/relics.json")?.Relics ?? new List<RelicDef>();
+        RelicMap.Clear();
+        foreach (var rl in Relics) if (rl != null && !string.IsNullOrEmpty(rl.Id)) RelicMap[rl.Id] = rl;
         Achievements = LoadJson<AchievementsFile>("res://data/achievements.json").Achievements ?? new List<AchievementDef>();
         AchievementMap.Clear();
         foreach (var a in Achievements) AchievementMap[a.Id] = a;

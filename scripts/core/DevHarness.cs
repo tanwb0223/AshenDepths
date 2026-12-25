@@ -315,6 +315,11 @@ public partial class DevHarness : Node
             else if (panel == "dialogue2" && Game.I.Level != null && Game.I.Level.Npcs.Count > 1) ui.OpenDialogue(Game.I.Level.Npcs[1]);
             else if (panel == "settings") ui.OpenSettings();
             else if (panel == "roles") ui.Menu?.OpenSlotSelect();
+            else if (panel == "relic" && Game.I.Data != null)
+            {
+                var rc = Relics.PickChoices(Game.I.Data, 3, 7);
+                ui.OpenRelicChoice(rc, null);
+            }
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
         }
@@ -1324,6 +1329,30 @@ public partial class DevHarness : Node
             var trialGuards = new List<Enemy>();
             for (int gi = enemiesBeforeTrial; gi < lv2.Enemies.Count; gi++) trialGuards.Add(lv2.Enemies[gi]);
             foreach (var tg in trialGuards) if (IsInstanceValid(tg) && !tg.Dead) tg.TakeDamage(999999f, DamageType.Physical, p2, false, true);
+            bool relicPanelOpened = g.Ui.RelicChoice != null && g.Ui.RelicChoice.Visible && g.Ui.RelicChoice.ChoiceCount > 0;
+            if (relicPanelOpened) g.Ui.RelicChoice.DebugChoose(0);
+            Check(relicPanelOpened && Relics.HeldCount(g.Data) >= 1, "trial clear offers a relic choice and grants the picked relic");
+            // relics: grant / cap / stats / sanitize / trial flow
+            var relicD = SaveData.CreateNew("warrior");
+            var relicBase = relicD.ComputeStats();
+            Check(DataRegistry.Relics.Count == 12 && DataRegistry.RelicMap.ContainsKey("flame_heart"), "12 relics loaded");
+            Check(Relics.Grant(relicD, "flame_heart") && Relics.IsHeld(relicD, "flame_heart") && relicD.SeenRelics.Contains("flame_heart")
+                  && !Relics.Grant(relicD, "flame_heart"), "relic grant is idempotent");
+            var relicAfter = relicD.ComputeStats();
+            Check(relicAfter.FireDmgPct >= relicBase.FireDmgPct + 19.9f, "held relic applies its mods to stats");
+            var relicChoices = Relics.PickChoices(relicD, 2, 123);
+            Check(relicChoices.Count == 2 && !relicChoices.Contains("flame_heart"), "relic choices exclude held relics");
+            for (int rc = 0; rc < 10; rc++) Relics.Grant(relicD, DataRegistry.Relics[rc].Id);
+            Check(Relics.HeldCount(relicD) == Relics.MaxHeld && Relics.PickChoices(relicD, 2, 5).Count == 0, "relic cap 6 enforced");
+            var relicBad = SaveData.CreateNew("warrior");
+            relicBad.Relics = new List<string> { "flame_heart", "bad_relic", "flame_heart" };
+            sanitize?.Invoke(null, new object[] { relicBad });
+            Check(relicBad.Relics.Count == 1 && relicBad.Relics[0] == "flame_heart", "sanitize cleans unknown/duplicate relics");
+            var relicClear = SaveData.CreateNew("warrior");
+            Relics.Grant(relicClear, "flame_heart");
+            Relics.ClearHeld(relicClear);
+            Check(Relics.HeldCount(relicClear) == 0, "relics cleared on run end");
+
             Check(trialStarted && !trialShrine.TrialActive && g.Data.Embers > embersBeforeTrial
                   && Shrine.TrialGuardMonster(10) == "deathknight" && DataRegistry.Monsters.ContainsKey(Shrine.TrialGuardMonster(6))
                   && Achievements.Progress("ach_trial_3") >= 1 && Achievements.Progress("ach_shrine_10") >= 1,
@@ -1354,7 +1383,7 @@ public partial class DevHarness : Node
         Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
               && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
             "difficulty data: normal / nightmare / hell loaded");
-        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 70, "achievements data loaded (~44)");
+        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 80, "achievements data loaded (~44)");
         string fitted = Hud.FitText("这是一段特别特别长的成就描述文字用来验证不会超出边框宽度", 10, 100f);
         Check(fitted.EndsWith("…") && UiKit.TextSize(fitted, 10).X <= 101f, "achievement toast text truncation fits width");
         bool achRefs = true;

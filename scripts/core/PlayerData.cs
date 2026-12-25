@@ -99,6 +99,9 @@ public class SaveData
     // ---- Boss Rush records ----
     public int RushBestWave = 0;
     public float RushBestTime = 0f;
+    // ---- relics (run-scoped) & collection ----
+    public List<string> Relics = new();
+    public List<string> SeenRelics = new();
 
     public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2" };
 
@@ -269,6 +272,13 @@ public class SaveData
                 if (bonus.Specials != null) s.Specials.AddRange(bonus.Specials);
             }
         }
+        // relics currently held in this run
+        if (Relics != null)
+            foreach (var rid in Relics)
+            {
+                var rd = DataRegistry.Relic(rid);
+                if (rd?.Mods != null) MergeMods(rd.Mods);
+            }
         float M(string k) => mods.TryGetValue(k, out float v) ? v : 0f;
         void AddMod(string k, float v)
         {

@@ -387,7 +387,13 @@ public partial class Game : Node
         Achievements.OnValue("rush_best", RushWave);
         AudioManager.I?.PlaySfx("levelup", -4f, 0.04f);
         Ui.Hud.AddMessage($"第 {RushWave} 波清除！恢复 30% 生命/法力，准备迎接下一位首领……", new Color("#ffd84a"));
-        _rushNextDelay = 1.4f;
+        var choices = Relics.PickChoices(Data, 2, RushWave * 37 + 11);
+        if (choices.Count > 0 && Ui != null)
+        {
+            _rushNextDelay = 0f; // wait for the relic choice before the next wave
+            Ui.OpenRelicChoice(choices, () => { if (InBossRush) _rushNextDelay = 1.2f; });
+        }
+        else _rushNextDelay = 1.4f;
     }
 
     /// <summary>Ends Boss Rush: restores the main save snapshot and merges records, rewards and earned achievements.</summary>
@@ -462,6 +468,7 @@ public partial class Game : Node
         // Death clears persisted vitals so continuing / retrying starts at full health.
         Data.Hp = -1f;
         Data.Mp = -1f;
+        Relics.ClearHeld(Data);
         AudioManager.I?.PlaySfx("player_die");
         Ui.ShowDeath();
     }
@@ -471,6 +478,7 @@ public partial class Game : Node
         if (InBossRush)
         {
             EndBossRush();
+            Relics.ClearHeld(Data);
             GetTree().Paused = false;
             Ui.HideDeath();
             Ui.CloseAllPanels();
@@ -479,6 +487,7 @@ public partial class Game : Node
             return;
         }
         if (save && InGame) Save();
+        Relics.ClearHeld(Data);
         GetTree().Paused = false;
         Ui.HideDeath();
         Ui.CloseAllPanels();
@@ -783,6 +792,17 @@ public partial class Game : Node
         d.Level = Math.Max(1, d.Level);
         d.Depth = Math.Max(1, d.Depth);
         d.MaxDepth = Math.Max(d.Depth, d.MaxDepth);
+        d.Relics ??= new List<string>();
+        d.SeenRelics ??= new List<string>();
+        var validRelics = new List<string>();
+        foreach (var rid in d.Relics)
+            if (!string.IsNullOrEmpty(rid) && DataRegistry.RelicMap.ContainsKey(rid) && !validRelics.Contains(rid)) validRelics.Add(rid);
+        if (validRelics.Count > 6) validRelics.RemoveRange(6, validRelics.Count - 6);
+        d.Relics = validRelics;
+        var seenRelics = new List<string>();
+        foreach (var rid in d.SeenRelics)
+            if (!string.IsNullOrEmpty(rid) && DataRegistry.RelicMap.ContainsKey(rid) && !seenRelics.Contains(rid)) seenRelics.Add(rid);
+        d.SeenRelics = seenRelics;
         d.RushBestWave = Math.Clamp(d.RushBestWave, 0, 999);
         if (float.IsNaN(d.RushBestTime) || float.IsInfinity(d.RushBestTime) || d.RushBestTime < 0f) d.RushBestTime = 0f;
         d.Xp = Math.Max(0, d.Xp);

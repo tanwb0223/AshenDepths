@@ -777,6 +777,31 @@
     "gold": 500,
     "embers": 200
    }
+  },
+  {
+   "id": "ach_relic_1",
+   "category": "explore",
+   "name": "遗物初拾",
+   "desc": "获得第 1 件遗物",
+   "kind": "counter",
+   "event": "relic_get",
+   "target": 1,
+   "reward": {
+    "gold": 80
+   }
+  },
+  {
+   "id": "ach_relic_6",
+   "category": "explore",
+   "name": "遗物收藏家",
+   "desc": "在单次冒险中集齐 6 件遗物",
+   "kind": "flag",
+   "event": "relic_full",
+   "target": 1,
+   "reward": {
+    "gold": 300,
+    "embers": 120
+   }
   }
  ]
 }

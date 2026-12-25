@@ -7,7 +7,7 @@ public partial class CharacterPanel : Control
 {
     public Level Level;
 
-    private readonly Rect2 _win = new(90, 26, 460, 308);
+    private readonly Rect2 _win = new(90, 22, 460, 318);
     private readonly Rect2[] _plusRects = new Rect2[4];
     private static readonly Rect2 ResetRect = new(106, 298, 208, 20);
     private int _hoverPlus = -1;
@@ -76,6 +76,12 @@ public partial class CharacterPanel : Control
         PanelKit.DrawSlot(this, ResetRect, _hoverReset && canReset);
         UiKit.DrawText(this, $"重置属性点（{respecCost} 金）", ResetRect.Position.X + ResetRect.Size.X / 2f, ResetRect.Position.Y + 4,
             canReset ? (afford ? (_hoverReset ? Colors.White : UiKit.Gold) : UiKit.Red) : UiKit.Muted, 12, false, 1);
+
+        // ---- held relics (run-scoped) along the bottom ----
+        string relicLine = Relics.HeldCount(data) == 0
+            ? "遗物 0/6：暂无（击败首领 / 试炼神龛可选）"
+            : "遗物 " + Relics.HeldCount(data) + "/6：" + string.Join(" · ", data.Relics.ConvertAll(rid => DataRegistry.Relic(rid)?.Name ?? rid));
+        UiKit.DrawText(this, Hud.FitText(relicLine, 10, 428), 106, 320, Relics.HeldCount(data) == 0 ? UiKit.Muted : new Color(0.85f, 0.8f, 0.95f), 10);
 
         // ---- right column ----
         float x = 300, y0 = 72, dy = 13;
