@@ -10,8 +10,11 @@ public partial class CharacterPanel : Control
     private readonly Rect2 _win = new(90, 22, 460, 318);
     private readonly Rect2[] _plusRects = new Rect2[4];
     private static readonly Rect2 ResetRect = new(106, 298, 208, 20);
+    private static readonly Rect2 PrestigeRect = new(330, 298, 204, 20);
     private int _hoverPlus = -1;
     private bool _hoverReset;
+    private bool _hoverPrestige;
+    private bool _prestigeArmed;
 
     public void Build()
     {
@@ -32,6 +35,7 @@ public partial class CharacterPanel : Control
             if (_plusRects[i].HasPoint(m)) hp = i;
         _hoverPlus = hp;
         _hoverReset = ResetRect.HasPoint(m);
+        _hoverPrestige = PrestigeRect.HasPoint(m);
         QueueRedraw();
     }
 
@@ -76,7 +80,16 @@ public partial class CharacterPanel : Control
         PanelKit.DrawSlot(this, ResetRect, _hoverReset && canReset);
         UiKit.DrawText(this, $"重置属性点（{respecCost} 金）", ResetRect.Position.X + ResetRect.Size.X / 2f, ResetRect.Position.Y + 4,
             canReset ? (afford ? (_hoverReset ? Colors.White : UiKit.Gold) : UiKit.Red) : UiKit.Muted, 12, false, 1);
+        bool canPrestige = data.CanPrestige;
+        PanelKit.DrawSlot(this, PrestigeRect, _hoverPrestige && canPrestige);
+        string prestigeTxt = data.Prestige > 0
+            ? (_prestigeArmed ? "再次点击确认转生！" : $"转生（{data.Prestige} 次 · 巅峰 {data.ParagonPoints}）")
+            : (_prestigeArmed ? "再次点击确认转生！" : "转生（需通关或 20 层且等级20）");
+        Color pc = canPrestige ? (_prestigeArmed ? UiKit.Red : (_hoverPrestige ? Colors.White : new Color("#c58cff"))) : UiKit.Muted;
+        UiKit.DrawText(this, Hud.FitText(prestigeTxt, 12, PrestigeRect.Size.X - 6), PrestigeRect.Position.X + PrestigeRect.Size.X / 2f, PrestigeRect.Position.Y + 4, pc, 12, false, 1);
 
+        if (data.ParagonPoints > 0)
+            UiKit.DrawText(this, $"巅峰 {data.ParagonPoints} 点：伤害 +{data.ParagonPoints * 2}% · 生命 +{data.ParagonPoints * 2}% · 寻宝 +{data.ParagonPoints * 2}%", 300, 226, new Color("#c58cff"), 12);
         // ---- held relics (run-scoped) along the bottom ----
         string relicLine = Relics.HeldCount(data) == 0
             ? "遗物 0/6：暂无（击败首领 / 试炼神龛可选）"
@@ -135,6 +148,28 @@ public partial class CharacterPanel : Control
                 if (Level != null && IsInstanceValid(Level) && Level.Player != null && IsInstanceValid(Level.Player))
                     Level.Player.RecalcStats(false);
                 break;
+            }
+            if (PrestigeRect.HasPoint(mb.Position))
+            {
+                if (!data.CanPrestige)
+                {
+                    Game.I.Notify("尚未满足转生条件（通关或到达 20 层且等级 ≥ 20）", UiKit.Red);
+                    AudioManager.I?.PlaySfx("error", -8f);
+                }
+                else if (!_prestigeArmed)
+                {
+                    _prestigeArmed = true;
+                    AudioManager.I?.PlaySfx("ui_click", -8f);
+                }
+                else
+                {
+                    _prestigeArmed = false;
+                    Game.I.PrestigeReset();
+                    AudioManager.I?.PlaySfx("levelup", -3f);
+                }
+                QueueRedraw();
+                AcceptEvent();
+                return;
             }
             if (ResetRect.HasPoint(mb.Position))
             {

@@ -229,6 +229,7 @@ public partial class Game : Node
         if (Data.FloorSeed == 0) Data.FloorSeed = new Random().Next(1, 999999);
         Data.Depth = depth;
         Data.MaxDepth = Math.Max(Data.MaxDepth, depth);
+        Data.LifetimeMaxDepth = Math.Max(Data.LifetimeMaxDepth, depth);
         _autosaveTimer = 0f;
         GetTree().Paused = false;
         var level = new Level { Depth = depth, Seed = Data.FloorSeed, Name = "Level" };
@@ -454,6 +455,54 @@ public partial class Game : Node
         if (InGame) Save();
         if (wave > 0)
             Notify($"试炼塔结束：第 {wave} 波 · 用时 {time:0.0} 秒{(newRecord ? "（新纪录！）" : "")} · 余烬 +{rewardEmbers}", new Color("#c58cff"));
+    }
+
+    /// <summary>
+    /// Prestige (转生): resets level/exp/attributes/skills/equipment/inventory/depth/chapter while
+    /// keeping prestige count, paragon points, codex, achievements, records, difficulty unlocks and gold/embers stash.
+    /// </summary>
+    public void PrestigeReset()
+    {
+        if (Data == null || !Data.CanPrestige) { Notify("尚未满足转生条件（通关或到达 20 层且等级 ≥ 20）", UiKit.Red); return; }
+        int gain = SaveData.PrestigeParagonGain(Data.Level, Data.LifetimeMaxDepth, Data.Prestige);
+        int keptGold = Data.Gold;
+        int keptEmbers = Data.Embers;
+        var cls = DataRegistry.ClassFor(Data.ClassId) ?? DataRegistry.Classes[0];
+        var fresh = SaveData.CreateNew(cls.Id);
+        // preserve meta-progression
+        fresh.Prestige = Data.Prestige + 1;
+        fresh.ParagonPoints = Data.ParagonPoints + gain;
+        fresh.LifetimeMaxDepth = Data.LifetimeMaxDepth;
+        fresh.MaxDepth = 1;
+        fresh.Achievements = Data.Achievements;
+        fresh.AchievementProgress = Data.AchievementProgress;
+        fresh.SeenMonsters = Data.SeenMonsters; fresh.SeenBases = Data.SeenBases; fresh.SeenUniques = Data.SeenUniques;
+        fresh.SeenSkills = Data.SeenSkills; fresh.SeenGems = Data.SeenGems; fresh.SeenRunewords = Data.SeenRunewords;
+        fresh.SeenRelics = Data.SeenRelics;
+        fresh.DropCounts = Data.DropCounts; fresh.DropFirstDepth = Data.DropFirstDepth; fresh.RarityCounts = Data.RarityCounts;
+        fresh.UnlockedDifficulties = Data.UnlockedDifficulties;
+        fresh.Difficulty = Data.Difficulty;
+        fresh.RushBestWave = Data.RushBestWave;
+        fresh.RushBestTime = Data.RushBestTime;
+        fresh.EndingSeen = Data.EndingSeen;
+        fresh.UnlockedEndless = Data.UnlockedEndless;
+        fresh.Kills = Data.Kills;
+        fresh.PlayTime = Data.PlayTime;
+        fresh.Gold = keptGold;
+        fresh.Embers = keptEmbers;
+        fresh.Potions = 3;
+        Data = fresh;
+        Story.OnNewGame();
+        SyncCodexFromSave();
+        Data.FloorSeed = new Random().Next(1, 999999);
+        InGame = true;
+        GetTree().Paused = false;
+        Ui.CloseAllPanels();
+        EnterFloor(1);
+        Save();
+        Achievements.OnValue("prestige", Data.Prestige);
+        Notify($"转生成功！第 {Data.Prestige} 次转生 · 获得 {gain} 点巅峰点（每点：伤害/生命/寻宝 +2%）", UiKit.Gold);
+        Ui.Hud.AddMessage($"转生完成 · 巅峰点 {Data.ParagonPoints}（伤害/生命/寻宝 +{Data.ParagonPoints * 2}%）", UiKit.Gold);
     }
 
     public void RetryFloor()
@@ -819,6 +868,9 @@ public partial class Game : Node
         foreach (var rid in d.SeenRelics)
             if (!string.IsNullOrEmpty(rid) && DataRegistry.RelicMap.ContainsKey(rid) && !seenRelics.Contains(rid)) seenRelics.Add(rid);
         d.SeenRelics = seenRelics;
+        d.Prestige = Math.Clamp(d.Prestige, 0, 99);
+        d.ParagonPoints = Math.Clamp(d.ParagonPoints, 0, 999);
+        d.LifetimeMaxDepth = Math.Max(d.LifetimeMaxDepth, d.MaxDepth);
         d.RushBestWave = Math.Clamp(d.RushBestWave, 0, 999);
         if (float.IsNaN(d.RushBestTime) || float.IsInfinity(d.RushBestTime) || d.RushBestTime < 0f) d.RushBestTime = 0f;
         d.Xp = Math.Max(0, d.Xp);

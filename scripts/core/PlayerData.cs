@@ -104,6 +104,13 @@ public class SaveData
     // ---- relics (run-scoped) & collection ----
     public List<string> Relics = new();
     public List<string> SeenRelics = new();
+    // ---- prestige (转生) ----
+    /// <summary>Number of prestige resets completed (0 = never).</summary>
+    public int Prestige = 0;
+    /// <summary>Permanent paragon points earned per prestige (each grants +2% damage, +2% life, +2% magic find).</summary>
+    public int ParagonPoints = 0;
+    /// <summary>Lifetime deepest floor across all runs (used for prestige rewards).</summary>
+    public int LifetimeMaxDepth = 1;
 
     public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm" };
 
@@ -144,6 +151,11 @@ public class SaveData
     }
 
     public static int XpToNext(int level) => (int)(40.0 * Math.Pow(level, 1.45));
+
+    /// <summary>Prestige (转生) is unlocked after clearing the story or reaching depth 20 in any run.</summary>
+    public bool CanPrestige => (EndingSeen || UnlockedEndless || Chapter >= 6 || MaxDepth >= 20) && Level >= 20;
+    public static int PrestigeParagonGain(int level, int maxDepth, int prestige)
+        => Math.Max(1, (int)Math.Floor(level / 10.0) + (int)Math.Floor(Math.Max(0, maxDepth - 15) / 5.0) + 1);
 
     public int SkillLevel(string id) => Skills.TryGetValue(id, out int lv) ? lv : 0;
 
@@ -273,6 +285,13 @@ public class SaveData
                 MergeMods(bonus.Mods);
                 if (bonus.Specials != null) s.Specials.AddRange(bonus.Specials);
             }
+        }
+        // prestige paragon bonuses (permanent, applied on top of everything)
+        if (ParagonPoints > 0)
+        {
+            mods["damagePct"] = (mods.TryGetValue("damagePct", out float ppD) ? ppD : 0f) + ParagonPoints * 2f;
+            mods["maxHpPct"] = (mods.TryGetValue("maxHpPct", out float ppH) ? ppH : 0f) + ParagonPoints * 2f;
+            mods["magicFind"] = (mods.TryGetValue("magicFind", out float ppM) ? ppM : 0f) + ParagonPoints * 2f;
         }
         // relics currently held in this run
         if (Relics != null)

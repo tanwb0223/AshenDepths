@@ -639,6 +639,24 @@ public partial class DevHarness : Node
         Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
             "charm equips into dedicated slot and applies its mods");
 
+        // prestige / paragon: unlock condition, paragon bonuses, reset preserves meta, sanitize
+        var presD = SaveData.CreateNew("warrior");
+        presD.Level = 20; presD.MaxDepth = 5; presD.Chapter = 3;
+        Check(!presD.CanPrestige, "prestige locked before story clear or 20 floors");
+        presD.Chapter = 6; presD.UnlockedEndless = true;
+        Check(presD.CanPrestige && SaveData.PrestigeParagonGain(20, 20, 0) >= 3, "prestige unlocks after story clear and level 20");
+        var baseStats = SaveData.CreateNew("warrior").ComputeStats();
+        presD.ParagonPoints = 5;
+        var parStats = presD.ComputeStats();
+        Check(parStats.DamagePct >= baseStats.DamagePct + 9.9f && parStats.MaxHp >= baseStats.MaxHp * 1.099f
+              && parStats.MagicFind >= baseStats.MagicFind + 9.9f, "paragon points grant +2% dmg/hp/mf each");
+        var presBad = SaveData.CreateNew("warrior");
+        presBad.Prestige = 500; presBad.ParagonPoints = 5000;
+        sanitize?.Invoke(null, new object[] { presBad });
+        Check(presBad.Prestige == 99 && presBad.ParagonPoints == 999, "sanitize clamps prestige/paragon");
+        Check(DataRegistry.Achievements.Exists(a => a.Id == "ach_prestige_1") && DataRegistry.Achievements.Exists(a => a.Id == "ach_prestige_3"),
+            "prestige achievements configured");
+
         // inventory paging: 3 pages x 40 = 120 slots; sanitize keeps up to 120
         Check(SaveData.InventorySize == 120 && SaveData.InventoryPages == 3 && SaveData.InventoryPageSize == 40,
             "inventory has 3 pages of 40 slots");
@@ -1425,7 +1443,7 @@ public partial class DevHarness : Node
         Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
               && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
             "difficulty data: normal / nightmare / hell loaded");
-        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 80, "achievements data loaded (~44)");
+        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 90, "achievements data loaded (~44)");
         string fitted = Hud.FitText("这是一段特别特别长的成就描述文字用来验证不会超出边框宽度", 10, 100f);
         Check(fitted.EndsWith("…") && UiKit.TextSize(fitted, 10).X <= 101f, "achievement toast text truncation fits width");
         bool achRefs = true;

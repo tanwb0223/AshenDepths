@@ -802,6 +802,32 @@
     "gold": 300,
     "embers": 120
    }
+  },
+  {
+   "id": "ach_prestige_1",
+   "category": "depth",
+   "name": "轮回初启",
+   "desc": "完成第 1 次转生",
+   "kind": "max",
+   "event": "prestige",
+   "target": 1,
+   "reward": {
+    "gold": 300,
+    "embers": 150
+   }
+  },
+  {
+   "id": "ach_prestige_3",
+   "category": "depth",
+   "name": "轮回行者",
+   "desc": "完成第 3 次转生",
+   "kind": "max",
+   "event": "prestige",
+   "target": 3,
+   "reward": {
+    "gold": 800,
+    "embers": 400
+   }
   }
  ]
 }
