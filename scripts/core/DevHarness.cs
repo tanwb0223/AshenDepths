@@ -580,6 +580,14 @@ public partial class DevHarness : Node
         int goldBeforeClear = sockD.Gold;
         Check(Crafting.ClearSockets(0, out _) && sockD.Inventory[0].Socketed.Count == 0 && sockD.Gems["ruby"] == 2 && sockD.Gems["rune_el"] == 1 && sockD.Gold < goldBeforeClear,
             "clear sockets returns gems for gold");
+        sockD.Gems.Remove("rune_tir"); sockD.Gems.Remove("rune_sol");
+        sockD.Gems["rune_el"] = 4;
+        Check(Crafting.UpgradeRune("rune_el", out _) && sockD.Gems["rune_el"] == 1
+              && sockD.Gems.TryGetValue("rune_tir", out int tirCount) && tirCount == 1,
+            "rune upgrade: 3 el -> 1 tir");
+        Check(!Crafting.UpgradeRune("rune_el", out _), "rune upgrade requires 3 copies");
+        sockD.Gems["rune_ral"] = 3;
+        Check(!Crafting.UpgradeRune("rune_ral", out _), "ral is top-tier rune (no further upgrade)");
 
         // sanitize sockets / gems
         var gBadSave = SaveData.CreateNew("warrior");
@@ -856,7 +864,11 @@ public partial class DevHarness : Node
               && DataRegistry.Monsters.ContainsKey("wraith") && DataRegistry.Monsters.ContainsKey("deathknight"),
             "deeper monsters configured");
         Check(DataRegistry.Names.EliteIds.Contains("arcane") && DataRegistry.Names.EliteIds.Contains("vampiric")
-              && DataRegistry.Names.EliteIds.Length == 8, "new elite affixes (arcane / vampiric) configured");
+              && DataRegistry.Names.EliteIds.Length == 12 && DataRegistry.Names.EliteIds.Contains("frostbound")
+              && DataRegistry.Names.EliteIds.Contains("thundering") && DataRegistry.Names.EliteIds.Contains("colossal")
+              && DataRegistry.Names.EliteIds.Contains("gilded")
+              && DataRegistry.Names.ElitePrefixes.Length == 12 && DataRegistry.Names.EliteColors.Length == 12,
+            "12 elite affixes configured (incl. frostbound/thundering/colossal/gilded)");
         var deepMap = DungeonGenerator.Generate(4242, 10);
         Check(deepMap.Spawns.Count > 0 && deepMap.Spawns.TrueForAll(sp => DataRegistry.Monsters.ContainsKey(sp.MonsterId)), "depth 10 generates valid spawns");
         bool shrineFound = false, shrineOnDepth1 = false;
@@ -866,6 +878,19 @@ public partial class DevHarness : Node
             if (DungeonGenerator.Generate(1000 + shSeed, 1).ShrineCell.HasValue) shrineOnDepth1 = true;
         }
         Check(shrineFound && !shrineOnDepth1, "shrine spawns on floors 2+ (never floor 1)");
+        Check(DataRegistry.Modifiers.Count == 8 && DataRegistry.ModifierMap.ContainsKey("scorching") && DataRegistry.ModifierMap.ContainsKey("frenzy"),
+            "8 floor modifiers loaded");
+        bool modOnDepth1 = false, modValidDeep = true;
+        var modsSeen = new HashSet<string>();
+        for (int ms = 0; ms < 30; ms++)
+        {
+            var m1 = DungeonGenerator.Generate(2000 + ms, 1);
+            if (!string.IsNullOrEmpty(m1.ModifierId)) modOnDepth1 = true;
+            var m5 = DungeonGenerator.Generate(2000 + ms, 5);
+            if (string.IsNullOrEmpty(m5.ModifierId) || !DataRegistry.ModifierMap.ContainsKey(m5.ModifierId)) modValidDeep = false;
+            else modsSeen.Add(m5.ModifierId);
+        }
+        Check(!modOnDepth1 && modValidDeep && modsSeen.Count >= 5, "floor modifiers: none on floor 1, applied from floor 2 with variety");
 
         // three class creation & base attributes
         bool clsCreateOk = true;
@@ -1043,6 +1068,39 @@ public partial class DevHarness : Node
         cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Rare, crng));
         int fi = cd.Inventory.Count - 1;
         Check(Crafting.Apply(CraftAction.ForgeUnique, fi, crng, out _) && cd.Inventory[fi].RarityEnum == ItemRarity.Unique, "craft: forge unique from base");
+        // forge enhancement (+1..+5): stats, suffix, cost, cap, sanitize
+        int prevGoldEnh = cd.Gold, prevEmbersEnh = cd.Embers;
+        cd.Gold = 10000; cd.Embers = 1000;
+        cd.Inventory.Clear();
+        cd.Inventory.Add(ItemGenerator.Create("sword_long", 8, ItemRarity.Magic, crng));
+        var enhBase = SaveData.CreateNew("warrior").ComputeStats();
+        int beforeGoldEnh = cd.Gold, beforeEmbersEnh = cd.Embers;
+        bool enh1 = Crafting.Apply(CraftAction.Enhance, 0, crng, out _) && cd.Inventory[0].Upgrade == 1;
+        var enhWearer = SaveData.CreateNew("warrior");
+        enhWearer.Equipment["weapon"] = cd.Inventory[0];
+        var enhStats = enhWearer.ComputeStats();
+        Check(enh1 && cd.Gold < beforeGoldEnh && cd.Embers < beforeEmbersEnh && cd.Inventory[0].DisplayName.Contains("+1")
+              && enhStats.DamageFlat >= enhBase.DamageFlat + 2f && enhStats.SpellPower >= enhBase.SpellPower + 1f
+              && ItemGenerator.CombinedMods(cd.Inventory[0]).ContainsKey("damageFlat"),
+            "forge enhance: +1 applies stats, cost & +1 suffix");
+        for (int ek = 0; ek < 6; ek++) Crafting.Apply(CraftAction.Enhance, 0, crng, out _);
+        Check(cd.Inventory[0].Upgrade == ItemInstance.MaxUpgrade && Crafting.CannotApply(CraftAction.Enhance, cd.Inventory[0], cd) != null,
+            "forge enhance caps at +5");
+        cd.Inventory.Clear();
+        cd.Inventory.Add(ItemGenerator.Create("armor_plate", 8, ItemRarity.Rare, crng));
+        cd.Inventory[0].Upgrade = ItemInstance.MaxUpgrade;
+        var enhArmorWearer = SaveData.CreateNew("warrior");
+        enhArmorWearer.Equipment["armor"] = cd.Inventory[0];
+        var enhArmorStats = enhArmorWearer.ComputeStats();
+        Check(enhArmorStats.Armor >= enhBase.Armor + 30f && enhArmorStats.MaxHp >= enhBase.MaxHp + 39f,
+            "forge enhance armor grants armor & hp per level");
+        var upSave = SaveData.CreateNew("warrior");
+        var upItem = ItemGenerator.Create("sword_short", 3, ItemRarity.Magic, crng);
+        upItem.Upgrade = 99;
+        upSave.Inventory.Add(upItem);
+        sanitize?.Invoke(null, new object[] { upSave });
+        Check(upSave.Inventory.Count == 1 && upSave.Inventory[0].Upgrade == ItemInstance.MaxUpgrade, "sanitize clamps upgrade level to +5");
+        cd.Gold = prevGoldEnh; cd.Embers = prevEmbersEnh;
         cd.Inventory.Clear();
         for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create("ring_bronze", 6, ItemRarity.Rare, crng));
         var rec1 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "rare_rings_to_unique");
@@ -1051,6 +1109,22 @@ public partial class DevHarness : Node
         for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Magic, crng));
         var rec2 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "magic3_to_rare");
         Check(rec2 != null && Crafting.ApplyCube(rec2, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].RarityEnum == ItemRarity.Rare && cd.Inventory[0].BaseId == "sword_short", "cube: 3 same-base magic -> rare");
+        cd.Inventory.Clear();
+        for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create("sword_short", 7, ItemRarity.Rare, crng));
+        var rec3 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "rare_same_base_to_unique");
+        Check(rec3 != null && Crafting.ApplyCube(rec3, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].RarityEnum == ItemRarity.Unique && cd.Inventory[0].BaseId == "sword_short",
+            "cube: 3 same-base rares -> same-base unique");
+        cd.Inventory.Clear();
+        for (int k = 0; k < 3; k++) cd.Inventory.Add(ItemGenerator.Create(k == 0 ? "ring_bronze" : "ring_bronze", 8, ItemRarity.Rare, crng));
+        var rec4 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "rare_slot_reroll");
+        Check(rec4 != null && Crafting.ApplyCube(rec4, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].Slot == "ring" && cd.Inventory[0].RarityEnum == ItemRarity.Rare && cd.Inventory[0].Ilvl >= 10,
+            "cube: 3 same-slot rares -> higher-ilvl rare");
+        cd.Inventory.Clear();
+        cd.Inventory.Add(ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], crng));
+        cd.Inventory.Add(ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], crng));
+        var rec5 = DataRegistry.Crafting.CubeRecipes.Find(r => r.Id == "unique_slot_reroll");
+        Check(rec5 != null && Crafting.ApplyCube(rec5, crng, out _) && cd.Inventory.Count == 1 && cd.Inventory[0].Slot == "ring" && cd.Inventory[0].RarityEnum == ItemRarity.Unique,
+            "cube: 2 same-slot uniques -> random unique ring");
         // equipment comparison simulation
         var cmp = g.Data.ComputeStatsWith(ItemGenerator.Create("axe_battle", 8, ItemRarity.Rare, crng));
         Check(cmp.WeaponAps > 0f && g.Data.ComputeStatsWith(null) != null, "comparison stats simulation");
@@ -1082,6 +1156,14 @@ public partial class DevHarness : Node
         Check(lv2 != null && p2 != null, "fresh floor after retry");
         if (p2 != null)
         {
+            // floor modifier applies to player stats and is removed when cleared
+            string prevModId = lv2.ModifierId;
+            lv2.ModifierId = "scorching";
+            p2.RecalcStats(full: false);
+            float modFire = p2.Stats.FireDmgPct;
+            lv2.ModifierId = prevModId;
+            p2.RecalcStats(full: false);
+            Check(modFire >= p2.Stats.FireDmgPct + 24.9f, "floor modifier increases player fire damage");
             foreach (var cls in DataRegistry.Classes)
             {
                 g.Data.ClassId = cls.Id;
@@ -1104,6 +1186,18 @@ public partial class DevHarness : Node
             });
             p2.TriggerSpecialProcs("onhit");
             Check(true, "special effect proc nova executes");
+            p2.Stats.Specials.Add(new SpecialEffectDef { Id = "smoke_chain", Name = "测试连锁", Trigger = "onhit", Chance = 100f, Effect = "chain_lightning", DamageType = "lightning", Base = 12f, Radius = 120f });
+            var chainTarget = lv2.SpawnEnemy("golem", p2.Position + new Vector2(30, 0));
+            chainTarget.Hp = 5000f; chainTarget.MaxHp = 5000f;
+            p2.TriggerSpecialProcs("onhit");
+            Check(chainTarget.Hp < 5000f, "special effect chain_lightning hits nearby enemy");
+            lv2.Enemies.Remove(chainTarget);
+            chainTarget.QueueFree();
+            p2.Stats.Specials.Add(new SpecialEffectDef { Id = "smoke_heal", Name = "测试回复", Trigger = "onhurt", Chance = 100f, Effect = "heal_pct", Value = 10f });
+            p2.Hp = p2.MaxHp * 0.5f;
+            p2.TriggerSpecialProcs("onhurt");
+            Check(p2.Hp > p2.MaxHp * 0.58f, "special effect heal_pct heals on hurt");
+            p2.Hp = p2.MaxHp;
 
             // elemental reactions: 燃爆 (fire on poisoned) & 冻结 (cold on chilled)
             var rx = lv2.SpawnEnemy("golem", p2.Position + new Vector2(48, 0));
@@ -1128,6 +1222,34 @@ public partial class DevHarness : Node
             rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
             Check(rx.StunTimeLeft > 2.0f, "cold mastery extends freeze duration");
             g.Data.Skills.Remove("m_cold_mastery");
+            // extended reactions: 蒸爆 (fire on chilled), 导电 (lightning on chilled), 腐蚀 (poison on burning)
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Fire, p2, false, true);
+            float fireBaseDrop = 5000f - rx.Hp;
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Fire, p2, false, true);
+            Check(!rx.IsChilled && 5000f - rx.Hp > fireBaseDrop + 3f, "reaction 蒸爆: fire on chilled target bursts");
+            rx.StunTimeLeftResetForTest();
+            var neighborTarget = lv2.SpawnEnemy("golem", rx.Position + new Vector2(22, 0));
+            neighborTarget.Hp = 5000f; neighborTarget.MaxHp = 5000f;
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            rx.TakeDamage(20f, DamageType.Lightning, p2, false, true);
+            Check(!rx.IsChilled && neighborTarget.Hp < 5000f, "reaction 导电: lightning on chilled chains to nearby enemy");
+            lv2.Enemies.Remove(neighborTarget);
+            neighborTarget.QueueFree();
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Fire, p2, false, true);
+            rx.TakeDamage(20f, DamageType.Poison, p2, false, true);
+            Check(!rx.HasBurn && rx.WeakenedTimeLeft > 0f, "reaction 腐蚀: poison on burning target weakens");
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+
             // class linkages: warrior war cry buffs physical damage against afflicted targets
             rx.StunTimeLeftResetForTest();
             rx.Hp = 5000f;

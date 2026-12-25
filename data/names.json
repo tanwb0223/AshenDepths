@@ -38,7 +38,11 @@
     "迅捷的",
     "古老的",
     "奥术的",
-    "吸血的"
+    "吸血的",
+    "霜缚的",
+    "雷鸣的",
+    "巨像的",
+    "镀金的"
   ],
   "eliteIds": [
     "frenzied",
@@ -48,7 +52,11 @@
     "swift",
     "ancient",
     "arcane",
-    "vampiric"
+    "vampiric",
+    "frostbound",
+    "thundering",
+    "colossal",
+    "gilded"
   ],
   "eliteColors": [
     "#ff7a3c",
@@ -58,6 +66,10 @@
     "#6ad0ff",
     "#e0c070",
     "#b080ff",
-    "#e06070"
+    "#e06070",
+    "#8fd0ff",
+    "#ffe066",
+    "#b0a090",
+    "#ffd45a"
   ]
 }

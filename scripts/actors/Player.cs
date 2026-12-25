@@ -107,10 +107,38 @@ public partial class Player : Node2D
         RecalcStats(full: true);
     }
 
+    /// <summary>Applies the current floor's environment modifier on top of computed stats.</summary>
+    private void ApplyFloorModifier(PlayerStats s)
+    {
+        var mod = Level?.Modifier;
+        if (mod == null || s == null) return;
+        s.FireDmgPct += mod.FireDmgPct;
+        s.ColdDmgPct += mod.ColdDmgPct;
+        s.LightningDmgPct += mod.LightningDmgPct;
+        s.PoisonDmgPct += mod.PoisonDmgPct;
+        if (mod.ResAll != 0f)
+        {
+            s.ResFire = Mathf.Clamp(s.ResFire + mod.ResAll, -100f, 75f);
+            s.ResCold = Mathf.Clamp(s.ResCold + mod.ResAll, -100f, 75f);
+            s.ResLightning = Mathf.Clamp(s.ResLightning + mod.ResAll, -100f, 75f);
+            s.ResPoison = Mathf.Clamp(s.ResPoison + mod.ResAll, -100f, 75f);
+            s.ResMagic = Mathf.Clamp(s.ResMagic + mod.ResAll, -100f, 75f);
+        }
+        if (mod.DodgeChance != 0f) s.DodgeChance = Mathf.Clamp(s.DodgeChance + mod.DodgeChance, 0f, 40f);
+        if (mod.ManaCostPct != 0f) s.ManaCostPct = Mathf.Clamp(s.ManaCostPct + mod.ManaCostPct, -75f, 50f);
+        if (mod.MoveSpeedPct != 0f) s.MoveSpeed *= 1f + mod.MoveSpeedPct / 100f;
+        if (mod.MagicFind != 0f) s.MagicFind += mod.MagicFind;
+        if (mod.GoldFind != 0f) s.GoldFind = Mathf.Clamp(s.GoldFind + mod.GoldFind, 0f, 400f);
+        if (mod.CritChance != 0f) s.CritChance += mod.CritChance;
+    }
+
+    public void ApplyChill(float seconds) { _chillTime = Mathf.Max(_chillTime, seconds); }
+
     public void RecalcStats(bool full)
     {
         float oldMaxHp = MaxHp, oldMaxMp = MaxMp;
         Stats = Data.ComputeStats();
+        ApplyFloorModifier(Stats);
         RefreshSkin();
         MaxHp = Stats.MaxHp;
         MaxMp = Stats.MaxMp;
@@ -777,11 +805,61 @@ public partial class Player : Node2D
         if (_procLock || Stats?.Specials == null || Level == null) return;
         foreach (var sp in Stats.Specials)
         {
-            if (sp == null || sp.Trigger != trigger || sp.Effect != "nova") continue;
+            if (sp == null || sp.Trigger != trigger) continue;
+            if (sp.Effect != "nova" && sp.Effect != "chain_lightning" && sp.Effect != "heal_pct") continue;
             float chance = Mathf.Clamp(sp.Chance, 0f, 100f);
             if (chance < 100f && !Level.Rng.Chance(chance / 100f)) continue;
-            CastSpecialNova(sp);
+            if (sp.Effect == "nova") CastSpecialNova(sp);
+            else if (sp.Effect == "chain_lightning") CastChainLightning(sp);
+            else CastHealProc(sp);
         }
+    }
+
+    /// <summary>Unique special: chain lightning bouncing through up to 3 nearby enemies.</summary>
+    private void CastChainLightning(SpecialEffectDef sp)
+    {
+        if (_procLock || Level == null || Dead) return;
+        _procLock = true;
+        try
+        {
+            var dtype = string.IsNullOrEmpty(sp.DamageType) ? DamageType.Lightning : Combat.ParseType(sp.DamageType);
+            float baseDmg = sp.Base + sp.PerLevel * Mathf.Max(0, Data.Level - 1);
+            float radius = sp.Radius > 0f ? sp.Radius : 110f;
+            var targets = Level.EnemiesInRadius(Position, radius);
+            targets.Sort((a, b) => a.Position.DistanceSquaredTo(Position).CompareTo(b.Position.DistanceSquaredTo(Position)));
+            int hit = 0;
+            foreach (var e in targets)
+            {
+                if (hit >= 3) break;
+                if (e == null || !IsInstanceValid(e) || e.Dead) continue;
+                float scale = hit == 0 ? 1f : hit == 1 ? 0.8f : 0.62f;
+                float dmg = baseDmg * scale * (1f + ElementPct(dtype) / 100f) * (1f + Stats.DamagePct / 100f) * (1f + Stats.DamageMore / 100f);
+                ApplyPlayerDamage(e, new DamageInfo { Amount = dmg, Type = dtype, IsCrit = false, IsSkill = true, UsesAr = false, Penetration = Stats.Penetration }, true, allowProc: false);
+                hit++;
+            }
+            Color col = Combat.TypeColor(dtype);
+            Level.SpawnNovaFx(DamageType.Lightning, Position + new Vector2(0, -8), 62f);
+            Level.SpawnParticles(Position + new Vector2(0, -8), 10, col, 50f, 160f, 0.35f, 2f, 20f);
+            Level.FloatingText(Position + new Vector2(0, -44), sp.Name ?? "连锁闪电", col, 12);
+            AudioManager.I?.PlaySfx("enemy_cast", -12f, 0.08f);
+        }
+        finally { _procLock = false; }
+    }
+
+    /// <summary>Unique special: heal a percentage of max HP when triggered (e.g. on hurt).</summary>
+    private void CastHealProc(SpecialEffectDef sp)
+    {
+        if (Dead || MaxHp <= 0f) return;
+        float heal = MaxHp * Mathf.Clamp(sp.Value, 0f, 50f) / 100f;
+        if (heal <= 0f) return;
+        Hp = Mathf.Min(MaxHp, Hp + heal);
+        if (Level != null)
+        {
+            Level.FloatingText(Position + new Vector2(0, -36), $"+{heal:0}", UiKit.Green, 12);
+            Level.SpawnParticles(Position + new Vector2(0, -10), 10, UiKit.Green, 20f, 70f, 0.6f, 2f, -40f);
+            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.18f, UiKit.Green, loop: true, fadeOut: 0.35f, endScale: 0.7f);
+        }
+        AudioManager.I?.PlaySfx("potion", -14f, 0.05f);
     }
 
     private void CastSpecialNova(SpecialEffectDef sp)

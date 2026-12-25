@@ -93,16 +93,17 @@ public partial class Enemy : Node2D
         Elite = elite;
         IsBoss = def.Boss;
         var diff = Difficulty.Current;
+        var fm = Level?.Modifier;
         float endlessHp = EndlessFactor(depth, 0.08f);
         float endlessDmg = EndlessFactor(depth, 0.055f);
         float endlessXp = EndlessFactor(depth, 0.05f);
-        float hpMul = (1f + 0.25f * (depth - 1)) * endlessHp * (diff?.MonsterHp ?? 1f);
-        float dmgMul = (1f + 0.17f * (depth - 1)) * endlessDmg * (diff?.MonsterDmg ?? 1f);
-        float xpMul = (1f + 0.28f * (depth - 1)) * endlessXp * (diff?.MonsterXp ?? 1f);
+        float hpMul = (1f + 0.25f * (depth - 1)) * endlessHp * (diff?.MonsterHp ?? 1f) * (fm?.MonsterHpMul ?? 1f);
+        float dmgMul = (1f + 0.17f * (depth - 1)) * endlessDmg * (diff?.MonsterDmg ?? 1f) * (fm?.MonsterDmgMul ?? 1f);
+        float xpMul = (1f + 0.28f * (depth - 1)) * endlessXp * (diff?.MonsterXp ?? 1f) * (fm?.XpMul ?? 1f);
         MaxHp = Mathf.Round(def.Hp * hpMul);
         _dmgMin = def.DmgMin * dmgMul;
         _dmgMax = def.DmgMax * dmgMul;
-        _defense = def.Armor * EndlessFactor(depth, 0.04f) * (diff?.MonsterDefense ?? 1f);
+        _defense = def.Armor * EndlessFactor(depth, 0.04f) * (diff?.MonsterDefense ?? 1f) * (fm?.MonsterArmorMul ?? 1f);
         float endlessRes = Mathf.Min(0.30f, Mathf.Max(0, depth - 15) * 0.006f);
         _resist[0] = Difficulty.ResValue(diff, R(def.Resist, "physical")) + endlessRes;
         _resist[1] = Difficulty.ResValue(diff, R(def.Resist, "fire")) + endlessRes;
@@ -123,10 +124,10 @@ public partial class Enemy : Node2D
             _dmgMin *= diff?.BossDmg ?? 1f;
             _dmgMax *= diff?.BossDmg ?? 1f;
         }
-        _speed = def.Speed;
+        _speed = def.Speed * (fm?.MonsterSpeedMul ?? 1f);
         Radius = 7f * def.Size;
         _attackRange = def.AttackRange;
-        _attackCd = def.AttackCd;
+        _attackCd = def.AttackCd / Mathf.Max(0.5f, fm?.MonsterSpeedMul ?? 1f);
         _aggroRange = def.Aggro;
         XpValue = def.Xp * xpMul;
 
@@ -159,6 +160,10 @@ public partial class Enemy : Node2D
                 "ancient" => 5,
                 "arcane" => 6,
                 "vampiric" => 7,
+                "frostbound" => 8,
+                "thundering" => 9,
+                "colossal" => 10,
+                "gilded" => 11,
                 _ => -1,
             };
             switch (_eliteKind)
@@ -188,6 +193,21 @@ public partial class Enemy : Node2D
                     break;
                 case 7: // 吸血的：攻击回复自身生命
                     _speed *= 1.05f;
+                    break;
+                case 8: // 霜缚的：攻击转为冰霜并附加冰冷
+                    _resist[(int)DamageType.Cold] = Mathf.Max(_resist[(int)DamageType.Cold], 50f);
+                    break;
+                case 9: // 雷鸣的：攻击附带额外闪电伤害
+                    _speed *= 1.05f;
+                    _resist[(int)DamageType.Lightning] = Mathf.Max(_resist[(int)DamageType.Lightning], 40f);
+                    break;
+                case 10: // 巨像的：高生命高防御且免疫击退
+                    MaxHp *= 1.3f;
+                    _defense += 25f;
+                    break;
+                case 11: // 镀金的：更脆更快但掉落丰厚
+                    MaxHp *= 0.85f;
+                    _speed *= 1.1f;
                     break;
             }
         }
@@ -603,9 +623,15 @@ public partial class Enemy : Node2D
         if (player.TryAvoidMelee()) return;
         if (player.TryBlock()) return;
         float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * mul);
-        DamageType dtype = _eliteKind == 3 ? DamageType.Fire : (_eliteKind == 6 ? DamageType.Magic : Combat.ParseType(Def.DmgType));
+        DamageType dtype = _eliteKind == 3 ? DamageType.Fire
+            : _eliteKind == 6 ? DamageType.Magic
+            : _eliteKind == 8 ? DamageType.Cold
+            : _eliteKind == 9 ? DamageType.Lightning
+            : Combat.ParseType(Def.DmgType);
         player.TakeDamage(amount, dtype, Mlvl);
         if (_eliteKind == 2) player.ApplyPoison(amount * 0.12f, 3.5f);
+        if (_eliteKind == 8) player.ApplyChill(2.5f);
+        if (_eliteKind == 9 && !player.Dead) player.TakeDamage(amount * 0.25f, DamageType.Lightning, Mlvl);
         if (_eliteKind == 7 && !Dead)
         {
             Hp = Mathf.Min(MaxHp, Hp + amount * 0.3f);
@@ -621,7 +647,10 @@ public partial class Enemy : Node2D
         Vector2 start = Position + new Vector2(0, -14) + dir * (Radius + 5f);
         float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax));
         DamageType ptype = _eliteKind == 3 ? DamageType.Fire
-            : (_eliteKind == 6 ? DamageType.Magic : Combat.ParseType(Def.DmgType));
+            : _eliteKind == 6 ? DamageType.Magic
+            : _eliteKind == 8 ? DamageType.Cold
+            : _eliteKind == 9 ? DamageType.Lightning
+            : Combat.ParseType(Def.DmgType);
         bool bolt = ptype != DamageType.Physical;
         float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
         if (player != null && player.Stats != null)
@@ -861,10 +890,13 @@ public partial class Enemy : Node2D
     public bool HasPoison => _poisonTime > 0f && _poisonDps > 0f;
     public bool IsChilled => _chillTime > 0f;
     public bool IsStunned => _stunTime > 0f;
+    public int EliteKind => _eliteKind;
+    public bool IsGilded => _eliteKind == 11;
     public float StunTimeLeft => _stunTime;
     public float ChillTimeLeft => _chillTime;
     public float PoisonTimeLeft => _poisonTime;
-    public void StunTimeLeftResetForTest() { _stunTime = 0f; _chillTime = 0f; }
+    public float WeakenedTimeLeft => _weakenTime;
+    public void StunTimeLeftResetForTest() { _stunTime = 0f; _chillTime = 0f; _burnTime = 0f; _burnDps = 0f; _poisonTime = 0f; _poisonDps = 0f; _weakenTime = 0f; }
 
     public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill, float penetration = 0f, float crushingChance = 0f)
     {
@@ -872,7 +904,8 @@ public partial class Enemy : Node2D
         // elemental reaction / class-linkage state must be captured before this hit refreshes status timers
         bool wasPoisoned = _poisonTime > 0.3f && _poisonDps > 0f;
         bool wasChilled = _chillTime > 0.3f;
-        bool wasAfflicted = wasPoisoned || wasChilled || _burnTime > 0.3f || _stunTime > 0.3f;
+        bool wasBurning = _burnTime > 0.3f && _burnDps > 0f;
+        bool wasAfflicted = wasPoisoned || wasChilled || wasBurning || _stunTime > 0.3f;
         float final = Combat.MitigateDamage(amount, type, _resist, penetration, playerTarget: false);
         if (final <= 0f)
         {
@@ -926,7 +959,7 @@ public partial class Enemy : Node2D
             _chillTime = Mathf.Max(_chillTime, 2f + Mathf.Min(2f, iceArrow * 0.1f));
         }
 
-        if (source != null && !IsBoss)
+        if (source != null && !IsBoss && _eliteKind != 10)
         {
             Vector2 dir = Position - source.Position;
             if (dir.LengthSquared() > 0.01f) _knock += dir.Normalized() * (Elite ? 90f : 150f);
@@ -952,6 +985,18 @@ public partial class Enemy : Node2D
                 e.TakeReactionDamage(burst * 0.45f, DamageType.Fire, source);
             }
         }
+        // 蒸爆：火焰命中冰冷目标 → 蒸发并造成额外爆发
+        else if (type == DamageType.Fire && wasChilled)
+        {
+            _chillTime = 0f;
+            float fireBonus2 = source?.Stats != null ? Mathf.Clamp(source.Stats.FireDmgPct, 0f, 300f) : 0f;
+            float burst = Mathf.Max(4f, final * 0.35f) * (1f + fireBonus2 / 200f);
+            Hp -= burst;
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"蒸爆 -{burst:0}", new Color("#ffd0a0"), 12);
+            Level.SpawnNovaFx(DamageType.Fire, Position + new Vector2(0, -_cell * 0.35f), 38f);
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 10, new Color("#ffe6cc"), 30f, 110f, 0.45f, 2f, -80f);
+            Achievements.OnEvent("reaction");
+        }
         // 冻结：冰霜连续命中冰冷目标 → 冻结（Boss 改为碎冰爆发）
         else if (type == DamageType.Cold && wasChilled)
         {
@@ -959,10 +1004,11 @@ public partial class Enemy : Node2D
             float coldBonus = source?.Stats != null ? Mathf.Clamp(source.Stats.ColdDmgPct, 0f, 300f) : 0f;
             int coldMastery = source?.Data != null ? source.Data.SkillLevel("m_cold_mastery") : 0;
             int freezePassive = source?.Data != null ? source.Data.SkillLevel("h_freezing_arrow") : 0;
+            float floorFreeze = source?.Level?.Modifier?.FreezeBonus ?? 0f;
             Achievements.OnEvent("reaction");
             if (!IsBoss)
             {
-                float freeze = Mathf.Min(3f, 1.4f + coldMastery * 0.12f + freezePassive * 0.06f + coldBonus / 600f);
+                float freeze = Mathf.Min(4f, 1.4f + coldMastery * 0.12f + freezePassive * 0.06f + floorFreeze + coldBonus / 600f);
                 ApplyStun(freeze);
                 Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"冻结! ({freeze:0.0}s)", new Color("#8ad8ff"), 12);
                 Level.SpawnNovaFx(DamageType.Cold, Position + new Vector2(0, -_cell * 0.35f), 40f);
@@ -974,6 +1020,37 @@ public partial class Enemy : Node2D
                 Hp -= burst;
                 Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"碎冰 -{burst:0}", new Color("#8ad8ff"), 12);
             }
+        }
+        // 导电：雷电命中冰冷目标 → 向周围敌人弹跳连锁闪电
+        else if (type == DamageType.Lightning && wasChilled)
+        {
+            _chillTime = 0f;
+            float chain = Mathf.Max(4f, final * 0.45f);
+            int hits = 0;
+            foreach (var e2 in Level.EnemiesInRadius(Position, 90f))
+            {
+                if (hits >= 3) break;
+                if (e2 == null || !IsInstanceValid(e2) || e2 == this || e2.Dead) continue;
+                e2.TakeReactionDamage(chain, DamageType.Lightning, source);
+                hits++;
+            }
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), "导电!", new Color("#ffe066"), 12);
+            Level.SpawnNovaFx(DamageType.Lightning, Position + new Vector2(0, -_cell * 0.35f), 56f);
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 10, new Color("#ffe066"), 50f, 160f, 0.35f, 2f, 20f);
+            Achievements.OnEvent("reaction");
+        }
+        // 腐蚀：毒素命中燃烧目标 → 熄灭并削弱护甲/造成易伤
+        else if (type == DamageType.Poison && wasBurning)
+        {
+            _burnTime = 0f;
+            _burnDps = 0f;
+            float burst = Mathf.Max(3f, final * 0.2f);
+            Hp -= burst;
+            ApplyWeaken(5f, 20f);
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"腐蚀 -{burst:0}", new Color("#9ae05a"), 12);
+            Level.SpawnNovaFx(DamageType.Poison, Position + new Vector2(0, -_cell * 0.35f), 34f);
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 8, new Color("#9ae05a"), 20f, 80f, 0.5f, 2f, 60f);
+            Achievements.OnEvent("reaction");
         }
 
         Color col = crit ? new Color("#ffe066") : Combat.TypeColor(type);

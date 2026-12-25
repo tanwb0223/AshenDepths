@@ -679,6 +679,78 @@
     "gold": 250,
     "embers": 100
    }
+  },
+  {
+   "id": "ach_enhance_5",
+   "category": "craft",
+   "name": "强化匠人",
+   "desc": "累计强化装备 5 次",
+   "kind": "counter",
+   "event": "enhance",
+   "target": 5,
+   "reward": {
+    "gold": 120
+   }
+  },
+  {
+   "id": "ach_enhance_25",
+   "category": "craft",
+   "name": "强化大师",
+   "desc": "累计强化装备 25 次",
+   "kind": "counter",
+   "event": "enhance",
+   "target": 25,
+   "reward": {
+    "embers": 150
+   }
+  },
+  {
+   "id": "ach_cube_10",
+   "category": "craft",
+   "name": "方块行家",
+   "desc": "累计执行方块配方 10 次",
+   "kind": "counter",
+   "event": "cube_recipe",
+   "target": 10,
+   "reward": {
+    "gold": 150
+   }
+  },
+  {
+   "id": "ach_rune_upgrade_5",
+   "category": "craft",
+   "name": "符文匠",
+   "desc": "累计升阶符文 5 次",
+   "kind": "counter",
+   "event": "rune_upgrade",
+   "target": 5,
+   "reward": {
+    "embers": 80
+   }
+  },
+  {
+   "id": "ach_shrine_25",
+   "category": "explore",
+   "name": "神龛常客",
+   "desc": "累计向神龛祈福 25 次",
+   "kind": "counter",
+   "event": "shrine",
+   "target": 25,
+   "reward": {
+    "gold": 250
+   }
+  },
+  {
+   "id": "ach_trial_25",
+   "category": "explore",
+   "name": "试炼之王",
+   "desc": "完成 25 次试炼神龛",
+   "kind": "counter",
+   "event": "trial_clear",
+   "target": 25,
+   "reward": {
+    "embers": 200
+   }
   }
  ]
 }

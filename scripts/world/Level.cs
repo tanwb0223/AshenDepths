@@ -20,6 +20,8 @@ public partial class Level : Node2D
     public Altar Altar;
     public Campfire Campfire;
     public Shrine Shrine;
+    public string ModifierId = "";
+    public FloorModifierDef Modifier => DataRegistry.Modifier(ModifierId);
     public readonly List<Npc> Npcs = new();
     public bool BossDefeated;
     public readonly List<Enemy> Enemies = new();
@@ -69,6 +71,7 @@ public partial class Level : Node2D
         Rng = new Rng(Seed * 7 + Depth * 131 + 5);
         Map = DungeonGenerator.Generate(Seed, Depth);
         IsBossFloor = Map.BossFloor;
+        ModifierId = Map.ModifierId ?? "";
 
         BuildTiles();
         BuildAStar();
@@ -845,14 +848,15 @@ public partial class Level : Node2D
             DropPotion(pos);
             DropPotion(pos);
         }
-        else if (Rng.Chance(elite ? 0.32f : 0.1f) || (potionFind > 0f && Rng.Chance(potionFind / 100f)))
+        else if (Rng.Chance(elite ? 0.32f : 0.1f) || (potionFind > 0f && Rng.Chance(potionFind / 100f))
+                 || (Modifier != null && Modifier.PotionBonusPct > 0f && Rng.Chance(Modifier.PotionBonusPct / 100f)))
         {
             DropPotion(pos);
         }
         int rolls = boss ? 3 : 1;
         float depthBonus = 1f + Mathf.Max(0, ilvl - 1) * 0.02f; // deeper floors slightly better drop rolls
         float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f) * depthBonus;
-        chance = Mathf.Clamp(chance * (Difficulty.Current?.DropChance ?? 1f), 0f, 1f);
+        chance = Mathf.Clamp(chance * (Difficulty.Current?.DropChance ?? 1f) * (1f + (Modifier?.DropBonusPct ?? 0f) / 100f), 0f, 1f);
         string classId = Game.I?.Data?.ClassId;
         for (int i = 0; i < rolls; i++)
         {
@@ -877,10 +881,11 @@ public partial class Level : Node2D
     {
         Game.I.Data.Kills++;
         var stats = Game.I.Data.ComputeStats();
-        DropLoot(e.Position, e.Mlvl, stats.MagicFind, e.IsBoss, e.Elite, stats.GoldFind, stats.PotionFindPct);
+        DropLoot(e.Position, e.Mlvl, stats.MagicFind + (e.IsGilded ? 40 : 0), e.IsBoss, e.Elite, stats.GoldFind + (e.IsGilded ? 50 : 0), stats.PotionFindPct);
         if (Player != null && IsInstanceValid(Player) && !Player.Dead)
         {
             float heal = stats.LifeOnKill + Player.SumSpecial("heal_onkill", "onkill");
+            if (Modifier != null && Modifier.HealOnKillPct > 0f) heal += Player.MaxHp * Modifier.HealOnKillPct / 100f;
             if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
             Player.TriggerSpecialProcs("onkill");
         }

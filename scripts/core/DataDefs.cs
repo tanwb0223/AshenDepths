@@ -166,6 +166,20 @@ public class MonsterDef
     public float VolleyInterval;
 }
 
+public class FloorModifierDef
+{
+    public string Id;
+    public string Name;
+    public string Color = "#c8a860";
+    public string Desc;
+    public float FireDmgPct, ColdDmgPct, LightningDmgPct, PoisonDmgPct;
+    public float ResAll, DodgeChance, ManaCostPct, MoveSpeedPct, MagicFind, GoldFind, CritChance;
+    public float MonsterHpMul = 1f, MonsterDmgMul = 1f, MonsterSpeedMul = 1f, MonsterArmorMul = 1f;
+    public float EliteBonus, DropBonusPct, HealOnKillPct, XpMul = 1f, FreezeBonus, PotionBonusPct;
+}
+
+public class ModifiersFile { public List<FloorModifierDef> Modifiers; }
+
 public class MonstersFile { public List<MonsterDef> Monsters; }
 
 public class SkillSynergyDef
@@ -572,6 +586,8 @@ public static class DataRegistry
     public static StoryFile StoryData = new();
     public static List<DifficultyDef> Difficulties = new();
     public static Dictionary<string, DifficultyDef> DifficultyMap = new();
+    public static List<FloorModifierDef> Modifiers = new();
+    public static Dictionary<string, FloorModifierDef> ModifierMap = new();
     public static List<AchievementDef> Achievements = new();
     public static Dictionary<string, AchievementDef> AchievementMap = new();
     public static Dictionary<string, NpcDef> NpcMap = new();
@@ -621,6 +637,9 @@ public static class DataRegistry
         }
         return null;
     }
+
+    public static FloorModifierDef Modifier(string id)
+        => id != null && ModifierMap.TryGetValue(id, out var m) ? m : null;
 
     public static SetDef SetFor(string id)
         => id != null && SetMap.TryGetValue(id, out var st) ? st : null;
@@ -729,6 +748,9 @@ public static class DataRegistry
         Difficulties.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : string.CompareOrdinal(a.Id, b.Id));
         DifficultyMap.Clear();
         foreach (var d in Difficulties) DifficultyMap[d.Id] = d;
+        Modifiers = LoadJson<ModifiersFile>("res://data/modifiers.json")?.Modifiers ?? new List<FloorModifierDef>();
+        ModifierMap.Clear();
+        foreach (var fm in Modifiers) if (fm != null && !string.IsNullOrEmpty(fm.Id)) ModifierMap[fm.Id] = fm;
         Achievements = LoadJson<AchievementsFile>("res://data/achievements.json").Achievements ?? new List<AchievementDef>();
         AchievementMap.Clear();
         foreach (var a in Achievements) AchievementMap[a.Id] = a;

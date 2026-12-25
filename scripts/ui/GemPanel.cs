@@ -144,9 +144,18 @@ public partial class GemPanel : Control
         }
         // hovered gem description line (keeps the two-column list compact)
         string hoverDesc = "";
-        if (_hoverGem >= 0 && _hoverGem < gems.Count && gems[_hoverGem] != null) hoverDesc = gems[_hoverGem].Desc ?? "";
+        if (_hoverGem >= 0 && _hoverGem < gems.Count && gems[_hoverGem] != null)
+        {
+            hoverDesc = gems[_hoverGem].Desc ?? "";
+            if (Crafting.RuneUpgrades.TryGetValue(gems[_hoverGem].Id, out string nextRune)
+                && DataRegistry.GemMap.TryGetValue(nextRune, out var nextDef))
+            {
+                int hc = data.Gems != null && data.Gems.TryGetValue(gems[_hoverGem].Id, out int have) ? have : 0;
+                hoverDesc += hc >= 3 ? $"　Shift+点击：3 个 → {nextDef.Name}" : $"（3 个可升阶为 {nextDef.Name}）";
+            }
+        }
         UiKit.DrawText(this, hoverDesc, 310, _win.End.Y - 30, new Color("#a0c8ff"), 12);
-        UiKit.DrawText(this, "左键选装备 · 点宝石/符文镶嵌 · G / Esc 关闭", 320, _win.End.Y - 16, UiKit.Muted, 12, false, 1);
+        UiKit.DrawText(this, "左键镶嵌 · Shift+左键符文升阶(3→1) · G / Esc 关闭", 320, _win.End.Y - 16, UiKit.Muted, 12, false, 1);
     }
 
     private void DrawActionButton(Rect2 r, string title, string sub, bool hover, bool available)
@@ -216,6 +225,22 @@ public partial class GemPanel : Control
             for (int i = 0; i < gems.Count && i < 10; i++)
             {
                 if (!GemRect(i).HasPoint(mb.Position)) continue;
+                if (mb.ShiftPressed)
+                {
+                    if (Crafting.UpgradeRune(gems[i].Id, out string umsg))
+                    {
+                        Game.I.Notify(umsg, UiKit.Gold);
+                        AudioManager.I?.PlaySfx("equip", -6f);
+                    }
+                    else
+                    {
+                        Game.I.Notify(umsg, UiKit.Red);
+                        AudioManager.I?.PlaySfx("error", -8f);
+                    }
+                    QueueRedraw();
+                    AcceptEvent();
+                    return;
+                }
                 if (Crafting.SocketGem(_selected, gems[i].Id, out string msg))
                 {
                     Game.I.Notify(msg, UiKit.Gold);

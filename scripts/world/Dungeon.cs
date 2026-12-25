@@ -33,6 +33,8 @@ public class DungeonMap
     public List<Vector2I> Torches = new();
     public Vector2I? ChestCell;
     public Vector2I? ShrineCell;
+    /// <summary>Per-floor environment modifier id (empty on floor 1).</summary>
+    public string ModifierId = "";
     public Vector2I? AltarCell;
     public Vector2I? BossCell;
     public bool BossFloor;
@@ -88,6 +90,8 @@ public static class DungeonGenerator
     {
         var rng = new Rng(seed * 31 + depth * 977 + 13);
         var map = new DungeonMap { W = 64, H = 64, BossFloor = depth % 3 == 0 };
+        if (depth >= 2 && DataRegistry.Modifiers != null && DataRegistry.Modifiers.Count > 0)
+            map.ModifierId = DataRegistry.Modifiers[rng.Next(DataRegistry.Modifiers.Count)].Id;
         map.Tiles = new byte[map.W, map.H];
         map.Explored = new bool[map.W, map.H];
 
@@ -280,7 +284,8 @@ public static class DungeonGenerator
             }
             int packSize = Math.Min(9, 3 + Math.Min(3, depth / 2) + rng.Next(2) + (depth > 18 ? 1 : 0));
             if (r.Kind == "treasure") packSize = Math.Max(2, packSize - 1);
-            bool hasElite = rng.Chance(EliteChance(depth));
+            float eliteBonus = DataRegistry.Modifier(map.ModifierId)?.EliteBonus ?? 0f;
+            bool hasElite = rng.Chance(EliteChance(depth) + eliteBonus);
             int eliteCount = depth > 21 && rng.Chance(Mathf.Min(0.35f, (depth - 21) * 0.025f)) ? 2 : 1;
             for (int i = 0; i < packSize; i++)
             {

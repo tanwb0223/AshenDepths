@@ -205,6 +205,8 @@ public partial class Game : Node
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
         Story.OnFloorEntered(depth);
         ApplyEndlessMilestone(depth);
+        if (level.Modifier != null)
+            Ui.Hud.AddMessage($"环境词缀：{level.Modifier.Name} — {level.Modifier.Desc}", Color.FromHtml(string.IsNullOrEmpty(level.Modifier.Color) ? "#c8a860" : level.Modifier.Color));
         Achievements.RefreshDerived();
     }
 
@@ -499,6 +501,7 @@ public partial class Game : Node
             it.Socketed ??= new List<string>();
             it.Ilvl = Math.Max(1, it.Ilvl);
             it.ReqLevel = Math.Max(1, it.ReqLevel);
+            it.Upgrade = Math.Clamp(it.Upgrade, 0, ItemInstance.MaxUpgrade);
             if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
             // normalise rarity; unknown values fall back to normal
             string rarity = (it.Rarity ?? "normal").ToLowerInvariant();

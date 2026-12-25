@@ -65,10 +65,11 @@ public static class PanelKit
             bool okClass = Game.I?.Data?.ClassId == item.ClassReq;
             lines.Add(($"职业限定：{cname}", okClass ? UiKit.Muted : UiKit.Red));
         }
+        var combinedMods = ItemGenerator.CombinedMods(item);
         if (item.IsWeapon)
         {
-            float asp = item.Mods.TryGetValue("attackSpeed", out float aspV) ? aspV : 0f;
-            float df = item.Mods.TryGetValue("damageFlat", out float dfV) ? dfV : 0f;
+            float asp = combinedMods.TryGetValue("attackSpeed", out float aspV) ? aspV : 0f;
+            float df = combinedMods.TryGetValue("damageFlat", out float dfV) ? dfV : 0f;
             float aps = item.Base.Aps * (1f + asp / 100f);
             int dmin = item.Base.DmgMin + (int)df, dmax = item.Base.DmgMax + (int)df;
             lines.Add(($"伤害 {dmin} - {dmax}   攻速 {aps:0.00}", UiKit.TextCol));
@@ -81,7 +82,9 @@ public static class PanelKit
             lines.Add(($"基础格挡 {item.Base.Block}%", UiKit.TextCol));
         lines.Add(("", UiKit.Muted));
         Color modCol = item.RarityEnum == ItemRarity.Normal ? UiKit.TextCol : new Color("#8ab0ff");
-        foreach (var kv in ItemGenerator.OrderedMods(item.Mods))
+        if (item.Upgrade > 0)
+            lines.Add(($"强化等级 +{item.Upgrade}/{ItemInstance.MaxUpgrade}", UiKit.Gold));
+        foreach (var kv in ItemGenerator.OrderedMods(combinedMods))
             lines.Add((ItemGenerator.FormatMod(kv.Key, kv.Value), modCol));
         // sockets / gems
         if (item.SocketCount > 0)

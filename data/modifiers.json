@@ -1,0 +1,12 @@
+{
+  "modifiers": [
+    {"id": "scorching", "name": "灼热", "color": "#ff7a3c", "desc": "玩家火焰伤害 +25%，但怪物伤害 +10%", "fireDmgPct": 25, "monsterDmgMul": 1.10},
+    {"id": "winter", "name": "凛冬", "color": "#7ad7ff", "desc": "玩家冰霜伤害 +25%、冻结延长 0.3 秒，但移速 -8%", "coldDmgPct": 25, "freezeBonus": 0.3, "moveSpeedPct": -8},
+    {"id": "tempest", "name": "雷暴", "color": "#ffe066", "desc": "玩家闪电伤害 +30%、暴击 +5%，但怪物攻速/移速 +8%", "lightningDmgPct": 30, "critChance": 5, "monsterSpeedMul": 1.08},
+    {"id": "miasma", "name": "瘴气", "color": "#9ae05a", "desc": "玩家毒素伤害 +30%、怪物生命 -8%，但自身全抗 -8%", "poisonDmgPct": 30, "resAll": -8, "monsterHpMul": 0.92},
+    {"id": "bloodmoon", "name": "血月", "color": "#e05050", "desc": "击杀回复 2% 最大生命，但怪物伤害 +15%", "healOnKillPct": 2.0, "monsterDmgMul": 1.15},
+    {"id": "greed", "name": "贪欲", "color": "#ffd45a", "desc": "掉落与金币 +25%，但怪物生命 +20%", "dropBonusPct": 25, "goldFind": 25, "monsterHpMul": 1.20},
+    {"id": "arcane", "name": "奥术涌动", "color": "#c58cff", "desc": "寻宝 +25%、法力消耗 -10%，但精英出现率 +8%", "magicFind": 25, "manaCostPct": -10, "eliteBonus": 0.08},
+    {"id": "frenzy", "name": "血怒", "color": "#ff9a3c", "desc": "经验 +25%、怪物防御 -10%，但怪物攻速/移速 +12%", "xpMul": 1.25, "monsterArmorMul": 0.90, "monsterSpeedMul": 1.12}
+  ]
+}

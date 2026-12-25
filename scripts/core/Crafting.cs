@@ -5,7 +5,7 @@ using Godot;
 namespace AshenDepths;
 
 /// <summary>合成动作类型（参考暗黑2 赫拉迪姆方块与手工合成）。</summary>
-public enum CraftAction { Salvage = 0, Upgrade = 1, Reroll = 2, ForgeUnique = 3 }
+public enum CraftAction { Salvage = 0, Upgrade = 1, Reroll = 2, ForgeUnique = 3, Enhance = 4 }
 
 /// <summary>
 /// Equipment crafting / synthesis based on Diablo 2's Horadric Cube:
@@ -25,6 +25,7 @@ public static class Crafting
         CraftAction.Upgrade => "提升稀有度",
         CraftAction.Reroll => "重铸词缀",
         CraftAction.ForgeUnique => "熔铸独特",
+        CraftAction.Enhance => "强化装备",
         _ => "",
     };
 
@@ -50,6 +51,7 @@ public static class Crafting
 
     public static (int gold, int embers) Cost(CraftAction action, ItemInstance item)
     {
+        if (action == CraftAction.Enhance) return ItemGenerator.EnhanceCost(item);
         var c = CostDef(action, item);
         if (c == null) return (0, 0);
         int extra = Math.Max(0, (item?.Ilvl ?? 1) - 1);
@@ -76,6 +78,8 @@ public static class Crafting
                 if (item.RarityEnum == ItemRarity.Unique) return "已经是独特装备";
                 if (ItemGenerator.UniquesForBase(item.BaseId, -1, data.ClassId).Count == 0) return "该底材没有对应的独特装备";
                 break;
+            case CraftAction.Enhance:
+                return ItemGenerator.CannotEnhance(item, data);
         }
         var (gold, embers) = Cost(action, item);
         if (data.Gold < gold) return $"金币不足（需要 {gold}）";
@@ -108,6 +112,7 @@ public static class Crafting
                 var (gold, embers) = Cost(action, item);
                 ItemRarity target = item.RarityEnum == ItemRarity.Normal ? ItemRarity.Magic : ItemRarity.Rare;
                 var upgraded = ItemGenerator.Create(item.BaseId, item.Ilvl, target, rng);
+                upgraded.Upgrade = item.Upgrade;
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = upgraded;
@@ -120,6 +125,7 @@ public static class Crafting
             {
                 var (gold, embers) = Cost(action, item);
                 var rerolled = ItemGenerator.Create(item.BaseId, item.Ilvl, item.RarityEnum, rng);
+                rerolled.Upgrade = item.Upgrade;
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = rerolled;
@@ -135,10 +141,22 @@ public static class Crafting
                 if (unique == null) { message = "该底材没有对应的独特装备"; return false; }
                 data.Gold -= gold;
                 data.Embers -= embers;
+                unique.Upgrade = item.Upgrade;
                 data.Inventory[invIndex] = unique;
                 Codex.OnItemObtained(unique);
                 message = $"熔铸成功：{unique.DisplayName}！";
                 Story.OnCraft("forge");
+                return true;
+            }
+            case CraftAction.Enhance:
+            {
+                var (gold, embers) = Cost(action, item);
+                data.Gold -= gold;
+                data.Embers -= embers;
+                item.Upgrade = Math.Min(ItemInstance.MaxUpgrade, item.Upgrade + 1);
+                message = $"强化成功：{item.BaseDisplayName} +{item.Upgrade}（-{gold}金 -{embers}烬）";
+                Achievements.OnEvent("enhance");
+                Story.OnCraft("enhance");
                 return true;
             }
         }
@@ -207,6 +225,55 @@ public static class Crafting
         if ((item.Socketed?.Count ?? 0) >= item.SocketCount) return "镶嵌孔已满";
         if (!data.Gems.TryGetValue(gemId, out int count) || count <= 0) return $"没有 {gem.Name}";
         return null;
+    }
+
+    /// <summary>Rune upgrade chain: 3 identical runes -> 1 next-tier rune.</summary>
+    public static readonly Dictionary<string, string> RuneUpgrades = new()
+    {
+        ["rune_el"] = "rune_tir",
+        ["rune_tir"] = "rune_sol",
+        ["rune_sol"] = "rune_nef",
+        ["rune_nef"] = "rune_ort",
+        ["rune_ort"] = "rune_ral",
+    };
+
+    public static bool CanUpgradeRune(string runeId, out string nextId)
+    {
+        nextId = null;
+        var data = Game.I?.Data;
+        if (data?.Gems == null || string.IsNullOrEmpty(runeId)) return false;
+        if (!RuneUpgrades.TryGetValue(runeId, out nextId)) return false;
+        if (!DataRegistry.GemMap.ContainsKey(nextId)) return false;
+        return data.Gems.TryGetValue(runeId, out int c) && c >= 3;
+    }
+
+    /// <summary>Consumes 3 same-tier runes and yields 1 next-tier rune (el→tir→sol→nef→ort→ral).</summary>
+    public static bool UpgradeRune(string runeId, out string message)
+    {
+        message = "";
+        var data = Game.I?.Data;
+        if (data == null) return false;
+        if (!RuneUpgrades.TryGetValue(runeId, out string nextId))
+        {
+            message = "该符文已是最高阶或无法升阶";
+            return false;
+        }
+        data.Gems ??= new Dictionary<string, int>();
+        int have = data.Gems.TryGetValue(runeId, out int c) ? c : 0;
+        if (have < 3)
+        {
+            message = "需要 3 个同种符文才能升阶";
+            return false;
+        }
+        if (have == 3) data.Gems.Remove(runeId);
+        else data.Gems[runeId] = have - 3;
+        data.Gems[nextId] = (data.Gems.TryGetValue(nextId, out int nc) ? nc : 0) + 1;
+        Codex.OnGemObtained(nextId);
+        string nm = DataRegistry.Gem(runeId)?.Name ?? runeId;
+        string nn = DataRegistry.Gem(nextId)?.Name ?? nextId;
+        message = $"符文升阶：3 × {nm} → 1 × {nn}";
+        Achievements.OnEvent("rune_upgrade");
+        return true;
     }
 
     public static bool SocketGem(int invIndex, string gemId, out string message)
@@ -320,6 +387,50 @@ public static class Crafting
                 return true;
             }
         }
+        if (def.Kind == "same_base_unique")
+        {
+            var groups = new Dictionary<string, List<int>>();
+            for (int i = 0; i < data.Inventory.Count; i++)
+            {
+                var it = data.Inventory[i];
+                if (it == null || !RarityMatches(it, def.Rarity)) continue;
+                if (!groups.TryGetValue(it.BaseId, out var list)) { list = new List<int>(); groups[it.BaseId] = list; }
+                list.Add(i);
+            }
+            foreach (var kv in groups)
+            {
+                if (kv.Value.Count < need) continue;
+                int mx = 1;
+                foreach (int idx in kv.Value) mx = Math.Max(mx, data.Inventory[idx].Ilvl);
+                if (ItemGenerator.UniquesForBase(kv.Key, mx, data.ClassId).Count == 0) continue;
+                for (int k = 0; k < need; k++) indices.Add(kv.Value[k]);
+                baseId = kv.Key;
+                maxIlvl = mx;
+                return true;
+            }
+            return false;
+        }
+        if (def.Kind == "same_slot_reroll" || def.Kind == "unique_slot_reroll")
+        {
+            var groups = new Dictionary<string, List<int>>();
+            for (int i = 0; i < data.Inventory.Count; i++)
+            {
+                var it = data.Inventory[i];
+                if (it == null || !RarityMatches(it, def.Rarity)) continue;
+                if (!groups.TryGetValue(it.Slot, out var list)) { list = new List<int>(); groups[it.Slot] = list; }
+                list.Add(i);
+            }
+            foreach (var kv in groups)
+            {
+                if (kv.Value.Count < need) continue;
+                if (def.Kind == "unique_slot_reroll" && ItemGenerator.UniquesForSlot(kv.Key, -1, data.ClassId).Count == 0) continue;
+                for (int k = 0; k < need; k++) indices.Add(kv.Value[k]);
+                baseId = data.Inventory[kv.Value[0]].BaseId;
+                foreach (int idx in indices) maxIlvl = Math.Max(maxIlvl, data.Inventory[idx].Ilvl);
+                return true;
+            }
+            return false;
+        }
         return false;
     }
 
@@ -335,7 +446,7 @@ public static class Crafting
                 foreach (var it in data.Inventory)
                     if (it != null && it.Slot == def.Slot && RarityMatches(it, def.Rarity)) have++;
             }
-            else if (def.Kind == "same_base_upgrade")
+            else if (def.Kind == "same_base_upgrade" || def.Kind == "same_base_unique")
             {
                 var counts = new Dictionary<string, int>();
                 foreach (var it in data.Inventory)
@@ -343,6 +454,16 @@ public static class Crafting
                     if (it == null || !RarityMatches(it, def.Rarity)) continue;
                     counts[it.BaseId] = counts.TryGetValue(it.BaseId, out int c) ? c + 1 : 1;
                     if (counts[it.BaseId] > have) have = counts[it.BaseId];
+                }
+            }
+            else if (def.Kind == "same_slot_reroll" || def.Kind == "unique_slot_reroll")
+            {
+                var counts = new Dictionary<string, int>();
+                foreach (var it in data.Inventory)
+                {
+                    if (it == null || !RarityMatches(it, def.Rarity)) continue;
+                    counts[it.Slot] = counts.TryGetValue(it.Slot, out int c) ? c + 1 : 1;
+                    if (counts[it.Slot] > have) have = counts[it.Slot];
                 }
             }
         }
@@ -370,6 +491,21 @@ public static class Crafting
             ItemRarity target = def.ResultRarity == "rare" ? ItemRarity.Rare : ItemRarity.Magic;
             result = ItemGenerator.Create(baseId, Math.Min(30, maxIlvl + 1), target, rng);
         }
+        else if (def.Kind == "same_base_unique")
+        {
+            result = ItemGenerator.CraftUniqueForBase(baseId, Math.Min(30, maxIlvl + 2), rng, data.ClassId);
+            if (result == null) { message = "该底材没有对应独特装备"; return false; }
+        }
+        else if (def.Kind == "same_slot_reroll")
+        {
+            result = ItemGenerator.Create(baseId, Math.Min(30, maxIlvl + 2), ItemRarity.Rare, rng);
+        }
+        else if (def.Kind == "unique_slot_reroll")
+        {
+            string slot = indices.Count > 0 ? data.Inventory[indices[0]].Slot : "weapon";
+            result = ItemGenerator.RandomUniqueForSlot(slot, Math.Min(30, maxIlvl + 1), rng, data.ClassId);
+            if (result == null) { message = "没有可替换的独特装备"; return false; }
+        }
         if (result == null) { message = "合成失败"; return false; }
 
         // remove highest indices first so indices stay valid
@@ -379,6 +515,7 @@ public static class Crafting
         else { message = "背包已满，无法获得合成结果"; return false; }
         Codex.OnItemObtained(result);
         message = $"{def.Name}：获得 {result.DisplayName}";
+        Achievements.OnEvent("cube_recipe");
         Story.OnCraft("cube");
         return true;
     }

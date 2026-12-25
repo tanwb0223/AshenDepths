@@ -63,6 +63,27 @@
       "rarity": "normal",
       "count": 3,
       "resultRarity": "magic"
+    },
+    {
+      "id": "rare_same_base_to_unique",
+      "name": "3 同底材稀有 → 独特",
+      "kind": "same_base_unique",
+      "rarity": "rare",
+      "count": 3
+    },
+    {
+      "id": "rare_slot_reroll",
+      "name": "3 同部位稀有 → 高阶稀有",
+      "kind": "same_slot_reroll",
+      "rarity": "rare",
+      "count": 3
+    },
+    {
+      "id": "unique_slot_reroll",
+      "name": "2 同部位独特 → 随机独特",
+      "kind": "unique_slot_reroll",
+      "rarity": "unique",
+      "count": 2
     }
   ],
   "socket": {

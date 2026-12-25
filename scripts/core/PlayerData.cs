@@ -234,6 +234,7 @@ public class SaveData
         {
             if (it == null) continue;
             MergeMods(it.Mods);
+            ItemGenerator.AddUpgradeMods(it, mods);
             if (it.Socketed != null)
                 foreach (var gid in it.Socketed)
                 {

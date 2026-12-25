@@ -32,6 +32,9 @@ public class ItemInstance
     public List<string> Socketed = new();
     /// <summary>Active runeword id when the socketed runes match a runeword (see data/runewords.json).</summary>
     public string RunewordId;
+    /// <summary>Forge enhancement level (0-5), added via Crafting.Enhance.</summary>
+    public int Upgrade;
+    public const int MaxUpgrade = 5;
 
     [JsonIgnore] public ItemBaseDef Base => DataRegistry.Bases[BaseId];
     [JsonIgnore] public string Slot => Base.Slot;
@@ -44,7 +47,8 @@ public class ItemInstance
     };
     [JsonIgnore] public string BaseName => Base.Name;
     [JsonIgnore] public int IconIndex => DataRegistry.IconIndex.TryGetValue(Base.Icon, out int i) ? i : DataRegistry.IconIndex["unknown"];
-    [JsonIgnore] public string DisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
+    [JsonIgnore] public string DisplayName => (string.IsNullOrEmpty(Name) ? BaseName : Name) + (Upgrade > 0 ? $" +{Upgrade}" : "");
+    [JsonIgnore] public string BaseDisplayName => string.IsNullOrEmpty(Name) ? BaseName : Name;
     [JsonIgnore] public bool IsWeapon => Base.IsWeapon;
     [JsonIgnore] public UniqueDef UniqueDef => !string.IsNullOrEmpty(UniqueId) && DataRegistry.UniqueMap.TryGetValue(UniqueId, out var u) ? u : null;
     [JsonIgnore] public string ClassReq => UniqueDef?.ClassReq ?? "";
@@ -424,6 +428,73 @@ public static class ItemGenerator
         if (stat == "hpRegen" || stat == "mpRegen") return $"每秒{sign}{val} {name}";
         if (PctStats.Contains(stat)) return $"{sign}{val}% {name}";
         return $"{sign}{val} {name}";
+    }
+
+    // ------------------------------------------------------------ forge enhancement
+
+    /// <summary>Adds the per-level forge enhancement bonus into a mods dictionary.</summary>
+    public static void AddUpgradeMods(ItemInstance item, Dictionary<string, float> mods)
+    {
+        if (item == null || mods == null || item.Upgrade <= 0) return;
+        int lv = Math.Clamp(item.Upgrade, 0, ItemInstance.MaxUpgrade);
+        void Add(string k, float v) => mods[k] = (mods.TryGetValue(k, out float cur) ? cur : 0f) + v;
+        if (item.Base.IsWeapon)
+        {
+            Add("damageFlat", 2f * lv);
+            Add("spellPower", 1f * lv);
+        }
+        else
+        {
+            Add("armor", 6f * lv);
+            Add("maxHp", 8f * lv);
+            if (item.Slot == "amulet" || item.Slot == "ring") Add("spellPower", 1f * lv);
+        }
+    }
+
+    public static Dictionary<string, float> UpgradeBonus(ItemInstance item)
+    {
+        var d = new Dictionary<string, float>();
+        AddUpgradeMods(item, d);
+        return d;
+    }
+
+    /// <summary>Item mods merged with its forge enhancement bonus (for tooltips & previews).</summary>
+    public static Dictionary<string, float> CombinedMods(ItemInstance item)
+    {
+        var d = new Dictionary<string, float>();
+        if (item?.Mods != null)
+            foreach (var kv in item.Mods) d[kv.Key] = kv.Value;
+        AddUpgradeMods(item, d);
+        return d;
+    }
+
+    /// <summary>Per-level enhancement cost for the next level.</summary>
+    public static (int gold, int embers) EnhanceCost(ItemInstance item)
+    {
+        if (item == null) return (0, 0);
+        int next = Math.Min(ItemInstance.MaxUpgrade, item.Upgrade + 1);
+        float rarityMul = item.RarityEnum switch
+        {
+            ItemRarity.Unique => 2.2f,
+            ItemRarity.Rare => 1.6f,
+            ItemRarity.Magic => 1.25f,
+            _ => 1f,
+        };
+        int ilvl = Math.Max(1, item.Ilvl);
+        int gold = Mathf.RoundToInt((40 + next * 30 + ilvl * 6) * rarityMul);
+        int embers = Mathf.RoundToInt((6 + next * 5 + ilvl * 0.8f) * rarityMul);
+        return (gold, embers);
+    }
+
+    public static string CannotEnhance(ItemInstance item, SaveData data)
+    {
+        if (item == null) return "请先选择一件物品";
+        if (data == null) return "无存档数据";
+        if (item.Upgrade >= ItemInstance.MaxUpgrade) return "已达最高强化等级 (+5)";
+        var (gold, embers) = EnhanceCost(item);
+        if (data.Gold < gold) return $"金币不足（需要 {gold}）";
+        if (data.Embers < embers) return $"灰烬不足（需要 {embers}）";
+        return null;
     }
 
     public static List<KeyValuePair<string, float>> OrderedMods(Dictionary<string, float> mods)

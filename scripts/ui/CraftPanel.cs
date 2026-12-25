@@ -23,15 +23,15 @@ public partial class CraftPanel : Control
 
     private static Rect2[] BuildActionRects()
     {
-        var arr = new Rect2[4];
-        for (int i = 0; i < 4; i++) arr[i] = new Rect2(306, 156 + i * 36, 266, 32);
+        var arr = new Rect2[5];
+        for (int i = 0; i < 5; i++) arr[i] = new Rect2(306, 150 + i * 31, 266, 30);
         return arr;
     }
 
     private static Rect2[] BuildRecipeRects()
     {
-        var arr = new Rect2[4];
-        for (int i = 0; i < 4; i++) arr[i] = new Rect2(72, 204 + i * 22, 224, 20);
+        var arr = new Rect2[7];
+        for (int i = 0; i < 7; i++) arr[i] = new Rect2(72, 204 + i * 17, 224, 16);
         return arr;
     }
 
@@ -125,7 +125,7 @@ public partial class CraftPanel : Control
             UiKit.DrawText(this, item.DisplayName, rx, 58, item.RarityColor, 12);
             UiKit.DrawText(this, $"{item.BaseName} · {ItemGenerator.RarityName(item.RarityEnum)} · 物品等级 {item.Ilvl}", rx, 72, UiKit.Muted, 12);
             int yy = 88;
-            var mods = ItemGenerator.OrderedMods(item.Mods);
+            var mods = ItemGenerator.OrderedMods(ItemGenerator.CombinedMods(item));
             for (int k = 0; k < mods.Count && k < 5; k++)
             {
                 UiKit.DrawText(this, ItemGenerator.FormatMod(mods[k].Key, mods[k].Value), rx, yy, new Color("#8ab0ff"), 12);
@@ -135,7 +135,7 @@ public partial class CraftPanel : Control
         }
 
         // ---- action rows ----
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < ActionRects.Length; i++)
         {
             var action = (CraftAction)i;
             var r = ActionRects[i];
@@ -165,6 +165,8 @@ public partial class CraftPanel : Control
                     sub = err ?? (item != null && item.RarityEnum == ItemRarity.Normal ? "普通 → 魔法（重掷词缀）" : "魔法 → 稀有（重掷词缀）");
                 else if (action == CraftAction.Reroll)
                     sub = err ?? "随机重置该装备的全部词缀";
+                else if (action == CraftAction.Enhance)
+                    sub = err ?? "上限 +5 · 武器伤害/法强，防具防御/生命";
                 else
                     sub = err ?? "底材转化为对应独特装备";
             }
@@ -200,7 +202,7 @@ public partial class CraftPanel : Control
                     return;
                 }
             }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < ActionRects.Length; i++)
             {
                 if (ActionRects[i].HasPoint(mb.Position))
                 {
