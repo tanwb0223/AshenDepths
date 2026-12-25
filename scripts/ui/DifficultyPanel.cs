@@ -18,6 +18,7 @@ public partial class DifficultyPanel : Control
     private bool _fromPause;
     private System.Action<string> _onChosen;
     private string _selected;
+    private SaveData _unlockSource;
 
     public void Build()
     {
@@ -29,20 +30,28 @@ public partial class DifficultyPanel : Control
             _cardRects[i] = new Rect2(CardsOrigin.X + i * (CardW + CardGap), CardsOrigin.Y, CardW, CardH);
     }
 
-    public void Open(string current, System.Action<string> onChosen, bool fromPause = false)
+    public void Open(string current, System.Action<string> onChosen, bool fromPause = false, SaveData unlockSource = null)
     {
         _selected = current;
         _onChosen = onChosen;
         _fromPause = fromPause;
+        _unlockSource = unlockSource;
         _hoverCard = -1;
         Visible = true;
         QueueRedraw();
     }
 
+    /// <summary>Unlock state is read from the supplied save (main menu = active slot save), falling back to the live save.</summary>
+    private bool IsUnlocked(string id) => Difficulty.IsUnlocked(id, _unlockSource ?? Difficulty.Data);
+
+    /// <summary>Dev/test hook: exposes the unlock state the panel is currently displaying.</summary>
+    public bool DebugIsUnlocked(string id) => IsUnlocked(id);
+
     public void Close()
     {
         Visible = false;
         _onChosen = null;
+        _unlockSource = null;
         QueueRedraw();
     }
 
@@ -69,7 +78,7 @@ public partial class DifficultyPanel : Control
         {
             var d = diffs[i];
             var r = _cardRects[i];
-            bool unlocked = Difficulty.IsUnlocked(d.Id);
+            bool unlocked = IsUnlocked(d.Id);
             bool isCur = _selected == d.Id;
             bool hov = _hoverCard == i;
             Color accent = Color.FromHtml(string.IsNullOrEmpty(d.Color) ? "#d8d4c8" : d.Color);
@@ -129,7 +138,7 @@ public partial class DifficultyPanel : Control
             {
                 if (!_cardRects[i].HasPoint(mb.Position)) continue;
                 var d = diffs[i];
-                if (!Difficulty.IsUnlocked(d.Id))
+                if (!IsUnlocked(d.Id))
                 {
                     AudioManager.I?.PlaySfx("error", -8f);
                     AcceptEvent();

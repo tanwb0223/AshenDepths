@@ -150,12 +150,19 @@ public partial class Game : Node
     public void StartNewGame(string classId = "warrior")
     {
         InBossRush = false;
+        // Difficulty unlocks belong to the character slot being written: a brand-new character
+        // (empty slot) can only start on normal, while replacing a character that already
+        // cleared normal/nightmare keeps those unlocks and may start on the higher difficulty.
+        SaveData previous = PeekSlot(ActiveSlot);
         Data = SaveData.CreateNew(classId);
+        if (previous?.UnlockedDifficulties != null)
+            foreach (var ud in previous.UnlockedDifficulties)
+                if (DataRegistry.DifficultyMap.ContainsKey(ud) && !Data.UnlockedDifficulties.Contains(ud))
+                    Data.UnlockedDifficulties.Add(ud);
+        if (!Data.UnlockedDifficulties.Contains("normal")) Data.UnlockedDifficulties.Insert(0, "normal");
         string wantDiff = string.IsNullOrEmpty(NewGameDifficulty) ? "normal" : NewGameDifficulty;
-        if (!DataRegistry.DifficultyMap.ContainsKey(wantDiff)) wantDiff = "normal";
+        if (!DataRegistry.DifficultyMap.ContainsKey(wantDiff) || !Data.UnlockedDifficulties.Contains(wantDiff)) wantDiff = "normal";
         Data.Difficulty = wantDiff;
-        if (Data.UnlockedDifficulties == null) Data.UnlockedDifficulties = new List<string> { "normal" };
-        if (!Data.UnlockedDifficulties.Contains(wantDiff)) Data.UnlockedDifficulties.Add(wantDiff);
         Story.OnNewGame();
         SyncCodexFromSave();
         Data.FloorSeed = new Random().Next(1, 999999);
@@ -264,12 +271,17 @@ public partial class Game : Node
     /// <summary>
     /// Endless-depth rewards: every 3 floors beyond the main story (16, 19, 22, ...) grants
     /// escalating gold, embers, a potion and a skill point, plus a rare/unique roll.
+    /// Each tier is granted at most once per run: rebuilding the same floor (death retry,
+    /// loading a save, switching difficulty from the pause menu) must not re-award it.
     /// </summary>
-    private void ApplyEndlessMilestone(int depth)
+    public void ApplyEndlessMilestone(int depth)
     {
         int tier = EndlessMilestoneTier(depth);
         if (tier <= 0) return;
         if (tier < 1) tier = 1;
+        Data.EndlessMilestones ??= new List<int>();
+        if (Data.EndlessMilestones.Contains(tier)) return;
+        Data.EndlessMilestones.Add(tier);
         int gold = 60 + tier * 45;
         int embers = 10 + tier * 6;
         Data.Gold += gold;
@@ -498,6 +510,9 @@ public partial class Game : Node
         fresh.RushBestTime = Data.RushBestTime;
         fresh.EndingSeen = Data.EndingSeen;
         fresh.UnlockedEndless = Data.UnlockedEndless;
+        // appearance (幻化) is permanent meta-progression: keep unlocked themes and the selected one
+        fresh.UnlockedAppearances = Data.UnlockedAppearances;
+        fresh.Appearance = Data.Appearance;
         fresh.Kills = Data.Kills;
         fresh.PlayTime = Data.PlayTime;
         fresh.Gold = keptGold;
@@ -674,7 +689,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 6;
+    public const int SaveVersion = 7;
 
     public SaveData Load() => LoadSlot(ActiveSlot);
 
@@ -789,6 +804,12 @@ public partial class Game : Node
             d.DropFirstDepth ??= new Dictionary<string, int>();
             d.RarityCounts ??= new Dictionary<string, int>();
             d.Version = 6;
+        }
+        if (d.Version < 7)
+        {
+            // v6 -> v7: record granted endless milestones (additive; no existing field touched)
+            d.EndlessMilestones ??= new List<int>();
+            d.Version = 7;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
@@ -1035,6 +1056,13 @@ public partial class Game : Node
             if (string.IsNullOrEmpty(k) || d.RarityCounts[k] <= 0) d.RarityCounts.Remove(k);
             else d.RarityCounts[k] = Math.Min(d.RarityCounts[k], 999999);
         }
+        // endless milestones: valid tiers only, deduped, sorted
+        d.EndlessMilestones ??= new List<int>();
+        var validTiers = new List<int>();
+        foreach (int t in d.EndlessMilestones)
+            if (t >= 1 && t <= 9999 && !validTiers.Contains(t)) validTiers.Add(t);
+        validTiers.Sort();
+        d.EndlessMilestones = validTiers;
         d.Version = SaveVersion;
     }
 

@@ -1912,8 +1912,63 @@ public partial class DevHarness : Node
         ui.CloseAllPanels();
         ui.OpenDifficulty(false);
         Check(ui.DiffPanel.Visible && ui.IsModalOpen, "difficulty panel opens (modal)");
+        // difficulty unlock state in the main-menu panel reads the active slot's save, not stale in-memory Data
+        int diffSlot = g.ActiveSlot;
+        var beforeDiffSave = g.PeekSlot(diffSlot);
+        // controlled locked slot file on slot 2
+        var prevTmpSlot = g.ActiveSlot;
+        g.SelectSlot(2);
+        var lockedProbe = SaveData.CreateNew("warrior");
+        var jsonLocked = System.Text.Json.JsonSerializer.Serialize(lockedProbe, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        using (var wf0 = Godot.FileAccess.Open("user://save.smoke3.json", Godot.FileAccess.ModeFlags.Write)) wf0?.StoreString(jsonLocked);
+        g.Data = SaveData.CreateNew("warrior");
+        ui.OpenDifficulty(false);
+        Check(ui.DiffPanel.Visible && !ui.DiffPanel.DebugIsUnlocked("nightmare") && ui.DiffPanel.DebugIsUnlocked("normal"),
+            "menu difficulty panel shows locked state for a fresh character");
+        g.NewGameDifficulty = "nightmare";
+        ui.OpenDifficulty(false);
+        Check(g.NewGameDifficulty == "normal" && !ui.DiffPanel.DebugIsUnlocked("nightmare"),
+            "menu difficulty panel rejects a difficulty the slot has not unlocked");
         ui.DiffPanel.Close();
-        Check(!ui.IsModalOpen, "panels closed after difficulty");
+        // a slot save that has cleared normal unlocks nightmare in the menu panel even when Data is fresh
+        var clearedSlotSave = SaveData.CreateNew("warrior");
+        clearedSlotSave.UnlockedDifficulties = new List<string> { "normal", "nightmare" };
+        clearedSlotSave.Difficulty = "nightmare";
+        var jsonTmp = System.Text.Json.JsonSerializer.Serialize(clearedSlotSave, new System.Text.Json.JsonSerializerOptions { IncludeFields = true });
+        using (var wf = Godot.FileAccess.Open("user://save.smoke3.json", Godot.FileAccess.ModeFlags.Write)) wf?.StoreString(jsonTmp);
+        g.Data = SaveData.CreateNew("warrior");
+        ui.OpenDifficulty(false);
+        Check(ui.DiffPanel.DebugIsUnlocked("nightmare") && !ui.DiffPanel.DebugIsUnlocked("hell"),
+            "menu difficulty panel reflects the active slot's unlocked difficulties");
+        ui.DiffPanel.Close();
+        g.DeleteSlot(2);
+        g.SelectSlot(prevTmpSlot);
+        if (beforeDiffSave != null) g.Data = beforeDiffSave;
+        g.NewGameDifficulty = "normal";
+        // new character on an empty slot can only start on normal (cannot bypass the unlock chain)
+        int newSlot = g.FirstEmptySlot();
+        if (newSlot >= 0)
+        {
+            g.SelectSlot(newSlot);
+            g.NewGameDifficulty = "hell";
+            g.StartNewGame("warrior");
+            Check(g.Data.Difficulty == "normal" && g.Data.UnlockedDifficulties.Count == 1 && g.Data.UnlockedDifficulties.Contains("normal"),
+                "fresh character starts on normal even if a locked difficulty was selected");
+            g.DeleteSlot(newSlot);
+        }
+        g.NewGameDifficulty = "normal";
+        g.SelectSlot(diffSlot);
+        // re-entering a run after a prestige keeps unlocked appearance themes + selected theme
+        var presAppD = SaveData.CreateNew("warrior");
+        presAppD.Level = 20; presAppD.Chapter = 6; presAppD.UnlockedEndless = true; presAppD.LifetimeMaxDepth = 20;
+        presAppD.Appearance = "ember"; presAppD.UnlockedAppearances = new List<string> { "ember", "frost" };
+        var savedDataForPrestige = g.Data;
+        g.Data = presAppD;
+        g.PrestigeReset();
+        Check(g.Data.Prestige == 1 && g.Data.Appearance == "ember" && g.Data.UnlockedAppearances.Contains("ember")
+              && g.Data.UnlockedAppearances.Contains("frost"),
+            "prestige keeps unlocked appearance themes and the selected theme");
+        g.Data = savedDataForPrestige;
 
         // restore live state for remaining regression checks
         g.Data.ClassId = "warrior"; g.Data.Difficulty = "normal"; g.Data.Chapter = 1; g.Data.Depth = 1;
@@ -1928,6 +1983,41 @@ public partial class DevHarness : Node
         Check(Game.EndlessMilestoneTier(15) == 0 && Game.EndlessMilestoneTier(16) == 1
               && Game.EndlessMilestoneTier(19) == 2 && Game.EndlessMilestoneTier(22) == 3
               && Game.EndlessMilestoneTier(17) == 0, "endless milestone cadence (16/19/22)");
+        // milestone rewards are granted at most once per tier: rebuilding the floor must not re-award them
+        g.Data.EndlessMilestones.Clear();
+        g.Data.Depth = 16; g.Data.FloorSeed = 424242 + 16;
+        int msGold = g.Data.Gold, msEmbers = g.Data.Embers, msSkill = g.Data.SkillPoints, msPotions = g.Data.Potions;
+        g.ApplyEndlessMilestone(16);
+        int afterGold = g.Data.Gold, afterEmbers = g.Data.Embers, afterSkill = g.Data.SkillPoints;
+        Check(afterGold > msGold && afterEmbers > msEmbers && afterSkill == msSkill + 1
+              && g.Data.EndlessMilestones.Contains(1), "endless milestone tier 1 granted once on floor 16");
+        g.ApplyEndlessMilestone(16); // e.g. death retry / reload / difficulty switch rebuilding floor 16
+        Check(g.Data.Gold == afterGold && g.Data.Embers == afterEmbers && g.Data.SkillPoints == afterSkill
+              && g.Data.EndlessMilestones.Count == 1, "rebuilding floor 16 does not re-award the milestone");
+        int msMsgBefore = ui.Hud.Messages.FindAll(m => m.Text.Contains("深渊回响")).Count;
+        g.EnterFloor(16);
+        Check(g.Data.EndlessMilestones.Count == 1
+              && ui.Hud.Messages.FindAll(m => m.Text.Contains("深渊回响")).Count == msMsgBefore,
+            "EnterFloor(16) again does not re-award the milestone");
+        g.ApplyEndlessMilestone(19);
+        Check(g.Data.EndlessMilestones.Contains(1) && g.Data.EndlessMilestones.Contains(2), "later milestone tiers still grant");
+        g.EnterFloor(1);
+        g.Data.EndlessMilestones.Clear();
+        // sanitize cleans milestone tiers: invalid/duplicate entries removed, kept sorted
+        var msBad = SaveData.CreateNew("warrior");
+        msBad.EndlessMilestones = new List<int> { 3, 1, 3, 0, -2, 99999 };
+        sanitize?.Invoke(null, new object[] { msBad });
+        Check(msBad.EndlessMilestones.Count == 2 && msBad.EndlessMilestones[0] == 1 && msBad.EndlessMilestones[1] == 3,
+            "sanitize cleans and sorts endless milestone tiers");
+        // v6 -> v7 migration initializes the milestone list without touching existing fields
+        var v6m = SaveData.CreateNew("mage");
+        v6m.Version = 6; v6m.Gold = 321; v6m.Depth = 17; v6m.Chapter = 6; v6m.UnlockedEndless = true;
+        v6m.Skills["fireball"] = 4;
+        v6m.EndlessMilestones = null;
+        migrate?.Invoke(null, new object[] { v6m });
+        Check(v6m.Version == Game.SaveVersion && v6m.EndlessMilestones != null && v6m.Gold == 321
+              && v6m.Depth == 17 && v6m.SkillLevel("fireball") == 4 && v6m.UnlockedEndless,
+            "v6 -> v7 migration preserves fields and initializes milestones");
         Check(DataRegistry.Achievements.Exists(a => a.Id == "ach_depth_20") && DataRegistry.Achievements.Exists(a => a.Id == "ach_depth_30"),
             "endless depth achievements configured");
         Check(DataRegistry.Monsters.ContainsKey("frostknight") && DataRegistry.Monsters.ContainsKey("emberbat")

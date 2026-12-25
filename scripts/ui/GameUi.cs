@@ -304,15 +304,20 @@ public partial class GameUi : CanvasLayer
     public void OpenDifficulty(bool fromPause)
     {
         if (DiffPanel == null) return;
-        string cur = fromPause ? (Game.I?.Data?.Difficulty ?? "normal") : (Game.I?.NewGameDifficulty ?? "normal");
         if (fromPause)
         {
+            string cur = Game.I?.Data?.Difficulty ?? "normal";
             DiffPanel.Open(cur, (id) => { Difficulty.SwitchTo(id, rebuildFloor: true); }, true);
+            return;
         }
-        else
-        {
-            DiffPanel.Open(cur, (id) => { Game.I.NewGameDifficulty = id; }, false);
-        }
+        // Main-menu selection applies to the next new game; unlock state comes from the active
+        // slot's save file (not the in-memory Data, which may be empty or belong to another slot).
+        var slotSave = Game.I != null ? Game.I.PeekSlot(Game.I.ActiveSlot) : null;
+        var source = slotSave ?? new SaveData();
+        string curNew = Game.I?.NewGameDifficulty ?? "normal";
+        if (!Difficulty.IsUnlocked(curNew, source)) curNew = "normal";
+        if (Game.I != null) Game.I.NewGameDifficulty = curNew;
+        DiffPanel.Open(curNew, (id) => { Game.I.NewGameDifficulty = id; }, false, source);
     }
 
     public void OpenAchievement()

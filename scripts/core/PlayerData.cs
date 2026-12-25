@@ -51,7 +51,7 @@ public class SaveData
     /// <summary>Maximum stacked health potions.</summary>
     public const int MaxPotions = 99;
 
-    public int Version = 6;
+    public int Version = 7;
     public string ClassId = "warrior";
     public string Difficulty = "normal";
     public List<string> UnlockedDifficulties = new() { "normal" };
@@ -116,6 +116,9 @@ public class SaveData
     public int ParagonPoints = 0;
     /// <summary>Lifetime deepest floor across all runs (used for prestige rewards).</summary>
     public int LifetimeMaxDepth = 1;
+    // ---- endless milestones (v7) ----
+    /// <summary>Milestone tiers already granted in this run, so rebuilding a floor never re-awards them.</summary>
+    public List<int> EndlessMilestones = new();
 
     public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm" };
 
