@@ -43,18 +43,9 @@ public static class GameSettings
         if (DisplayServer.GetName() == "headless") return;
         var want = Fullscreen ? DisplayServer.WindowMode.Fullscreen : DisplayServer.WindowMode.Windowed;
         if (DisplayServer.WindowGetMode() != want) DisplayServer.WindowSetMode(want);
-        if (Fullscreen)
-        {
-            // Match the actual desktop resolution so fractional canvas_items stretching fills
-            // the whole screen regardless of the 1280x720 window override.
-            int screen = (int)DisplayServer.ScreenOfMainWindow;
-            var res = DisplayServer.ScreenGetSize(screen);
-            if (res.X > 0 && res.Y > 0 && DisplayServer.WindowGetSize() != res)
-                DisplayServer.WindowSetSize(res);
-        }
-        else if (DisplayServer.WindowGetSize() != new Vector2I(1280, 720))
-        {
+        // Fullscreen now renders at the monitor's native resolution (e.g. 1920x1080) and
+        // canvas_items + aspect "ignore" stretches the canvas to fill the whole screen.
+        if (!Fullscreen && DisplayServer.WindowGetSize() != new Vector2I(1280, 720))
             DisplayServer.WindowSetSize(new Vector2I(1280, 720));
-        }
     }
 }
