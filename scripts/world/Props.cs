@@ -323,10 +323,37 @@ public partial class Altar : Node2D
 public partial class Campfire : Node2D
 {
     public Level Level;
+    public bool Rested;
     private Sprite2D _sprite;
     private PointLight2D _light;
+    private DrawNode _label;
     private float _t;
     private float _emberTimer;
+
+    public bool Hit(Vector2 worldPos) => (Position + new Vector2(0, -8)).DistanceTo(worldPos) < 20f;
+
+    /// <summary>Rest at the campfire once per floor: restore 50% HP/MP, clear ailments, small ember gift.</summary>
+    public void Rest()
+    {
+        if (Rested || Level == null) return;
+        var p = Level.Player;
+        if (p == null || !IsInstanceValid(p) || p.Dead) return;
+        Rested = true;
+        float heal = p.MaxHp * 0.5f;
+        p.Hp = Mathf.Min(p.MaxHp, p.Hp + heal);
+        p.Mp = Mathf.Min(p.MaxMp, p.Mp + p.MaxMp * 0.5f);
+        p.ClearStatuses();
+        Game.I.Notify("你在营火旁休息：恢复 50% 生命与法力，并净化了异常状态。", UiKit.Gold);
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.2f, new Color("#ffb040"), loop: true, fadeOut: 0.45f, endScale: 0.9f);
+        Level.SpawnParticles(Position + new Vector2(0, -12), 12, new Color("#ffb040"), 20f, 80f, 0.7f, 2f, -40f);
+        AudioManager.I?.PlaySfx("potion", -8f, 0.05f);
+        _label?.QueueRedraw();
+    }
+
+    private void DrawLabel(DrawNode d)
+    {
+        UiKit.DrawText(d, Rested ? "已休整" : "余烬营火（点击休息）", 0, -36, Rested ? UiKit.Muted : new Color("#ffb040"), 10, outline: true, align: 1);
+    }
 
     public override void _Ready()
     {
@@ -350,6 +377,8 @@ public partial class Campfire : Node2D
             Position = new Vector2(0, -18),
         };
         AddChild(_light);
+        _label = new DrawNode { ZIndex = 3, OnDraw = DrawLabel };
+        AddChild(_label);
     }
 
     public override void _Process(double delta)

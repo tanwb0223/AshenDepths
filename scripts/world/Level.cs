@@ -1084,6 +1084,12 @@ public partial class Level : Node2D
                     Player.WalkToInteract(npc.Position, () => Game.I.Ui.OpenDialogue(targetNpc));
                     return;
                 }
+                if (Campfire != null && IsInstanceValid(Campfire) && Campfire.Hit(wp))
+                {
+                    var campRef = Campfire;
+                    Player.WalkToInteract(Campfire.Position, () => campRef.Rest());
+                    return;
+                }
                 if (Shrine != null && IsInstanceValid(Shrine) && Shrine.Hit(wp))
                 {
                     var shrineRef = Shrine;

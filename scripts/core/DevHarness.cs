@@ -1476,6 +1476,20 @@ public partial class DevHarness : Node
             lv2.Shrine = prevShrine;
             trialShrine.QueueFree();
 
+            // campfire rest: heals 50% once per floor
+            if (lv2.Campfire != null && IsInstanceValid(lv2.Campfire))
+            {
+                p2.Hp = p2.MaxHp * 0.2f;
+                p2.Mp = p2.MaxMp * 0.2f;
+                lv2.Campfire.Rest();
+                bool restedOnce = lv2.Campfire.Rested && p2.Hp >= p2.MaxHp * 0.65f && p2.Mp >= p2.MaxMp * 0.65f;
+                float hpAfterRest = p2.Hp;
+                p2.Hp = p2.MaxHp * 0.3f;
+                lv2.Campfire.Rest();
+                Check(restedOnce && Mathf.Abs(p2.Hp - p2.MaxHp * 0.3f) < 0.5f, "campfire rest heals 50% once per floor");
+                p2.Hp = p2.MaxHp;
+            }
+
             // QoL: auto-potion toggle triggers below 30% HP
             bool prevAutoPotion = GameSettings.AutoPotion;
             var pd = p2.Data ?? g.Data;
