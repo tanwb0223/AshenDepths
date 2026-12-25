@@ -76,7 +76,7 @@ public partial class GemPanel : Control
             {
                 var it = data.Inventory[i];
                 int idxIcon = it.IconIndex;
-                DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), new Rect2((idxIcon % 4) * 24, (idxIcon / 4) * 24, 24, 24));
+                DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), new Rect2((idxIcon % 4) * 48, (idxIcon / 4) * 48, 48, 48));
                 if (it.SocketCount > 0)
                     UiKit.DrawText(this, $"{it.Socketed?.Count ?? 0}/{it.SocketCount}", r.Position.X + 24, r.Position.Y + 12, UiKit.Gold, 12, outline: true, align: 2);
             }

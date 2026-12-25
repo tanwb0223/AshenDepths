@@ -11,7 +11,7 @@ public static class PanelKit
 
     public static void DrawWindow(CanvasItem ci, Rect2 win, string title)
     {
-        ci.DrawStyleBox(UiKit.Style("ui/panel.png", 8, 4), win);
+        UiKit.DrawBox(ci, "ui/panel.png", win, 8);
         // title strip (kept clear of the close button on the right)
         var crStrip = CloseRect(win);
         float stripW = Mathf.Max(0f, crStrip.Position.X - 4f - (win.Position.X + 6));
@@ -41,7 +41,7 @@ public static class PanelKit
 
     public static void DrawSlot(CanvasItem ci, Rect2 r, bool hover)
     {
-        ci.DrawStyleBox(UiKit.Style(hover ? "ui/slot_hover.png" : "ui/slot.png", 6, 2), r);
+        UiKit.DrawBox(ci, hover ? "ui/slot_hover.png" : "ui/slot.png", r, 6);
     }
 
     public static void DrawItemIcon(CanvasItem ci, ItemInstance item, Rect2 slot)
@@ -49,7 +49,7 @@ public static class PanelKit
         if (item == null) return;
         int idx = item.IconIndex;
         var tex = UiKit.Tex("items/items.png");
-        ci.DrawTextureRectRegion(tex, new Rect2(slot.Position.X + 3, slot.Position.Y + 3, 24, 24), new Rect2((idx % 4) * 24, (idx / 4) * 24, 24, 24));
+        ci.DrawTextureRectRegion(tex, new Rect2(slot.Position.X + 3, slot.Position.Y + 3, 24, 24), new Rect2((idx % 4) * 48, (idx / 4) * 48, 48, 48));
     }
 
     public static Rect2 DrawTooltip(CanvasItem ci, ItemInstance item, Vector2 mouse, int playerLevel, bool equipped, bool hasSpace)
@@ -154,7 +154,7 @@ public static class PanelKit
         x = Mathf.Max(4, x);
         y = Mathf.Max(4, y);
         var rect = new Rect2((int)x, (int)y, width, height);
-        ci.DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        UiKit.DrawBox(ci, "ui/panel_dark.png", rect, 8);
         int ty = (int)y + 6;
         foreach (var l in lines)
         {
@@ -244,7 +244,7 @@ public static class PanelKit
         y = Mathf.Max(4f, y);
 
         var rect = new Rect2((int)x, (int)y, width, height);
-        ci.DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        UiKit.DrawBox(ci, "ui/panel_dark.png", rect, 8);
         int ty = (int)y + 7;
         foreach (var l in lines)
         {

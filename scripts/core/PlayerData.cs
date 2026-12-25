@@ -46,6 +46,8 @@ public class QuestState
 public class SaveData
 {
     public const int InventorySize = 40;
+    /// <summary>Maximum stacked health potions.</summary>
+    public const int MaxPotions = 99;
 
     public int Version = 6;
     public string ClassId = "warrior";
@@ -77,6 +79,8 @@ public class SaveData
     public int Embers = 0;
     public int Potions = 3;
     public int Depth = 1;
+    /// <summary>Deepest floor reached in this run (used for endless milestones and records).</summary>
+    public int MaxDepth = 1;
     public int FloorSeed = 0;
     /// <summary>Persisted vitals; &lt;= 0 means "unspecified" (spawn at full).</summary>
     public float Hp = -1f;

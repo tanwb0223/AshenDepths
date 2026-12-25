@@ -47,6 +47,8 @@ public partial class Projectile : Node2D
             Texture = tex,
             RegionEnabled = true,
             RegionRect = new Rect2(0, 0, _cellW, _cellH),
+            // FX sheets are authored at 2x resolution: normalise the shot to a ~16px world cell
+            Scale = Vector2.One * (16f / Mathf.Max(1f, _cellW)),
         };
         AddChild(_sprite);
         if (Type == DamageType.Cold) _sprite.Modulate = new Color(0.62f, 0.86f, 1.25f);
@@ -54,16 +56,15 @@ public partial class Projectile : Node2D
         else if (Type == DamageType.Fire) _sprite.Modulate = new Color(1.2f, 0.9f, 0.75f);
         else if (Type == DamageType.Poison) _sprite.Modulate = new Color(0.78f, 1.15f, 0.7f);
         else if (Type == DamageType.Magic) _sprite.Modulate = new Color(1.1f, 0.82f, 1.22f);
+        // Element-specific shots already carry their own colour; only tint legacy generic bolts.
+        if (SpritePath == "fx/bolt.png") _sprite.Modulate = Colors.White;
         Rotation = Velocity.Angle();
-        if (SpritePath.Contains("bolt") || SpritePath.Contains("fireball"))
+        if (!SpritePath.Contains("arrow"))
         {
-            Color glowCol;
-            if (!SpritePath.Contains("bolt")) glowCol = new Color(1f, 0.6f, 0.25f, 0.55f);
-            else if (Type == DamageType.Cold) glowCol = new Color(0.45f, 0.75f, 1f, 0.55f);
-            else if (Type == DamageType.Lightning) glowCol = new Color(1f, 0.9f, 0.35f, 0.55f);
-            else if (Type == DamageType.Fire) glowCol = new Color(1f, 0.55f, 0.2f, 0.55f);
-            else if (Type == DamageType.Poison) glowCol = new Color(0.5f, 0.9f, 0.35f, 0.5f);
-            else glowCol = new Color(0.7f, 0.45f, 1f, 0.5f);
+            Color glowCol = Combat.TypeColor(Type);
+            glowCol = new Color(glowCol.R, glowCol.G, glowCol.B, 0.5f);
+            if (SpritePath.Contains("bolt") && Type == DamageType.Physical)
+                glowCol = new Color(1f, 0.55f, 0.85f, 0.5f);
             var glow = new Sprite2D
             {
                 Texture = UiKit.Tex("fx/glow.png"),
@@ -210,8 +211,7 @@ public partial class Projectile : Node2D
                         if (StunDuration > 0f) e.ApplyStun(StunDuration);
                     }
                 }
-                Level.SpawnFx("fx/explosion.png", Position, 6, 6, 18f, 0f, 1f);
-                Level.SpawnParticles(Position, 14, Combat.TypeColor(Type), 40f, 140f, 0.45f, 2.5f, 60f);
+                Level.SpawnNovaFx(Type, Position, Mathf.Max(26f, ExplodeRadius));
                 AudioManager.I?.PlaySfx("explosion", -5f, 0.08f);
                 Level.Shake(2.5f, 0.18f);
             }
@@ -219,7 +219,8 @@ public partial class Projectile : Node2D
             {
                 if (target != null && IsInstanceValid(target) && !target.Dead)
                     ApplyHit(target);
-                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.8f);
+                Color hitTint = Combat.TypeColor(Type).Lerp(Colors.White, 0.45f);
+                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.4f, hitTint);
             }
         }
         else
@@ -228,7 +229,8 @@ public partial class Projectile : Node2D
             if (p != null && IsInstanceValid(p) && !p.Dead && !p.TryBlock())
             {
                 p.TakeDamage(Damage, Type, Level.Depth);
-                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.8f);
+                Color hitTint = Combat.TypeColor(Type).Lerp(Colors.White, 0.45f);
+                Level.SpawnFx("fx/hit.png", Position, 4, 4, 20f, 0f, 0.4f, hitTint);
             }
         }
         QueueFree();

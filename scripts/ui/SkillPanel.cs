@@ -119,7 +119,7 @@ public partial class SkillPanel : Control
 
             var slot = new Rect2(r.Position.X + 2, r.Position.Y + 1, 22, 22);
             PanelKit.DrawSlot(this, slot, false);
-            var icon = SkillIcons.Get(def);
+            var icon = SkillIcons.GetSmall(def);
             DrawTextureRect(icon, new Rect2(slot.Position.X + 1, slot.Position.Y + 1, 20, 20), false, known ? Colors.White : new Color(0.38f, 0.36f, 0.46f));
 
             Color nameCol = known ? UiKit.Gold : (canInvest ? UiKit.TextCol : UiKit.Muted);

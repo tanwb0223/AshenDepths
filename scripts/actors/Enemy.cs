@@ -65,6 +65,7 @@ public partial class Enemy : Node2D
     private bool _barVisible;
     private ActorMeta _meta;
     private int _cell;
+    private int _texCell;
 
     private int _bossPhase;
     private float _bossVolleyTimer;
@@ -77,6 +78,14 @@ public partial class Enemy : Node2D
 
     // ------------------------------------------------------------------ init
 
+    /// <summary>
+    /// Endless-depth scaling factor (floors &gt; 15). Deep floors ramp monster HP, damage,
+    /// defence, resist and XP progressively so the post-story loop stays challenging,
+    /// balanced against milestone rewards and higher magic-find drops.
+    /// </summary>
+    public static float EndlessFactor(int depth, float perLevel) =>
+        1f + Mathf.Max(0, depth - 15) * perLevel;
+
     public void Init(MonsterDef def, int depth, bool elite, Rng rng)
     {
         Def = def;
@@ -84,19 +93,23 @@ public partial class Enemy : Node2D
         Elite = elite;
         IsBoss = def.Boss;
         var diff = Difficulty.Current;
-        float hpMul = (1f + 0.25f * (depth - 1)) * (diff?.MonsterHp ?? 1f);
-        float dmgMul = (1f + 0.17f * (depth - 1)) * (diff?.MonsterDmg ?? 1f);
-        float xpMul = (1f + 0.28f * (depth - 1)) * (diff?.MonsterXp ?? 1f);
+        float endlessHp = EndlessFactor(depth, 0.08f);
+        float endlessDmg = EndlessFactor(depth, 0.055f);
+        float endlessXp = EndlessFactor(depth, 0.05f);
+        float hpMul = (1f + 0.25f * (depth - 1)) * endlessHp * (diff?.MonsterHp ?? 1f);
+        float dmgMul = (1f + 0.17f * (depth - 1)) * endlessDmg * (diff?.MonsterDmg ?? 1f);
+        float xpMul = (1f + 0.28f * (depth - 1)) * endlessXp * (diff?.MonsterXp ?? 1f);
         MaxHp = Mathf.Round(def.Hp * hpMul);
         _dmgMin = def.DmgMin * dmgMul;
         _dmgMax = def.DmgMax * dmgMul;
-        _defense = def.Armor * (diff?.MonsterDefense ?? 1f);
-        _resist[0] = Difficulty.ResValue(diff, R(def.Resist, "physical"));
-        _resist[1] = Difficulty.ResValue(diff, R(def.Resist, "fire"));
-        _resist[2] = Difficulty.ResValue(diff, R(def.Resist, "cold"));
-        _resist[3] = Difficulty.ResValue(diff, R(def.Resist, "lightning"));
-        _resist[4] = Difficulty.ResValue(diff, R(def.Resist, "poison"));
-        _resist[5] = Difficulty.ResValue(diff, R(def.Resist, "magic"));
+        _defense = def.Armor * EndlessFactor(depth, 0.04f) * (diff?.MonsterDefense ?? 1f);
+        float endlessRes = Mathf.Min(0.30f, Mathf.Max(0, depth - 15) * 0.006f);
+        _resist[0] = Difficulty.ResValue(diff, R(def.Resist, "physical")) + endlessRes;
+        _resist[1] = Difficulty.ResValue(diff, R(def.Resist, "fire")) + endlessRes;
+        _resist[2] = Difficulty.ResValue(diff, R(def.Resist, "cold")) + endlessRes;
+        _resist[3] = Difficulty.ResValue(diff, R(def.Resist, "lightning")) + endlessRes;
+        _resist[4] = Difficulty.ResValue(diff, R(def.Resist, "poison")) + endlessRes;
+        _resist[5] = Difficulty.ResValue(diff, R(def.Resist, "magic")) + endlessRes;
         // elites / bosses get extra difficulty scaling
         if (elite)
         {
@@ -197,6 +210,7 @@ public partial class Enemy : Node2D
     {
         _meta = DataRegistry.Actors[Def.Sprite];
         _cell = _meta.Cell;
+        _texCell = _cell * 2;
         var sheet = UiKit.Tex($"actors/{Def.Sprite}.png");
         _shadow = new Sprite2D
         {
@@ -208,9 +222,9 @@ public partial class Enemy : Node2D
         {
             Texture = sheet,
             RegionEnabled = true,
-            RegionRect = new Rect2(0, 0, _cell, _cell),
-            Offset = new Vector2(0, -(_cell / 2 - 2)),
-            Scale = Vector2.One * (Elite ? 1.1f : 1f),
+            RegionRect = new Rect2(0, 0, _texCell, _texCell),
+            Offset = new Vector2(0, -(_texCell / 2f - 4f)),
+            Scale = Vector2.One * (Elite ? 1.1f : 1f) * 0.5f,
         };
         _flashMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flash.gdshader") };
         _sprite.Material = _flashMat;
@@ -523,10 +537,10 @@ public partial class Enemy : Node2D
                 _hitDone = true;
                 AudioManager.I?.PlaySfx("boss_slam", -1f);
                 Level.Shake(5f, 0.3f);
-                Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, 1.0f, new Color("#ff9a3c"), loop: true, fadeOut: 0.35f, endScale: 2.4f);
-                Level.SpawnParticles(Position + new Vector2(0, -6), 22, new Color("#c8a070"), 40f, 150f, 0.5f, 2.5f, 300f);
                 float slamR = Def.SlamRadius > 0f ? Def.SlamRadius : 76f;
                 float slamMul = Def.SlamMul > 0f ? Def.SlamMul : 1.45f;
+                Level.SpawnNovaFx(Combat.ParseType(Def.DmgType == "physical" ? "physical" : Def.DmgType), Position + new Vector2(0, -6), slamR);
+                Level.SpawnParticles(Position + new Vector2(0, -6), 22, new Color("#c8a070"), 40f, 150f, 0.5f, 2.5f, 300f);
                 if (Position.DistanceTo(player.Position) <= slamR)
                 {
                     float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * slamMul);
@@ -608,12 +622,12 @@ public partial class Enemy : Node2D
         float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax));
         DamageType ptype = _eliteKind == 3 ? DamageType.Fire
             : (_eliteKind == 6 ? DamageType.Magic : Combat.ParseType(Def.DmgType));
-        bool bolt = ptype == DamageType.Fire || ptype == DamageType.Cold || ptype == DamageType.Magic;
+        bool bolt = ptype != DamageType.Physical;
         float speed = Def.ProjSpeed <= 0f ? 160f : Def.ProjSpeed;
         if (player != null && player.Stats != null)
             speed *= Mathf.Clamp(1f - player.Stats.ProjectileSlowPct / 100f, 0.25f, 1f);
         Level.SpawnProjectile(start, dir * speed, false, amount, ptype, false, 0f, bolt ? 5f : 4f,
-            bolt ? "fx/bolt.png" : "fx/arrow.png", bolt ? 2 : 1, bolt ? 2 : 1, bolt ? 10f : 1f, 3.5f);
+            bolt ? Combat.ShotFx(ptype) : "fx/arrow.png", bolt ? 2 : 1, bolt ? 2 : 1, bolt ? 10f : 1f, 3.5f);
         AudioManager.I?.PlaySfx(bolt ? "enemy_cast" : "arrow", -10f, 0.12f);
     }
 
@@ -628,7 +642,7 @@ public partial class Enemy : Node2D
             if (!DataRegistry.Monsters.ContainsKey(id)) id = "skeleton";
             var e = Level.SpawnEnemy(id, pos, false);
             e.Aggro = true;
-            Level.SpawnFx("fx/ring.png", pos + new Vector2(0, -6), 1, 1, 1f, 0f, 0.5f, new Color("#9a6ad8"), loop: true, fadeOut: 0.4f, endScale: 1.6f);
+            Level.SpawnNovaFx(DamageType.Magic, pos + new Vector2(0, -6), 22f);
         }
     }
 
@@ -650,10 +664,10 @@ public partial class Enemy : Node2D
             Vector2 d = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
             Vector2 start = Position + new Vector2(0, -14) + d * (Radius + 4f);
             float amount = Weakened(Level.Rng.Range(_dmgMin, _dmgMax) * 0.8f);
-            Level.SpawnProjectile(start, d * speed, false, amount, dtype, false, 0f, 5f, "fx/bolt.png", 2, 2, 10f, 3.5f);
+            Level.SpawnProjectile(start, d * speed, false, amount, dtype, false, 0f, 5f, Combat.ShotFx(dtype), 2, 2, 10f, 3.5f);
         }
         AudioManager.I?.PlaySfx("enemy_cast", -6f, 0.1f);
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.6f, new Color("#a070ff"), loop: true, fadeOut: 0.35f, endScale: 2.0f);
+        Level.SpawnNovaFx(DamageType.Magic, Position + new Vector2(0, -8), 30f);
     }
 
     private void MoveToward(Vector2 target, float dt, float repathInterval)
@@ -771,7 +785,7 @@ public partial class Enemy : Node2D
         {
             _row = desiredRow;
             _frame = col;
-            _sprite.RegionRect = new Rect2(col * _cell, _row * _cell, _cell, _cell);
+            _sprite.RegionRect = new Rect2(col * _texCell, _row * _texCell, _texCell, _texCell);
         }
         _sprite.FlipH = _flip;
 
@@ -842,15 +856,37 @@ public partial class Enemy : Node2D
         return Level.Rng.Chance(chance);
     }
 
+    // ---- status queries (UI / tests) ----
+    public bool HasBurn => _burnTime > 0f && _burnDps > 0f;
+    public bool HasPoison => _poisonTime > 0f && _poisonDps > 0f;
+    public bool IsChilled => _chillTime > 0f;
+    public bool IsStunned => _stunTime > 0f;
+    public float StunTimeLeft => _stunTime;
+    public float ChillTimeLeft => _chillTime;
+    public float PoisonTimeLeft => _poisonTime;
+    public void StunTimeLeftResetForTest() { _stunTime = 0f; _chillTime = 0f; }
+
     public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill, float penetration = 0f, float crushingChance = 0f)
     {
         if (Dead) return 0f;
+        // elemental reaction / class-linkage state must be captured before this hit refreshes status timers
+        bool wasPoisoned = _poisonTime > 0.3f && _poisonDps > 0f;
+        bool wasChilled = _chillTime > 0.3f;
+        bool wasAfflicted = wasPoisoned || wasChilled || _burnTime > 0.3f || _stunTime > 0.3f;
         float final = Combat.MitigateDamage(amount, type, _resist, penetration, playerTarget: false);
         if (final <= 0f)
         {
             // 免疫：打不动
             Level.FloatingText(Position + new Vector2(0, -_cell * 0.62f), "免疫", UiKit.Muted, 12);
+            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -_cell * 0.4f), 1, 1, 1f, 0f, 0.2f,
+                new Color(0.6f, 0.58f, 0.7f, 0.75f), loop: true, fadeOut: 0.25f, endScale: 0.5f);
             return 0f;
+        }
+        // 战士「战吼」被动：物理攻击命中处于元素异常/控制状态的目标时增伤（每级 +1.5%，上限 +45%）
+        if (type == DamageType.Physical && wasAfflicted && source?.Data != null)
+        {
+            int warCry = source.Data.SkillLevel("w_war_cry");
+            if (warCry > 0) final *= 1f + Mathf.Min(0.45f, warCry * 0.015f);
         }
         Hp -= final;
         _flash = 1f;
@@ -876,12 +912,18 @@ public partial class Enemy : Node2D
         }
         else if (type == DamageType.Poison)
         {
-            _poisonTime = Mathf.Max(_poisonTime, 4f);
-            _poisonDps = Mathf.Max(_poisonDps, final * 0.1f);
+            // 猎影者「剧毒标枪」被动：延长中毒时长（每级 +0.25s）并提高毒伤系数（每级 +0.5%）
+            int plague = source?.Data != null ? source.Data.SkillLevel("h_plague_javelin") : 0;
+            float dur = 4f + Mathf.Min(3f, plague * 0.25f);
+            float dpsMul = 0.10f + Mathf.Min(0.08f, plague * 0.005f);
+            _poisonTime = Mathf.Max(_poisonTime, dur);
+            _poisonDps = Mathf.Max(_poisonDps, final * dpsMul);
         }
         else if (type == DamageType.Cold)
         {
-            _chillTime = 2f;
+            // 猎影者「冰霜箭」被动：延长冰冷持续（每级 +0.1s）
+            int iceArrow = source?.Data != null ? source.Data.SkillLevel("h_ice_arrow") : 0;
+            _chillTime = Mathf.Max(_chillTime, 2f + Mathf.Min(2f, iceArrow * 0.1f));
         }
 
         if (source != null && !IsBoss)
@@ -890,10 +932,60 @@ public partial class Enemy : Node2D
             if (dir.LengthSquared() > 0.01f) _knock += dir.Normalized() * (Elite ? 90f : 150f);
         }
 
+        // ---- elemental reactions ----
+        // 燃爆：火焰命中中毒目标 → 立即引爆毒素并波及周围敌人
+        if (type == DamageType.Fire && wasPoisoned)
+        {
+            float fireBonus = source?.Stats != null ? Mathf.Clamp(source.Stats.FireDmgPct, 0f, 300f) : 0f;
+            float burst = Mathf.Max(4f, _poisonDps * 3.2f + final * 0.25f) * (1f + fireBonus / 200f);
+            _poisonTime = 0f;
+            _poisonDps = 0f;
+            Hp -= burst;
+            Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"燃爆 -{burst:0}", new Color("#ffb040"), 12);
+            Level.SpawnNovaFx(DamageType.Fire, Position + new Vector2(0, -_cell * 0.35f), 46f);
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.35f), 12, new Color("#ffb040"), 40f, 140f, 0.4f, 2f, 40f);
+            Level.Shake(2.4f, 0.14f);
+            Achievements.OnEvent("reaction");
+            foreach (var e in Level.EnemiesInRadius(Position, 46f))
+            {
+                if (e == null || !IsInstanceValid(e) || e == this || e.Dead) continue;
+                e.TakeReactionDamage(burst * 0.45f, DamageType.Fire, source);
+            }
+        }
+        // 冻结：冰霜连续命中冰冷目标 → 冻结（Boss 改为碎冰爆发）
+        else if (type == DamageType.Cold && wasChilled)
+        {
+            _chillTime = 0f;
+            float coldBonus = source?.Stats != null ? Mathf.Clamp(source.Stats.ColdDmgPct, 0f, 300f) : 0f;
+            int coldMastery = source?.Data != null ? source.Data.SkillLevel("m_cold_mastery") : 0;
+            int freezePassive = source?.Data != null ? source.Data.SkillLevel("h_freezing_arrow") : 0;
+            Achievements.OnEvent("reaction");
+            if (!IsBoss)
+            {
+                float freeze = Mathf.Min(3f, 1.4f + coldMastery * 0.12f + freezePassive * 0.06f + coldBonus / 600f);
+                ApplyStun(freeze);
+                Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"冻结! ({freeze:0.0}s)", new Color("#8ad8ff"), 12);
+                Level.SpawnNovaFx(DamageType.Cold, Position + new Vector2(0, -_cell * 0.35f), 40f);
+                Level.SpawnFx("fx/ice_shard.png", Position + new Vector2(0, -_cell * 0.35f), 2, 2, 10f, 0f, 1.1f, new Color("#bfe8ff"));
+            }
+            else
+            {
+                float burst = Mathf.Max(4f, final * 0.35f) * (1f + coldBonus / 200f);
+                Hp -= burst;
+                Level.FloatingText(Position + new Vector2(0, -_cell * 0.78f), $"碎冰 -{burst:0}", new Color("#8ad8ff"), 12);
+            }
+        }
+
         Color col = crit ? new Color("#ffe066") : Combat.TypeColor(type);
         string txt = Mathf.RoundToInt(final).ToString();
         if (crit) txt += "!";
         Level.FloatingText(Position + new Vector2(0, -_cell * 0.62f), txt, col, 12, crit);
+        if (crit)
+        {
+            Level.SpawnFx("fx/hit.png", Position + new Vector2(0, -_cell * 0.4f), 4, 4, 22f, 0f, 0.55f, new Color("#ffe066"));
+            Level.SpawnParticles(Position + new Vector2(0, -_cell * 0.4f), 8, new Color("#ffe066"), 40f, 130f, 0.32f, 2f, 60f);
+            Level.Shake(2.2f, 0.12f);
+        }
 
         Color bloodCol = Def.Id == "skeleton" || Def.Id == "archer" ? new Color("#e8e0c8")
             : Def.Id == "golem" ? new Color("#9a9aac")
@@ -909,6 +1001,25 @@ public partial class Enemy : Node2D
             Die(source);
         }
         return final;
+    }
+
+    /// <summary>Secondary damage from an elemental reaction (splash / burst): no status change and no recursive reactions.</summary>
+    public void TakeReactionDamage(float amount, DamageType type, Player source)
+    {
+        if (Dead) return;
+        float final = Combat.MitigateDamage(amount, type, _resist, 0f, playerTarget: false);
+        if (final <= 0f) return;
+        Hp -= final;
+        _flash = 1f;
+        _barTimer = 3f;
+        Aggro = true;
+        if (source != null) _lastAttacker = source;
+        Level.FloatingText(Position + new Vector2(0, -_cell * 0.5f), Mathf.RoundToInt(final).ToString(), Combat.TypeColor(type), 10);
+        if (Hp <= 0f)
+        {
+            Hp = 0f;
+            Die(source);
+        }
     }
 
     private void Die(Player source)

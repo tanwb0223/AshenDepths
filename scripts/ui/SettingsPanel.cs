@@ -5,8 +5,8 @@ namespace AshenDepths;
 /// <summary>Settings window: music/sfx volume sliders and fullscreen toggle (auto-saved).</summary>
 public partial class SettingsPanel : Control
 {
-    private readonly Rect2 _win = new(184, 84, 272, 192);
-    private Rect2 _musicRect, _sfxRect, _fullRect;
+    private readonly Rect2 _win = new(184, 72, 272, 216);
+    private Rect2 _musicRect, _sfxRect, _fullRect, _autoRect;
     private int _drag = -1; // 0 = music, 1 = sfx
 
     public void Build()
@@ -18,6 +18,7 @@ public partial class SettingsPanel : Control
         _musicRect = new Rect2(288, 140, 110, 8);
         _sfxRect = new Rect2(288, 174, 110, 8);
         _fullRect = new Rect2(288, 204, 64, 20);
+        _autoRect = new Rect2(288, 234, 64, 20);
     }
 
     public void Open()
@@ -50,7 +51,15 @@ public partial class SettingsPanel : Control
         DrawRect(new Rect2(_fullRect.Position.X, _fullRect.Position.Y + _fullRect.Size.Y - 1, _fullRect.Size.X, 1), new Color(0.08f, 0.07f, 0.12f, 0.9f));
         UiKit.DrawText(this, fs ? "开启" : "关闭", _fullRect.Position.X + _fullRect.Size.X / 2f, _fullRect.Position.Y + 4, fs ? UiKit.Gold : UiKit.Muted, 12, false, 1);
 
-        UiKit.DrawText(this, "点击 X 或按 Esc 关闭，设置自动保存", 320, 250, UiKit.Muted, 12, false, 1);
+        bool auto = GameSettings.AutoPotion;
+        UiKit.DrawText(this, "自动饮药", 200, 237, UiKit.TextCol, 12);
+        UiKit.DrawText(this, "生命≤30%时", 360, 239, UiKit.Muted, 10);
+        DrawRect(_autoRect, auto ? new Color(0.18f, 0.3f, 0.2f, 0.95f) : new Color(0.1f, 0.09f, 0.16f, 0.95f));
+        DrawRect(new Rect2(_autoRect.Position.X, _autoRect.Position.Y, _autoRect.Size.X, 1), new Color(0.4f, 0.36f, 0.52f, 0.9f));
+        DrawRect(new Rect2(_autoRect.Position.X, _autoRect.Position.Y + _autoRect.Size.Y - 1, _autoRect.Size.X, 1), new Color(0.08f, 0.07f, 0.12f, 0.9f));
+        UiKit.DrawText(this, auto ? "开启" : "关闭", _autoRect.Position.X + _autoRect.Size.X / 2f, _autoRect.Position.Y + 4, auto ? UiKit.Gold : UiKit.Muted, 12, false, 1);
+
+        UiKit.DrawText(this, "点击 X 或按 Esc 关闭，设置自动保存", 320, 264, UiKit.Muted, 12, false, 1);
     }
 
     private void DrawSlider(string label, Rect2 r, float value, bool active)
@@ -107,6 +116,15 @@ public partial class SettingsPanel : Control
                 {
                     GameSettings.Fullscreen = !GameSettings.Fullscreen;
                     GameSettings.ApplyWindow();
+                    GameSettings.Save();
+                    AudioManager.I?.PlaySfx("ui_click", -8f);
+                    QueueRedraw();
+                    AcceptEvent();
+                    return;
+                }
+                if (_autoRect.HasPoint(mb.Position))
+                {
+                    GameSettings.AutoPotion = !GameSettings.AutoPotion;
                     GameSettings.Save();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
                     QueueRedraw();

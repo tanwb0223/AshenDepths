@@ -37,8 +37,9 @@ public partial class Summon : Node2D
         {
             Texture = UiKit.Tex(texPath),
             RegionEnabled = true,
-            RegionRect = new Rect2(0, 0, 32, 32),
-            Offset = new Vector2(0, -14),
+            RegionRect = new Rect2(0, 0, 64, 64),
+            Offset = new Vector2(0, -28),
+            Scale = Vector2.One * 0.5f,
             Modulate = Kind == "ally" ? new Color(1.15f, 1.05f, 0.75f) : new Color(1.25f, 0.75f, 0.5f),
         };
         AddChild(_sprite);
@@ -108,7 +109,7 @@ public partial class Summon : Node2D
                     {
                         Amount = Damage, Type = Type, IsSkill = true, UsesAr = false, Penetration = Penetration,
                     }, true);
-                    Level.SpawnFx("fx/slash.png", target.Position + new Vector2(0, -10), 4, 4, 20f, _facing.Angle(), 0.8f);
+                    Level.SpawnFx("fx/slash.png", target.Position + new Vector2(0, -10), 4, 4, 20f, _facing.Angle(), 0.4f);
                 }
             }
         }

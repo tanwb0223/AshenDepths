@@ -22,5 +22,13 @@
   "gold": 20,
   "gem": 21,
   "skull": 22,
-  "unknown": 23
+  "unknown": 23,
+  "bow_short": 24,
+  "bow_long": 25,
+  "javelin": 26,
+  "spear": 27,
+  "glaive": 28,
+  "shield_wood": 29,
+  "helm_leather": 30,
+  "armor_chain": 31
 }

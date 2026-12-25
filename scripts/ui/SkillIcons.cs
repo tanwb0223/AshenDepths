@@ -5,16 +5,23 @@ using Godot;
 namespace AshenDepths;
 
 /// <summary>
-/// Runtime-generated 24x24 pixel icons for all 90 skills. Each icon combines the skill's
-/// tree colour, damage-type colour, kind (active/passive/aura/summon) and effect motif,
-/// plus a deterministic per-skill variation so every skill has its own distinct icon.
+/// Runtime-generated 48x48 pixel icons for all 90 skills (displayed at 24px logical = 1:1 at 720p).
+/// Each icon combines the skill's tree colour, damage-type colour, kind (active/passive/aura/summon)
+/// and effect motif, plus a deterministic per-skill variation so every skill has its own distinct icon.
+/// Drawing code works in a logical 24-unit grid that is rasterised at 2x with fine strokes.
 /// </summary>
 public static class SkillIcons
 {
-    private const int S = 24;
+    private const int S = 48;
+    private const int K = 2;
     private static readonly Dictionary<string, ImageTexture> Cache = new();
+    private static readonly Dictionary<string, Texture2D> SmallCache = new();
 
-    public static void ClearCache() => Cache.Clear();
+    public static void ClearCache()
+    {
+        Cache.Clear();
+        SmallCache.Clear();
+    }
 
     public static Texture2D Get(SkillDef def)
     {
@@ -26,8 +33,31 @@ public static class SkillIcons
         return tex;
     }
 
+    /// <summary>40x40 variant for the 20px logical skill-tree rows (1:1 screen pixels at 720p, no nearest-neighbour loss).</summary>
+    public static Texture2D GetSmall(SkillDef def)
+    {
+        if (def == null) return UiKit.Tex("ui/skill_passive.png");
+        if (SmallCache.TryGetValue(def.Id, out var tex)) return tex;
+        var big = Get(def);
+        var img = big.GetImage();
+        if (img != null && !img.IsEmpty())
+        {
+            img.Resize(40, 40, Image.Interpolation.Lanczos);
+            tex = ImageTexture.CreateFromImage(img);
+        }
+        else
+        {
+            tex = big;
+        }
+        if (SmallCache.Count > 160) SmallCache.Clear();
+        SmallCache[def.Id] = tex;
+        return tex;
+    }
+
     private static Color C(string hex) => Color.FromHtml(hex);
     private static Color Fade(Color c, float a) => new(c.R, c.G, c.B, a);
+    private static Color Mix(Color a, Color b, float t) =>
+        new(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t, a.A + (b.A - a.A) * t);
 
     private static int HashId(string id)
     {
@@ -40,57 +70,70 @@ public static class SkillIcons
         }
     }
 
+    private static void Hp(Image img, int x, int y, Color c)
+    {
+        if (x >= 0 && y >= 0 && x < S && y < S) img.SetPixel(x, y, c);
+    }
+
     private static void Fill(Image img, int x0, int y0, int x1, int y1, Color c)
     {
-        x0 = Mathf.Max(0, x0); y0 = Mathf.Max(0, y0);
-        x1 = Mathf.Min(S - 1, x1); y1 = Mathf.Min(S - 1, y1);
+        x0 = Mathf.Max(0, x0 * K); y0 = Mathf.Max(0, y0 * K);
+        x1 = Mathf.Min(S - 1, x1 * K + K - 1); y1 = Mathf.Min(S - 1, y1 * K + K - 1);
         if (x1 < x0 || y1 < y0) return;
         img.FillRect(new Rect2I(x0, y0, x1 - x0 + 1, y1 - y0 + 1), c);
     }
 
     private static void Px(Image img, int x, int y, Color c)
     {
-        if (x >= 0 && y >= 0 && x < S && y < S) img.SetPixel(x, y, c);
+        int hx = x * K, hy = y * K;
+        for (int dy = 0; dy < K; dy++)
+            for (int dx = 0; dx < K; dx++)
+                Hp(img, hx + dx, hy + dy, c);
     }
 
-    private static void Line(Image img, int x0, int y0, int x1, int y1, Color c, int thick = 1)
+    private static void Line(Image img, float x0, float y0, float x1, float y1, Color c, int thick = 1)
     {
-        int dx = Mathf.Abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-        int dy = -Mathf.Abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-        int err = dx + dy;
-        while (true)
+        float ax = x0 * K, ay = y0 * K, bx = x1 * K, by = y1 * K;
+        int st = thick <= 1 ? 1 : Mathf.Max(2, Mathf.RoundToInt(thick * 1.5f));
+        float dx = bx - ax, dy = by - ay;
+        float len = Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy));
+        int steps = Mathf.Max(1, Mathf.CeilToInt(len / 0.4f));
+        int half = (st - 1) / 2;
+        for (int i = 0; i <= steps; i++)
         {
-            if (thick <= 1) Px(img, x0, y0, c);
-            else Fill(img, x0 - thick / 2, y0 - thick / 2, x0 - thick / 2 + thick - 1, y0 - thick / 2 + thick - 1, c);
-            if (x0 == x1 && y0 == y1) break;
-            int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; x0 += sx; }
-            if (e2 <= dx) { err += dx; y0 += sy; }
+            float t = i / (float)steps;
+            int hx = Mathf.RoundToInt(ax + dx * t);
+            int hy = Mathf.RoundToInt(ay + dy * t);
+            for (int oy = 0; oy < st; oy++)
+                for (int ox = 0; ox < st; ox++)
+                    Hp(img, hx - half + ox, hy - half + oy, c);
         }
     }
 
     private static void Disc(Image img, float cx, float cy, float r, Color c)
     {
-        int x0 = (int)MathF.Floor(cx - r), x1 = (int)MathF.Ceiling(cx + r);
-        int y0 = (int)MathF.Floor(cy - r), y1 = (int)MathF.Ceiling(cy + r);
+        float hcx = cx * K, hcy = cy * K, hr = r * K;
+        int x0 = (int)MathF.Floor(hcx - hr), x1 = (int)MathF.Ceiling(hcx + hr);
+        int y0 = (int)MathF.Floor(hcy - hr), y1 = (int)MathF.Ceiling(hcy + hr);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
-                float dx = x - cx, dy = y - cy;
-                if (dx * dx + dy * dy <= r * r) Px(img, x, y, c);
+                float dx = x - hcx, dy = y - hcy;
+                if (dx * dx + dy * dy <= hr * hr) Hp(img, x, y, c);
             }
     }
 
     private static void Ring(Image img, float cx, float cy, float r, float thick, Color c)
     {
-        int x0 = (int)MathF.Floor(cx - r - 1), x1 = (int)MathF.Ceiling(cx + r + 1);
-        int y0 = (int)MathF.Floor(cy - r - 1), y1 = (int)MathF.Ceiling(cy + r + 1);
+        float hcx = cx * K, hcy = cy * K, hr = r * K, ht = Mathf.Max(1.3f, thick * 1.45f);
+        int x0 = (int)MathF.Floor(hcx - hr - 1), x1 = (int)MathF.Ceiling(hcx + hr + 1);
+        int y0 = (int)MathF.Floor(hcy - hr - 1), y1 = (int)MathF.Ceiling(hcy + hr + 1);
         for (int y = y0; y <= y1; y++)
             for (int x = x0; x <= x1; x++)
             {
-                float dx = x - cx, dy = y - cy;
+                float dx = x - hcx, dy = y - hcy;
                 float d = Mathf.Sqrt(dx * dx + dy * dy);
-                if (d <= r && d >= r - thick) Px(img, x, y, c);
+                if (d <= hr && d >= hr - ht) Hp(img, x, y, c);
             }
     }
 
@@ -117,6 +160,21 @@ public static class SkillIcons
         Fill(img, 3, 3, 20, 20, bgHi);
         // inner vignette
         Fill(img, 4, 4, 19, 19, bg);
+        // soft elemental spotlight behind the motif + glass sheen so the glyph pops (hi-res smooth falloff)
+        for (int y = 8; y <= 39; y++)
+            for (int x = 8; x <= 39; x++)
+            {
+                float dx = x - 23.5f, dy = y - 23.5f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy) / 19.2f;
+                if (d < 1f) img.SetPixel(x, y, Mix(img.GetPixel(x, y), elem, 0.26f * (1f - d)));
+            }
+        // crisp 1px inner bevel + top-left glass glint
+        Line(img, 3, 3, 20, 3, Fade(treeCol, 0.30f), 1);
+        Line(img, 3, 3, 3, 20, Fade(treeCol, 0.24f), 1);
+        for (int i = 0; i < 6; i++)
+            Hp(img, 7 + i, 7, Mix(img.GetPixel(7 + i, 7), Colors.White, 0.4f - i * 0.06f));
+        for (int i = 0; i < 4; i++)
+            Hp(img, 7, 8 + i, Mix(img.GetPixel(7, 8 + i), Colors.White, 0.32f - i * 0.06f));
         Color border = Fade(treeCol, 0.9f);
         Line(img, 2, 1, 21, 1, border);
         Line(img, 2, 22, 21, 22, border);
@@ -248,6 +306,23 @@ public static class SkillIcons
                     {
                         Ring(img, 12, 12, 3.4f, 1.2f, Fade(elem, 0.6f));
                     }
+                    // elemental accents for magic/lightning melee strikes
+                    if (dtype == DamageType.Cold)
+                    {
+                        Px(img, 4, 5, C("#bfe8ff")); Px(img, 5, 4, C("#bfe8ff")); Px(img, 4, 6, C("#e8f8ff"));
+                    }
+                    else if (dtype == DamageType.Lightning)
+                    {
+                        Line(img, 16, 9, 13, 12, bright, 1); Line(img, 13, 12, 16, 14, bright, 1); Line(img, 13, 12, 11, 15, bright, 1);
+                    }
+                    else if (dtype == DamageType.Magic)
+                    {
+                        Ring(img, 12, 12, 6.6f, 1.0f, Fade(elem, 0.7f));
+                    }
+                    else if (dtype == DamageType.Fire)
+                    {
+                        Disc(img, 4, 8, 1.6f, elem); Px(img, 4, 5, bright); Px(img, 3, 6, Fade(elem, 0.8f));
+                    }
                     break;
                 }
                 case "whirlwind":
@@ -320,11 +395,73 @@ public static class SkillIcons
                     }
                     else
                     {
-                        Disc(img, 12, 12, 4.6f, Fade(elem, 0.35f));
-                        Disc(img, 12, 12, 3.2f, elem);
-                        Disc(img, 11, 11, 1.4f, bright);
-                        Line(img, 5, 19, 8, 16, Fade(elem, 0.55f), 1);
-                        Line(img, 8, 19, 11, 16, Fade(elem, 0.4f), 1);
+                        // element-specific orb glyph
+                        switch (dtype)
+                        {
+                            case DamageType.Cold:
+                            {
+                                // diamond ice shard
+                                Line(img, 5, 12, 12, 7, bright, 2);
+                                Line(img, 12, 7, 19, 12, bright, 2);
+                                Line(img, 19, 12, 12, 17, Fade(elem, 0.9f), 2);
+                                Line(img, 12, 17, 5, 12, Fade(elem, 0.9f), 2);
+                                Fill(img, 11, 11, 13, 13, bright);
+                                Px(img, 11, 11, Colors.White);
+                                Px(img, 20, 8, bright); Px(img, 4, 16, elem);
+                                break;
+                            }
+                            case DamageType.Lightning:
+                            {
+                                // zigzag bolt
+                                Line(img, 13, 5, 9, 12, bright, 2);
+                                Line(img, 9, 12, 14, 12, elem, 2);
+                                Line(img, 14, 12, 10, 19, bright, 2);
+                                Px(img, 16, 6, Colors.White); Px(img, 7, 17, elem); Px(img, 17, 16, bright);
+                                break;
+                            }
+                            case DamageType.Poison:
+                            {
+                                // toxic droplet + bubbles
+                                Disc(img, 12, 14, 4.2f, elem);
+                                Line(img, 12, 5, 9, 11, elem, 2);
+                                Line(img, 12, 5, 15, 11, elem, 2);
+                                Disc(img, 11, 13, 1.8f, bright);
+                                Px(img, 16, 8, bright); Px(img, 7, 7, Fade(elem, 0.8f)); Px(img, 18, 17, Fade(elem, 0.8f));
+                                break;
+                            }
+                            case DamageType.Magic:
+                            {
+                                // 8-point arcane star
+                                for (int k = -5; k <= 5; k++)
+                                {
+                                    Px(img, 12 + k, 12, Math.Abs(k) <= 1 ? Colors.White : bright);
+                                    Px(img, 12, 12 + k, Math.Abs(k) <= 1 ? Colors.White : Fade(elem, 0.9f));
+                                }
+                                Disc(img, 12, 12, 2.2f, elem);
+                                Px(img, 8, 8, bright); Px(img, 16, 8, bright); Px(img, 8, 16, bright); Px(img, 16, 16, bright);
+                                break;
+                            }
+                            case DamageType.Fire:
+                            {
+                                // flame ball with trailing tongues
+                                Disc(img, 12, 13, 4.6f, Fade(elem, 0.4f));
+                                Disc(img, 12, 12, 3.4f, elem);
+                                Disc(img, 11, 11, 1.7f, bright);
+                                Line(img, 5, 14, 8, 11, Fade(elem, 0.7f), 1);
+                                Line(img, 5, 17, 8, 14, Fade(elem, 0.5f), 1);
+                                Px(img, 17, 6, bright); Px(img, 16, 5, elem);
+                                break;
+                            }
+                            default:
+                            {
+                                Disc(img, 12, 12, 4.6f, Fade(elem, 0.35f));
+                                Disc(img, 12, 12, 3.2f, elem);
+                                Disc(img, 11, 11, 1.4f, bright);
+                                Line(img, 5, 19, 8, 16, Fade(elem, 0.55f), 1);
+                                Line(img, 8, 19, 11, 16, Fade(elem, 0.4f), 1);
+                                break;
+                            }
+                        }
                     }
                     if (def.Slow > 0f || dtype == DamageType.Cold)
                     {

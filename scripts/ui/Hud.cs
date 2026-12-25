@@ -37,19 +37,28 @@ public partial class Hud : Control
         _toastTime = 4.5f;
     }
 
+    /// <summary>Truncates text with an ellipsis so it never overflows a pixel width.</summary>
+    public static string FitText(string s, int size, float maxWidth)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        if (UiKit.TextSize(s, size).X <= maxWidth) return s;
+        while (s.Length > 1 && UiKit.TextSize(s + "…", size).X > maxWidth)
+            s = s.Substring(0, s.Length - 1);
+        return s + "…";
+    }
+
     public void DrawToast(CanvasItem ci)
     {
         if (_toastTime <= 0f || string.IsNullOrEmpty(_toastTitle)) return;
         float a = Mathf.Clamp(_toastTime > 4f ? (4.5f - _toastTime) / 0.5f : Mathf.Min(1f, _toastTime / 0.6f), 0f, 1f);
-        var r = new Rect2(470, 96, 162, 34);
+        var r = new Rect2(442, 96, 190, 36);
         ci.DrawRect(r, new Color(0.06f, 0.05f, 0.1f, 0.92f * a));
         ci.DrawRect(new Rect2(r.Position.X, r.Position.Y, r.Size.X, 1), new Color(0.85f, 0.7f, 0.3f, 0.9f * a));
         ci.DrawRect(new Rect2(r.Position.X, r.End.Y - 1, r.Size.X, 1), new Color(0.3f, 0.26f, 0.4f, 0.9f * a));
+        float maxW = r.Size.X - 12f;
         UiKit.DrawText(ci, "成就解锁", r.Position.X + 6, r.Position.Y + 4, new Color(0.95f, 0.8f, 0.4f, a), 10, false);
-        UiKit.DrawText(ci, _toastTitle, r.Position.X + 6, r.Position.Y + 15, new Color(1f, 1f, 1f, a), 12, false);
-        string d = _toastDesc ?? "";
-        if (UiKit.TextSize(d, 10).X > r.Size.X - 12) d = d.Substring(0, Mathf.Max(1, d.Length - 3)) + "…";
-        UiKit.DrawText(ci, d, r.Position.X + 6, r.Position.Y + 28, new Color(0.7f, 0.68f, 0.78f, a), 10, false);
+        UiKit.DrawText(ci, FitText(_toastTitle, 12, maxW), r.Position.X + 6, r.Position.Y + 15, new Color(1f, 1f, 1f, a), 12, false);
+        UiKit.DrawText(ci, FitText(_toastDesc ?? "", 10, maxW), r.Position.X + 6, r.Position.Y + 28, new Color(0.7f, 0.68f, 0.78f, a), 10, false);
     }
 
     public void Build()
@@ -106,6 +115,8 @@ public partial class HudBar : Control
 
     private Rect2[] _skillRects = System.Array.Empty<Rect2>();
     private int[] _activeIndices = System.Array.Empty<int>();
+    private float[] _prevCd = System.Array.Empty<float>();
+    private float[] _readyFlash = System.Array.Empty<float>();
     private string _layoutClass = "";
     private int _layoutActiveCount = -1;
     private Rect2 _potionRect;
@@ -128,6 +139,8 @@ public partial class HudBar : Control
         int n = Mathf.Clamp(actives.Count, 1, MaxHotkeySlots);
         _skillRects = new Rect2[n];
         _activeIndices = new int[n];
+        _prevCd = new float[n];
+        _readyFlash = new float[n];
         for (int i = 0; i < n; i++)
         {
             _skillRects[i] = new Rect2(StartX + i * Pitch, SlotY, 26, 26);
@@ -137,6 +150,22 @@ public partial class HudBar : Control
         _xpRect = new Rect2(StartX, 8, n * Pitch + 20, 4);
         _layoutClass = classId;
         _layoutActiveCount = actives.Count;
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_readyFlash.Length == 0) return;
+        bool any = false;
+        float dt = (float)delta;
+        for (int i = 0; i < _readyFlash.Length; i++)
+        {
+            if (_readyFlash[i] > 0f)
+            {
+                _readyFlash[i] = Mathf.Max(0f, _readyFlash[i] - dt);
+                any = true;
+            }
+        }
+        if (any) QueueRedraw();
     }
 
     private void EnsureLayout()
@@ -178,7 +207,7 @@ public partial class HudBar : Control
         UiKit.DrawText(this, $"第 {data.Depth} 层", 78, 8, UiKit.Gold, 12);
         UiKit.DrawText(this, $"等级 {data.Level}", 78, 23, UiKit.TextCol, 12);
         var coinIdx = DataRegistry.IconIndex["gold"];
-        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(78, 38, 16, 16), new Rect2((coinIdx % 4) * 48, (coinIdx / 4) * 48, 48, 48));
         UiKit.DrawText(this, data.Gold.ToString(), 97, 40, UiKit.Gold, 12);
         UiKit.DrawText(this, $"烬{data.Embers}", 140, 40, new Color("#ffb070"), 12);
 
@@ -209,7 +238,7 @@ public partial class HudBar : Control
             bool locked = lvl <= 0;
             float cd = player != null ? player.SkillCooldown(idx) : 0f;
             bool affordable = player == null || player.Mp >= def.MpCost * (1f + (player.Stats?.ManaCostPct ?? 0f) / 100f);
-            DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), r);
+            UiKit.DrawBox(this, "ui/slot.png", r, 6);
             var icon = SkillIcons.Get(def);
             Color mod = locked ? new Color(0.32f, 0.3f, 0.4f, 1f) : (affordable ? Colors.White : new Color(0.5f, 0.55f, 0.8f, 1f));
             DrawTextureRect(icon, new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), false, mod);
@@ -222,19 +251,38 @@ public partial class HudBar : Control
             {
                 UiKit.DrawText(this, lvl.ToString(), r.Position.X + 24, r.Position.Y + 10, UiKit.TextCol, 12, outline: true, align: 2);
             }
+            // cooldown-ready ping: gold flash border + soft chime when a skill finishes cooling down
+            if (i < _prevCd.Length)
+            {
+                if (!locked && def.Cooldown > 0.2f && _prevCd[i] > 0.02f && cd <= 0f && _readyFlash[i] <= 0f)
+                {
+                    _readyFlash[i] = 0.55f;
+                    AudioManager.I?.PlaySfx("select", -13f, 0.03f);
+                }
+                _prevCd[i] = cd;
+            }
             if (cd > 0f && def.Cooldown > 0f)
             {
                 float f = Mathf.Clamp(cd / def.Cooldown, 0f, 1f);
                 DrawRect(new Rect2(r.Position.X + 1, r.Position.Y + 1, r.Size.X - 2, (r.Size.Y - 2) * f), new Color(0f, 0f, 0f, 0.62f));
                 UiKit.DrawText(this, cd.ToString("0.0"), r.Position.X + 13, r.Position.Y + 7, Colors.White, 12, outline: true, align: 1);
             }
+            if (i < _readyFlash.Length && _readyFlash[i] > 0f)
+            {
+                float a = Mathf.Clamp(_readyFlash[i] / 0.55f, 0f, 1f);
+                var fc = new Color(1f, 0.88f, 0.45f, a);
+                DrawRect(new Rect2(r.Position.X - 2, r.Position.Y - 2, r.Size.X + 4, 2), fc);
+                DrawRect(new Rect2(r.Position.X - 2, r.Position.Y + r.Size.Y, r.Size.X + 4, 2), fc);
+                DrawRect(new Rect2(r.Position.X - 2, r.Position.Y - 2, 2, r.Size.Y + 4), fc);
+                DrawRect(new Rect2(r.Position.X + r.Size.X, r.Position.Y - 2, 2, r.Size.Y + 4), fc);
+            }
         }
 
         // ---- potion slot ----
         var potionRect = _potionRect;
-        DrawStyleBox(UiKit.Style("ui/slot.png", 6, 2), potionRect);
+        UiKit.DrawBox(this, "ui/slot.png", potionRect, 6);
         int pIdx = DataRegistry.IconIndex["potion_red"];
-        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(potionRect.Position.X + 1, potionRect.Position.Y + 1, 24, 24), new Rect2((pIdx % 4) * 24, (pIdx / 4) * 24, 24, 24),
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(potionRect.Position.X + 1, potionRect.Position.Y + 1, 24, 24), new Rect2((pIdx % 4) * 48, (pIdx / 4) * 48, 48, 48),
             data.Potions > 0 ? Colors.White : new Color(0.4f, 0.4f, 0.48f, 1f));
         UiKit.DrawText(this, "Q", potionRect.Position.X + 1, potionRect.Position.Y - 3, UiKit.Gold, 12, outline: true);
         UiKit.DrawText(this, data.Potions.ToString(), potionRect.Position.X + 24, potionRect.Position.Y + 10, Colors.White, 12, outline: true, align: 2);
@@ -349,6 +397,22 @@ public partial class HudOverlay : Control
         var data = Game.I.Data;
         var player = Level.Player;
 
+        // ---------------- low-health warning vignette ----------------
+        if (player != null && IsInstanceValid(player) && !player.Dead && player.MaxHp > 0f && player.Hp / player.MaxHp < 0.25f)
+        {
+            float pulse = 0.6f + 0.4f * Mathf.Sin((float)Time.GetTicksMsec() / 170f);
+            float a = 0.09f + 0.11f * pulse;
+            for (int k = 0; k < 3; k++)
+            {
+                float w = 10f - k * 3f;
+                var c = new Color(0.78f, 0.08f, 0.10f, a * (1f - k * 0.28f));
+                DrawRect(new Rect2(k * 7f, 0, w, 360), c);
+                DrawRect(new Rect2(640 - w - k * 7f, 0, w, 360), c);
+                DrawRect(new Rect2(0, k * 7f, 640, w), c);
+                DrawRect(new Rect2(0, 360 - w - k * 7f, 640, w), c);
+            }
+        }
+
         // ---------------- minimap ----------------
         float mx = 552, my = 8, ms = 80;
         DrawRect(new Rect2(mx, my, ms, ms), new Color(0.04f, 0.03f, 0.07f, 0.8f));
@@ -376,6 +440,30 @@ public partial class HudOverlay : Control
         // chest
         if (map.ChestCell.HasValue && map.Explored[map.ChestCell.Value.X, map.ChestCell.Value.Y])
             DrawRect(new Rect2(ox + map.ChestCell.Value.X, oy + map.ChestCell.Value.Y, 2, 2), new Color("#5ad8e0"));
+        // shrine (purple)
+        if (map.ShrineCell.HasValue && map.Explored[map.ShrineCell.Value.X, map.ShrineCell.Value.Y])
+            DrawRect(new Rect2(ox + map.ShrineCell.Value.X, oy + map.ShrineCell.Value.Y, 2, 2), new Color("#c58cff"));
+        // offering altar (green) & campfire (orange)
+        if (map.AltarCell.HasValue && map.Explored[map.AltarCell.Value.X, map.AltarCell.Value.Y])
+            DrawRect(new Rect2(ox + map.AltarCell.Value.X, oy + map.AltarCell.Value.Y, 2, 2), new Color("#5ae06a"));
+        if (map.CampfireCell.HasValue && map.Explored[map.CampfireCell.Value.X, map.CampfireCell.Value.Y])
+            DrawRect(new Rect2(ox + map.CampfireCell.Value.X, oy + map.CampfireCell.Value.Y, 2, 2), new Color("#ff9a3c"));
+        // NPCs: cyan dots; pulsing gold marker when they offer or accept a quest
+        foreach (var n in Level.Npcs)
+        {
+            if (!IsInstanceValid(n)) continue;
+            var nc = map.WorldToCell(n.Position);
+            if (!map.InBounds(nc.X, nc.Y) || !map.Explored[nc.X, nc.Y]) continue;
+            if (Story.HasTurnin(n) || Story.HasOffer(n))
+            {
+                DrawRect(new Rect2(ox + nc.X - 1, oy + nc.Y - 1, 3, 3), new Color("#ffd84a"));
+                DrawRect(new Rect2(ox + nc.X, oy + nc.Y, 1, 1), new Color("#fff8d0"));
+            }
+            else
+            {
+                DrawRect(new Rect2(ox + nc.X, oy + nc.Y, 2, 2), new Color("#6ad8e8"));
+            }
+        }
         // enemies
         foreach (var e in Level.Enemies)
         {
@@ -395,13 +483,16 @@ public partial class HudOverlay : Control
         }
         UiKit.DrawText(this, "灰烬深渊", mx + ms / 2, my + ms + 2, UiKit.Muted, 12, align: 1);
 
-        // ---------------- messages ----------------
-        float y = 8;
+        // ---------------- quest tracker (top-left, anchored near the top) ----------------
+        float questBottom = DrawQuestTracker(data, 6f);
+
+        // ---------------- messages (below the quest tracker) ----------------
+        float y = questBottom + 4f;
         foreach (var m in Hud.Messages)
         {
             float a = m.Age > 5.5f ? Mathf.Clamp(1f - (m.Age - 5.5f) / 1.5f, 0f, 1f) : 1f;
-            UiKit.DrawText(this, m.Text, 8, y, new Color(m.Color.R, m.Color.G, m.Color.B, a), 12, outline: true);
-            y += 14;
+            UiKit.DrawText(this, m.Text, 8, y, new Color(m.Color.R, m.Color.G, m.Color.B, a), 10, outline: true);
+            y += 12;
         }
 
         // ---------------- boss bar ----------------
@@ -436,9 +527,6 @@ public partial class HudOverlay : Control
         // ---------------- achievement toast (top-right) ----------------
         if (Hud != null && Hud.ToastVisible) Hud.DrawToast(this);
 
-        // ---------------- quest tracker (left, y=48) ----------------
-        DrawQuestTracker(data);
-
         // ---------------- low hp vignette ----------------
         if (player != null && IsInstanceValid(player) && !player.Dead)
         {
@@ -454,9 +542,10 @@ public partial class HudOverlay : Control
         }
     }
 
-    private void DrawQuestTracker(SaveData data)
+    /// <summary>Draws the active quest tracker starting at <paramref name="startY"/>; returns the next free Y.</summary>
+    private float DrawQuestTracker(SaveData data, float startY = 6f)
     {
-        if (data == null) return;
+        if (data == null) return startY;
         var shown = new System.Collections.Generic.List<(QuestDef q, string state, string line)>();
         string mainId = null;
         foreach (var q in DataRegistry.StoryData.Quests ?? new System.Collections.Generic.List<QuestDef>())
@@ -486,12 +575,12 @@ public partial class HudOverlay : Control
             ordered.Add((q, st));
             extra++;
         }
-        float y = 60f;
+        float y = startY;
         float flash = Hud != null ? Hud.QuestFlash : 0f;
         if (ordered.Count == 0)
         {
-            UiKit.DrawText(this, "J 任务日志", 8, y, new Color(0.34f, 0.32f, 0.42f), 12, outline: true);
-            return;
+            UiKit.DrawText(this, "J 任务日志", 8, y, new Color(0.34f, 0.32f, 0.42f), 10, outline: true);
+            return y + 10f;
         }
         foreach (var (q, st) in ordered)
         {
@@ -514,8 +603,9 @@ public partial class HudOverlay : Control
             string line = (st == "ready" ? "◆ " : "◆ ") + q.Name + (string.IsNullOrEmpty(target) ? "" : " · " + target) + progress + (st == "ready" ? " ?" : "");
             Color c = q.Type == "main" ? new Color("#ffd84a") : new Color("#b0acc0");
             if (flash > 0f && Mathf.Sin(flash * 40f) > 0f) c = c.Lerp(Colors.White, 0.6f);
-            UiKit.DrawText(this, line, 8, y, c, 12, outline: true);
-            y += 14f;
+            UiKit.DrawText(this, line, 8, y, c, 10, outline: true);
+            y += 12f;
         }
+        return y;
     }
 }

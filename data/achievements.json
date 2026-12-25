@@ -538,13 +538,146 @@
    "id": "ach_runeword_all",
    "category": "collect",
    "name": "符文之语全典",
-   "desc": "制作全部 10 种符文之语",
+   "desc": "制作全部 14 种符文之语",
    "kind": "counter",
    "event": "runeword_all",
-   "target": 10,
+   "target": 14,
    "reward": {
     "gold": 500,
     "embers": 200
+   }
+  },
+  {
+   "id": "ach_depth_20",
+   "category": "depth",
+   "name": "无尽回响",
+   "desc": "到达第 20 层",
+   "kind": "max",
+   "event": "depth",
+   "target": 20,
+   "reward": {
+    "gold": 300,
+    "embers": 120
+   }
+  },
+  {
+   "id": "ach_depth_30",
+   "category": "depth",
+   "name": "灰烬之巅",
+   "desc": "到达第 30 层",
+   "kind": "max",
+   "event": "depth",
+   "target": 30,
+   "reward": {
+    "gold": 600,
+    "embers": 250
+   }
+  },
+  {
+   "id": "ach_boss_ash_sovereign",
+   "category": "depth",
+   "name": "烬王陨落",
+   "desc": "击败灰烬君王",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "ash_sovereign",
+   "target": 1,
+   "reward": {
+    "gold": 250,
+    "embers": 100
+   }
+  },
+  {
+   "id": "ach_boss_frost_sovereign",
+   "category": "depth",
+   "name": "霜王寂灭",
+   "desc": "击败霜骸君王",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "frost_sovereign",
+   "target": 1,
+   "reward": {
+    "gold": 300,
+    "embers": 120
+   }
+  },
+  {
+   "id": "ach_boss_void_herald",
+   "category": "depth",
+   "name": "虚空静默",
+   "desc": "击败虚空先驱",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "void_herald",
+   "target": 1,
+   "reward": {
+    "gold": 350,
+    "embers": 150
+   }
+  },
+  {
+   "id": "ach_reaction_30",
+   "category": "combat",
+   "name": "元素共鸣",
+   "desc": "触发 30 次元素反应（燃爆 / 冻结）",
+   "kind": "counter",
+   "event": "reaction",
+   "target": 30,
+   "reward": {
+    "gold": 200,
+    "embers": 80
+   }
+  },
+  {
+   "id": "ach_shrine_10",
+   "category": "explore",
+   "name": "神龛旅人",
+   "desc": "累计向神龛祈福 10 次",
+   "kind": "counter",
+   "event": "shrine",
+   "target": 10,
+   "reward": {
+    "gold": 150,
+    "embers": 30
+   }
+  },
+  {
+   "id": "ach_trial_3",
+   "category": "explore",
+   "name": "试炼行者",
+   "desc": "完成 3 次试炼神龛",
+   "kind": "counter",
+   "event": "trial_clear",
+   "target": 3,
+   "reward": {
+    "gold": 200,
+    "embers": 100
+   }
+  },
+  {
+   "id": "ach_trial_10",
+   "category": "explore",
+   "name": "试炼大师",
+   "desc": "完成 10 次试炼神龛",
+   "kind": "counter",
+   "event": "trial_clear",
+   "target": 10,
+   "reward": {
+    "gold": 400,
+    "embers": 200
+   }
+  },
+  {
+   "id": "ach_set_abyss_3",
+   "category": "gear",
+   "name": "深渊行者",
+   "desc": "同时装备 3 件深渊行者套装",
+   "kind": "flag",
+   "event": "set_equip_abysswalker",
+   "target": 1,
+   "reward": {
+    "gold": 250,
+    "embers": 100
    }
   }
  ]

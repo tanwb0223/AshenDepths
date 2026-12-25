@@ -93,7 +93,7 @@ public partial class InventoryPanel : Control
 
         // ---- footer ----
         var coinIdx = DataRegistry.IconIndex["gold"];
-        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(266, 244, 16, 16), new Rect2((coinIdx % 4) * 24, (coinIdx / 4) * 24, 24, 24));
+        DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(266, 244, 16, 16), new Rect2((coinIdx % 4) * 48, (coinIdx / 4) * 48, 48, 48));
         UiKit.DrawText(this, data.Gold.ToString(), 286, 246, UiKit.Gold, 12);
         UiKit.DrawText(this, $"灰烬 {data.Embers}", 366, 246, new Color("#ffb070"), 12);
         UiKit.DrawText(this, $"{data.Inventory.Count}/{SaveData.InventorySize}", 528, 246, UiKit.Muted, 12, align: 2);

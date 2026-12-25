@@ -36,6 +36,18 @@
           {"id": "hunter_extra_shot", "name": "影之分身", "trigger": "passive", "chance": 100, "effect": "extra_projectile", "value": 1, "desc": "投射物数量 +1"}
         ]}
       ]
+    },
+    {
+      "id": "abysswalker",
+      "name": "深渊行者",
+      "classReq": "",
+      "pieces": ["set_abyss_helm", "set_abyss_armor", "set_abyss_ring"],
+      "bonuses": [
+        {"pieces": 2, "mods": {"maxHpPct": 5, "damagePct": 10, "attackSpeed": 8}, "specials": []},
+        {"pieces": 3, "mods": {"resAll": 10, "penetration": 10, "hpRegen": 1.0}, "specials": [
+          {"id": "abyss_proc", "name": "深渊回响", "trigger": "onkill", "chance": 12, "effect": "nova", "damageType": "lightning", "base": 22, "perLevel": 3, "radius": 62, "desc": "击杀时 12% 几率释放闪电新星"}
+        ]}
+      ]
     }
   ]
 }

@@ -36,6 +36,8 @@ public partial class GroundZone : Node2D
         _tickTimer = 0f;
         _vis = new DrawNode { OnDraw = DrawZone };
         AddChild(_vis);
+        // opening elemental puff (e.g. poison cloud / burning ground)
+        if (!Burst && Level != null) Level.SpawnNovaFx(Type, Position, Mathf.Max(22f, Radius * 0.85f));
         if (Burst && _delayLeft <= 0f) DoBurst();
     }
 
@@ -52,8 +54,7 @@ public partial class GroundZone : Node2D
                 Amount = BurstDamage, Type = Type, IsSkill = true, UsesAr = false, Penetration = Penetration,
             }, true);
         }
-        Level.SpawnFx("fx/explosion.png", Position, 6, 6, 18f, 0f, Mathf.Max(0.6f, Radius / 60f));
-        Level.SpawnParticles(Position, 14, Combat.TypeColor(Type), 40f, 140f, 0.45f, 2.5f, 80f);
+        Level.SpawnNovaFx(Type, Position, Mathf.Max(30f, Radius));
         AudioManager.I?.PlaySfx("explosion", -6f, 0.08f);
         Level.Shake(2.2f, 0.18f);
     }

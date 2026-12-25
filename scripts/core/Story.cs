@@ -473,7 +473,7 @@ public static class Story
         }
         if (r.Potions > 0)
         {
-            int canAdd = Math.Min(r.Potions, Math.Max(0, 9 - Data.Potions));
+            int canAdd = Math.Min(r.Potions, Math.Max(0, SaveData.MaxPotions - Data.Potions));
             int overflow = r.Potions - canAdd;
             Data.Potions += canAdd;
             if (canAdd > 0) Game.I?.Notify($"药水 +{canAdd}", UiKit.Gold);

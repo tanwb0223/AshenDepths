@@ -368,6 +368,8 @@ public partial class DevHarness : Node
                     level.Player.Position = level.Boss.Position + new Vector2(0, 60);
                 else if (which == "stairs")
                     level.Player.Position = level.Map.CellCenter(level.Map.StairsCell) + new Vector2(0, 30);
+                else if (which == "shrine" && level.Shrine != null && IsInstanceValid(level.Shrine))
+                    level.Player.Position = level.Shrine.Position + new Vector2(0, 40);
             }
         }
     }
@@ -487,13 +489,13 @@ public partial class DevHarness : Node
         Check(keysOk, "active hotkeys mapped per class (<=10)");
         Check(kindsOk, "maxRank=20 and passive/aura data valid");
 
-        // every skill has its own runtime-generated 24x24 icon
+        // every skill has its own runtime-generated 48x48 icon (2x logical 24px grid)
         int iconOk = 0;
         var iconImages = new HashSet<string>();
         foreach (var def in DataRegistry.Skills)
         {
             var tex = SkillIcons.Get(def);
-            if (tex == null || tex.GetWidth() != 24 || tex.GetHeight() != 24) continue;
+            if (tex == null || tex.GetWidth() != 48 || tex.GetHeight() != 48) continue;
             iconOk++;
             var dataBytes = tex.GetImage().GetData();
             iconImages.Add(System.Convert.ToBase64String(dataBytes));
@@ -507,7 +509,7 @@ public partial class DevHarness : Node
         var bw = System.Convert.ToBase64String(cw.GetImage().GetData());
         var bm = System.Convert.ToBase64String(cm.GetImage().GetData());
         var bh = System.Convert.ToBase64String(ch.GetImage().GetData());
-        Check(cw.GetWidth() == HeroSprite.Cell * HeroSprite.Cols && bw != bm && bw != bh && bm != bh, "class hero appearances differ");
+        Check(cw.GetWidth() == HeroSprite.TexCell * HeroSprite.Cols && bw != bm && bw != bh && bm != bh, "class hero appearances differ");
 
         // class-themed unique weapons
         Check(DataRegistry.Uniques.Count >= 15 && ItemGenerator.UniquesForBase("long_bow").Count > 0
@@ -518,7 +520,12 @@ public partial class DevHarness : Node
             "craft unique weapon from long_bow");
 
         // ---- stage: unique specials, class sets, sockets & gems, deeper monsters ----
-        Check(DataRegistry.GemList.Count == 10 && DataRegistry.Sets.Count == 3 && DataRegistry.Uniques.Count >= 24, "gems / runes / sets / uniques data loaded");
+        Check(DataRegistry.GemList.Count == 10 && DataRegistry.Sets.Count == 4 && DataRegistry.Uniques.Count >= 24, "gems / runes / sets / uniques data loaded");
+        var abyssSet = DataRegistry.SetFor("abysswalker");
+        Check(abyssSet != null && abyssSet.Pieces.Count == 3 && abyssSet.Bonuses.Count == 2
+              && abyssSet.Pieces.TrueForAll(id => DataRegistry.UniqueMap.ContainsKey(id))
+              && abyssSet.Bonuses[1].Specials.Exists(sp => sp.Effect == "nova" && sp.Trigger == "onkill" && sp.DamageType == "lightning"),
+            "4th class-neutral set 深渊行者 configured (2/3-piece bonuses + onkill nova)");
         int uniqueWithSpecials = 0;
         foreach (var u in DataRegistry.Uniques) if (u.Specials != null && u.Specials.Count > 0) uniqueWithSpecials++;
         Check(uniqueWithSpecials >= 15, "unique items carry special effects");
@@ -587,6 +594,13 @@ public partial class DevHarness : Node
         Check(gBadSave.Inventory[0].SocketCount <= 2 && gBadSave.Inventory[0].Socketed.Count == 1 && gBadSave.Inventory[0].Socketed[0] == "ruby"
               && !gBadSave.Gems.ContainsKey("bad_gem") && gBadSave.Gems["ruby"] == 2,
             "sanitize clamps sockets & drops unknown gems");
+        var stackSave = SaveData.CreateNew("warrior");
+        stackSave.Potions = 42;
+        sanitize?.Invoke(null, new object[] { stackSave });
+        Check(stackSave.Potions == 42, "potions stack beyond 9 (up to MaxPotions)");
+        stackSave.Potions = 500;
+        sanitize?.Invoke(null, new object[] { stackSave });
+        Check(stackSave.Potions == SaveData.MaxPotions, "potion stack clamped at MaxPotions");
 
         // ---- story system (v5) assertions ----
         Check(DataRegistry.StoryData.Chapters.Count == 6 && DataRegistry.StoryData.Npcs.Count == 6
@@ -845,6 +859,13 @@ public partial class DevHarness : Node
               && DataRegistry.Names.EliteIds.Length == 8, "new elite affixes (arcane / vampiric) configured");
         var deepMap = DungeonGenerator.Generate(4242, 10);
         Check(deepMap.Spawns.Count > 0 && deepMap.Spawns.TrueForAll(sp => DataRegistry.Monsters.ContainsKey(sp.MonsterId)), "depth 10 generates valid spawns");
+        bool shrineFound = false, shrineOnDepth1 = false;
+        for (int shSeed = 0; shSeed < 25; shSeed++)
+        {
+            if (DungeonGenerator.Generate(1000 + shSeed, 5).ShrineCell.HasValue) shrineFound = true;
+            if (DungeonGenerator.Generate(1000 + shSeed, 1).ShrineCell.HasValue) shrineOnDepth1 = true;
+        }
+        Check(shrineFound && !shrineOnDepth1, "shrine spawns on floors 2+ (never floor 1)");
 
         // three class creation & base attributes
         bool clsCreateOk = true;
@@ -1052,7 +1073,7 @@ public partial class DevHarness : Node
         sd.Equipment["helm"] = ItemGenerator.Create("helm_iron", 5, ItemRarity.Rare, crng);
         sd.Equipment["boots"] = ItemGenerator.Create("boots_leather", 5, ItemRarity.Normal, crng);
         var skin = HeroSprite.Get(sd);
-        Check(skin != null && skin.GetWidth() == HeroSprite.Cell * HeroSprite.Cols && skin.GetHeight() == HeroSprite.Cell * HeroSprite.Rows, "hero sprite generated for equipment variants");
+        Check(skin != null && skin.GetWidth() == HeroSprite.TexCell * HeroSprite.Cols && skin.GetHeight() == HeroSprite.TexCell * HeroSprite.Rows, "hero sprite generated for equipment variants");
 
         // fresh floor, then exercise every active/summon skill effect for all three classes
         g.EnterFloor(g.Data.Depth);
@@ -1084,6 +1105,94 @@ public partial class DevHarness : Node
             p2.TriggerSpecialProcs("onhit");
             Check(true, "special effect proc nova executes");
 
+            // elemental reactions: 燃爆 (fire on poisoned) & 冻结 (cold on chilled)
+            var rx = lv2.SpawnEnemy("golem", p2.Position + new Vector2(48, 0));
+            rx.Hp = 5000f; rx.MaxHp = 5000f;
+            p2.ApplyPlayerDamage(rx, new DamageInfo { Amount = 24f, Type = DamageType.Poison, IsSkill = true }, true, allowProc: false);
+            bool rxPoisoned = rx.HasPoison;
+            float rxBefore = rx.Hp;
+            // bypass random hit: direct TakeDamage is deterministic for skills
+            rx.TakeDamage(24f, DamageType.Fire, p2, false, true);
+            Check(rxPoisoned && !rx.HasPoison && rxBefore - rx.Hp > 24f, "reaction 燃爆: fire on poisoned target detonates poison");
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            bool rxChilled = rx.IsChilled;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            Check(rxChilled && !rx.IsChilled && rx.IsStunned, "reaction 冻结: second cold hit freezes chilled target");
+            Check(Achievements.Progress("ach_reaction_30") >= 2, "reaction events count toward 元素共鸣 achievement");
+            // cold mastery passive extends freeze duration
+            g.Data.Skills["m_cold_mastery"] = 10;
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            Check(rx.StunTimeLeft > 2.0f, "cold mastery extends freeze duration");
+            g.Data.Skills.Remove("m_cold_mastery");
+            // class linkages: warrior war cry buffs physical damage against afflicted targets
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Physical, p2, false, true);
+            float physBase = 5000f - rx.Hp;
+            g.Data.Skills["w_war_cry"] = 10;
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Poison, p2, false, true);
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Physical, p2, false, true);
+            float physBoost = 5000f - rx.Hp;
+            Check(physBoost > physBase * 1.12f, "warcry passive boosts physical damage vs afflicted targets");
+            g.Data.Skills.Remove("w_war_cry");
+            // hunter: plague javelin extends poison, freezing arrow extends freeze
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Fire, p2, false, true); // detonate the poison and clear it
+            g.Data.Skills["h_plague_javelin"] = 10;
+            rx.Hp = 5000f;
+            rx.TakeDamage(20f, DamageType.Poison, p2, false, true);
+            Check(rx.PoisonTimeLeft > 6.0f, "plague javelin passive extends poison duration");
+            g.Data.Skills.Remove("h_plague_javelin");
+            rx.StunTimeLeftResetForTest();
+            g.Data.Skills["h_freezing_arrow"] = 10;
+            rx.Hp = 5000f;
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
+            Check(rx.StunTimeLeft > 1.9f, "freezing arrow passive extends freeze duration");
+            g.Data.Skills.Remove("h_freezing_arrow");
+            lv2.Enemies.Remove(rx);
+            rx.QueueFree();
+
+            // trial shrine: spawns guards, clears and grants reward
+            int embersBeforeTrial = g.Data.Embers;
+            var trialShrine = new Shrine { Level = lv2, Position = p2.Position + new Vector2(0, 42), ForcedKind = 3 };
+            var prevShrine = lv2.Shrine;
+            lv2.AddChild(trialShrine);
+            lv2.Shrine = trialShrine;
+            int enemiesBeforeTrial = lv2.Enemies.Count;
+            trialShrine.Activate();
+            int expectGuards = Shrine.TrialGuardCount(lv2.Depth);
+            bool trialStarted = trialShrine.TrialActive && lv2.Enemies.Count >= enemiesBeforeTrial + expectGuards;
+            var trialGuards = new List<Enemy>();
+            for (int gi = enemiesBeforeTrial; gi < lv2.Enemies.Count; gi++) trialGuards.Add(lv2.Enemies[gi]);
+            foreach (var tg in trialGuards) if (IsInstanceValid(tg) && !tg.Dead) tg.TakeDamage(999999f, DamageType.Physical, p2, false, true);
+            Check(trialStarted && !trialShrine.TrialActive && g.Data.Embers > embersBeforeTrial
+                  && Shrine.TrialGuardMonster(10) == "deathknight" && DataRegistry.Monsters.ContainsKey(Shrine.TrialGuardMonster(6))
+                  && Achievements.Progress("ach_trial_3") >= 1 && Achievements.Progress("ach_shrine_10") >= 1,
+                "trial shrine spawns guards and rewards on clear");
+            lv2.Enemies.RemoveAll(x => !IsInstanceValid(x) || x.Dead);
+            lv2.Shrine = prevShrine;
+            trialShrine.QueueFree();
+
+            // QoL: auto-potion toggle triggers below 30% HP
+            bool prevAutoPotion = GameSettings.AutoPotion;
+            var pd = p2.Data ?? g.Data;
+            int prevPotions = pd.Potions;
+            GameSettings.AutoPotion = true;
+            pd.Potions = 2;
+            p2.Hp = p2.MaxHp * 0.15f;
+            bool drankAuto = p2.TryAutoPotion();
+            Check(drankAuto && pd.Potions == 1 && p2.Hp > p2.MaxHp * 0.2f, "QoL auto-potion triggers under 30% hp");
+            GameSettings.AutoPotion = prevAutoPotion;
+            pd.Potions = prevPotions;
+            p2.Hp = p2.MaxHp;
+
             // restore warrior test state
             g.Data.ClassId = "warrior";
             p2.RecalcStats(full: true);
@@ -1093,7 +1202,9 @@ public partial class DevHarness : Node
         Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
               && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
             "difficulty data: normal / nightmare / hell loaded");
-        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 50, "achievements data loaded (~44)");
+        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 60, "achievements data loaded (~44)");
+        string fitted = Hud.FitText("这是一段特别特别长的成就描述文字用来验证不会超出边框宽度", 10, 100f);
+        Check(fitted.EndsWith("…") && UiKit.TextSize(fitted, 10).X <= 101f, "achievement toast text truncation fits width");
         bool achRefs = true;
         foreach (var a in DataRegistry.Achievements)
         {
@@ -1310,8 +1421,10 @@ public partial class DevHarness : Node
         Story.Override = null;
 
         // ---- runewords: data, socket order, stats, codex, achievements ----
-        Check(DataRegistry.Runewords.Count == 10 && DataRegistry.RunewordMap.ContainsKey("rw_steel") && DataRegistry.RunewordMap.ContainsKey("rw_oath"),
-            "runeword data loaded (10 runewords)");
+        Check(DataRegistry.Runewords.Count == 14 && DataRegistry.RunewordMap.ContainsKey("rw_steel") && DataRegistry.RunewordMap.ContainsKey("rw_oath")
+              && DataRegistry.RunewordMap.ContainsKey("rw_frost") && DataRegistry.RunewordMap.ContainsKey("rw_ember")
+              && DataRegistry.RunewordMap.ContainsKey("rw_bulwark") && DataRegistry.RunewordMap.ContainsKey("rw_venom"),
+            "runeword data loaded (14 runewords)");
         bool rwRefs = true;
         foreach (var rw in DataRegistry.Runewords)
         {
@@ -1349,6 +1462,38 @@ public partial class DevHarness : Node
         Crafting.SocketGem(0, "rune_el", out _); Crafting.SocketGem(0, "rune_sol", out _); Crafting.SocketGem(0, "rune_tir", out _);
         Check(rwTest.Inventory[0].RunewordId == "rw_oath" && rwTest.Inventory[0].Specials.Exists(sp => sp.Effect == "nova" && sp.Trigger == "onhit"),
             "3-rune runeword with proc special");
+        // new runewords: frost weapon (3 runes), ember armor, bulwark shield, venom weapon
+        rwTest.Gems["rune_ort"] = 3; rwTest.Gems["rune_ral"] = 4; rwTest.Gems["rune_nef"] = 4; rwTest.Gems["rune_sol"] = 4; rwTest.Gems["rune_tir"] = 4;
+        rwTest.Inventory.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("sword_long", 8, ItemRarity.Rare, new Rng(24)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        Crafting.SocketGem(0, "rune_ort", out _); Crafting.SocketGem(0, "rune_ral", out _); Crafting.SocketGem(0, "rune_sol", out _);
+        Check(rwTest.Inventory[0].RunewordId == "rw_frost"
+              && rwTest.Inventory[0].Specials.Exists(sp => sp.Effect == "nova" && sp.DamageType == "cold" && sp.Trigger == "onhit"),
+            "new weapon runeword: 霜誓 (cold nova proc)");
+        var frostStats = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
+        Check(frostStats.ColdDmgPct >= 16f && frostStats.SpellPower >= 10f, "霜誓 mods applied (cold dmg / spell power)");
+        rwTest.Inventory.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("armor_leather", 8, ItemRarity.Rare, new Rng(25)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        Crafting.SocketGem(0, "rune_ral", out _); Crafting.SocketGem(0, "rune_nef", out _); Crafting.SocketGem(0, "rune_ort", out _);
+        Check(rwTest.Inventory[0].RunewordId == "rw_ember"
+              && rwTest.Inventory[0].Specials.Exists(sp => sp.Effect == "nova" && sp.DamageType == "fire" && sp.Trigger == "onhurt"),
+            "new armor runeword: 余烬 (fire nova on hurt)");
+        rwTest.Inventory.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("shield_iron", 8, ItemRarity.Rare, new Rng(26)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        Crafting.SocketGem(0, "rune_sol", out _); Crafting.SocketGem(0, "rune_nef", out _); Crafting.SocketGem(0, "rune_ral", out _);
+        var bulStats = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
+        Check(rwTest.Inventory[0].RunewordId == "rw_bulwark" && bulStats.ResFire >= 8f && bulStats.PhysicalRes >= 5f,
+            "new offhand runeword: 壁垒 (all-res / physical-res)");
+        rwTest.Inventory.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("axe_hand", 8, ItemRarity.Rare, new Rng(27)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        Crafting.SocketGem(0, "rune_ral", out _); Crafting.SocketGem(0, "rune_tir", out _); Crafting.SocketGem(0, "rune_nef", out _);
+        var venStats = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
+        Check(rwTest.Inventory[0].RunewordId == "rw_venom" && venStats.PoisonDmgPct >= 18f && venStats.AttackSpeed >= 6f,
+            "new weapon runeword: 毒牙 (poison dmg / attack speed)");
         // sanitize recomputes runeword from sockets
         var rwBad = SaveData.CreateNew("warrior");
         rwBad.Inventory.Clear();
@@ -1388,6 +1533,51 @@ public partial class DevHarness : Node
         // descend
         g.Descend();
         Check(g.Data.Depth == 2, "descend increments depth");
+
+        // endless-depth milestones & deep achievements
+        Check(Game.EndlessMilestoneTier(15) == 0 && Game.EndlessMilestoneTier(16) == 1
+              && Game.EndlessMilestoneTier(19) == 2 && Game.EndlessMilestoneTier(22) == 3
+              && Game.EndlessMilestoneTier(17) == 0, "endless milestone cadence (16/19/22)");
+        Check(DataRegistry.Achievements.Exists(a => a.Id == "ach_depth_20") && DataRegistry.Achievements.Exists(a => a.Id == "ach_depth_30"),
+            "endless depth achievements configured");
+        Check(DataRegistry.Monsters.ContainsKey("frostknight") && DataRegistry.Monsters.ContainsKey("emberbat")
+              && DataRegistry.Monsters.ContainsKey("spirit_priest")
+              && DataRegistry.Uniques.Exists(u => u.Id == "glacier_aegis") && DataRegistry.Uniques.Exists(u => u.Id == "thunder_plate"),
+            "deep monsters & unique gear configured");
+        Check(Mathf.Abs(Enemy.EndlessFactor(15, 0.08f) - 1f) < 0.001f && Enemy.EndlessFactor(30, 0.08f) > 2.1f
+              && Enemy.EndlessFactor(30, 0.055f) > 1.8f
+              && DungeonGenerator.EliteChance(1) < DungeonGenerator.EliteChance(15)
+              && DungeonGenerator.EliteChance(15) < DungeonGenerator.EliteChance(30),
+            "endless depth scaling & elite ramp");
+        Check(DungeonGenerator.PickBoss(21) == "ash_sovereign" && DungeonGenerator.PickBoss(24) == "frost_sovereign"
+              && DungeonGenerator.PickBoss(27) == "void_herald" && DungeonGenerator.PickBoss(3) == "warden"
+              && DungeonGenerator.PickBoss(18) == "overlord", "endless boss rotation & classic bosses");
+        Check(DataRegistry.AffixList.Count == 40 && DataRegistry.Affixes.Values.Any(a => a.Stat == "resAll")
+              && DataRegistry.Affixes.Values.Any(a => a.Stat == "fireDmgPct") && DataRegistry.Affixes.Values.Any(a => a.Stat == "dodgeChance"),
+            "expanded affix pool (elemental damage / pierce / dodge / all-res / absorb / gold-find)");
+        var newStats = new HashSet<string> { "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "pierceChance", "dodgeChance", "resAll", "manaAbsorbPct", "stunChance", "goldFind" };
+        bool rolledNew = false;
+        var arng = new Rng(9871);
+        for (int k = 0; k < 120; k++)
+        {
+            var it = ItemGenerator.Create("ring_bronze", 25, ItemRarity.Magic, arng);
+            foreach (var kv in it.Mods) if (newStats.Contains(kv.Key)) rolledNew = true;
+        }
+        Check(rolledNew, "new affixes roll on generated magic gear");
+        bool baseIconsOk = true;
+        foreach (var b in DataRegistry.Bases.Values)
+            if (b == null || string.IsNullOrEmpty(b.Icon) || !DataRegistry.IconIndex.ContainsKey(b.Icon)) baseIconsOk = false;
+        var weaponIcons = new HashSet<string>();
+        foreach (var id in new[] { "sword_short", "short_bow", "long_bow", "javelin", "war_spear", "glaive", "axe_hand", "axe_battle", "mace", "dagger", "wand", "greatsword" })
+            if (DataRegistry.Bases.TryGetValue(id, out var wb)) weaponIcons.Add(wb.Icon);
+        Check(baseIconsOk && weaponIcons.Count == 12 && DataRegistry.Bases["short_bow"].Icon == "bow_short"
+              && DataRegistry.Bases["long_bow"].Icon == "bow_long" && DataRegistry.Bases["war_spear"].Icon == "spear",
+            "weapon & gear icons distinct and mapped to atlas");
+        Check(Level.EndlessBossRewardSlot("ash_sovereign") == "weapon"
+              && Level.EndlessBossRewardSlot("frost_sovereign") == "armor"
+              && Level.EndlessBossRewardSlot("void_herald") == "ring1"
+              && ItemGenerator.RandomUniqueForSlot("weapon", 25, new Rng(7), "warrior") != null,
+            "endless boss guaranteed unique reward slots");
 
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.

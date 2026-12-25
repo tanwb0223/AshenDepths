@@ -32,6 +32,7 @@ public class DungeonMap
     public List<MonsterSpawn> Spawns = new();
     public List<Vector2I> Torches = new();
     public Vector2I? ChestCell;
+    public Vector2I? ShrineCell;
     public Vector2I? AltarCell;
     public Vector2I? BossCell;
     public bool BossFloor;
@@ -220,6 +221,7 @@ public static class DungeonGenerator
                     if (map.Tiles[tx, ty] != 1) continue;
                     if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
                     if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
+                    if (map.ShrineCell.HasValue && map.ShrineCell.Value.X == tx && map.ShrineCell.Value.Y == ty) continue;
                     if (map.AltarCell.HasValue && map.AltarCell.Value.X == tx && map.AltarCell.Value.Y == ty) continue;
                     if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == tx && map.CampfireCell.Value.Y == ty) continue;
                     if (map.NpcCell.HasValue && map.NpcCell.Value.X == tx && map.NpcCell.Value.Y == ty) continue;
@@ -232,6 +234,24 @@ public static class DungeonGenerator
                     map.Torches.Add(new Vector2I(tx, ty));
                     break;
                 }
+            }
+        }
+
+        // ---- optional shrine (floors 2+, 60% chance) in a random non-start, non-boss room ----
+        if (depth >= 2 && rng.Chance(0.6f))
+        {
+            var shrineCands = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss" && r.Kind != "treasure") shrineCands.Add(r);
+            if (shrineCands.Count == 0)
+                foreach (var r in rooms)
+                    if (r != start && r != far && r.Kind != "boss") shrineCands.Add(r);
+            if (shrineCands.Count > 0)
+            {
+                var sr = shrineCands[rng.Next(shrineCands.Count)];
+                int sx = sr.CX + rng.Range(-1, 1), sy = sr.CY + rng.Range(-1, 1);
+                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y))
+                    map.ShrineCell = new Vector2I(sx, sy);
             }
         }
 
@@ -258,27 +278,35 @@ public static class DungeonGenerator
                 }
                 continue;
             }
-            int packSize = 3 + Math.Min(3, depth / 2) + rng.Next(2);
+            int packSize = Math.Min(9, 3 + Math.Min(3, depth / 2) + rng.Next(2) + (depth > 18 ? 1 : 0));
             if (r.Kind == "treasure") packSize = Math.Max(2, packSize - 1);
-            bool hasElite = rng.Chance(0.16f + Math.Min(0.15f, depth * 0.02f));
+            bool hasElite = rng.Chance(EliteChance(depth));
+            int eliteCount = depth > 21 && rng.Chance(Mathf.Min(0.35f, (depth - 21) * 0.025f)) ? 2 : 1;
             for (int i = 0; i < packSize; i++)
             {
                 var cell = RandomCellInRoom(map, r, rng, 2);
                 if (cell == map.StartCell) continue;
-                map.Spawns.Add(new MonsterSpawn { Cell = cell, MonsterId = PickMonster(eligible, rng).Id, Elite = hasElite && i == 0 });
+                map.Spawns.Add(new MonsterSpawn { Cell = cell, MonsterId = PickMonster(eligible, rng).Id, Elite = hasElite && i < eliteCount });
             }
         }
         return map;
     }
 
+    /// <summary>Elite pack chance by floor; ramps faster once the endless loop begins (>15).</summary>
+    public static float EliteChance(int depth) =>
+        Mathf.Clamp(0.16f + Mathf.Min(0.15f, depth * 0.02f) + Mathf.Min(0.25f, Mathf.Max(0, depth - 15) * 0.015f), 0f, 0.65f);
+
     /// <summary>
     /// Selects the boss for a boss floor: depth 3/15/... = Warden (classic), depth 6/12/... = Butcher,
-    /// depth 9/18/... (multiples of 9) = Overlord.
+    /// depth 9/18/... = Overlord; from depth 21 onward the endless sovereigns rotate
+    /// (21/30/... Ash Sovereign, 24/33/... Frost Sovereign, 27/36/... Void Herald).
     /// </summary>
     public static string PickBoss(int depth)
     {
         string id;
-        if (depth % 9 == 0) id = "overlord";
+        if (depth >= 21 && depth % 3 == 0)
+            id = (depth / 3 - 7) % 3 == 0 ? "ash_sovereign" : (depth / 3 - 7) % 3 == 1 ? "frost_sovereign" : "void_herald";
+        else if (depth % 9 == 0) id = "overlord";
         else if (depth % 6 == 0) id = "butcher";
         else id = "warden";
         return DataRegistry.Monsters.ContainsKey(id) ? id : "warden";
@@ -301,6 +329,7 @@ public static class DungeonGenerator
             if (x == map.StairsCell.X && y == map.StairsCell.Y) continue;
             if (map.BossCell.HasValue && map.BossCell.Value.X == x && map.BossCell.Value.Y == y) continue;
             if (map.ChestCell.HasValue && map.ChestCell.Value.X == x && map.ChestCell.Value.Y == y) continue;
+            if (map.ShrineCell.HasValue && map.ShrineCell.Value.X == x && map.ShrineCell.Value.Y == y) continue;
             if (map.AltarCell.HasValue && map.AltarCell.Value.X == x && map.AltarCell.Value.Y == y) continue;
             if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == x && map.CampfireCell.Value.Y == y) continue;
             if (map.NpcCell.HasValue && map.NpcCell.Value.X == x && map.NpcCell.Value.Y == y) continue;

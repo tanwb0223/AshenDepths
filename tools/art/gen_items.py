@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from artkit import *  # noqa
+import numpy as np
 
 OUTLINE = (14, 10, 22, 255)
 
@@ -19,6 +20,104 @@ BLUE = C("#3a6ad0"); BLUE_L = C("#6a9af0"); BLUE_D = C("#1e3a80")
 PURPLE = C("#8a4ac0"); PURPLE_L = C("#b87ae8"); PURPLE_D = C("#4a2470")
 CLOTH = C("#8a2a2e"); CLOTH_L = C("#bc4448"); CLOTH_D = C("#4c161c")
 BONE = C("#d6cfb6"); BONE_L = C("#f2ecd8"); BONE_D = C("#8e8670")
+
+
+class HiCv:
+    """Native 2x drawing surface for 24x24 item icons -> 48x48 texture.
+
+    Fills/rects/pixels map to 2x blocks (preserving pixel-art fills) while lines,
+    ellipses and outlines are rasterised at 48px so curves/diagonals are smooth and
+    outlines become 1px hairlines; outline() also adds 1px rim shading.
+    """
+    K = 2
+
+    def __init__(self):
+        self.w, self.h = 24, 24
+        self.buf = Canvas(48, 48)
+
+    def put(self, x, y, c):
+        x, y = int(round(x)), int(round(y))
+        for dy in range(2):
+            for dx in range(2):
+                self.buf.put(x * 2 + dx, y * 2 + dy, c)
+
+    def clear_px(self, x, y):
+        for dy in range(2):
+            for dx in range(2):
+                self.buf.clear_px(x * 2 + dx, y * 2 + dy)
+
+    def rect(self, x0, y0, x1, y1, c):
+        x0, y0, x1, y1 = int(round(x0)), int(round(y0)), int(round(x1)), int(round(y1))
+        if x0 > x1:
+            x0, x1 = x1, x0
+        if y0 > y1:
+            y0, y1 = y1, y0
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                self.put(x, y, c)
+
+    def hline(self, x0, x1, y, c):
+        hx0, hx1 = int(round(min(x0, x1) * 2)), int(round(max(x0, x1) * 2)) + 1
+        hy = int(round(y * 2))
+        for yy in (hy, hy + 1):
+            for x in range(hx0, hx1 + 1):
+                self.buf.put(x, yy, c)
+
+    def vline(self, x, y0, y1, c):
+        vx = int(round(x * 2))
+        hy0, hy1 = int(round(min(y0, y1) * 2)), int(round(max(y0, y1) * 2)) + 1
+        for xx in (vx, vx + 1):
+            for y in range(hy0, hy1 + 1):
+                self.buf.put(xx, y, c)
+
+    def rect_outline(self, x0, y0, x1, y1, c):
+        ax, ay, bx, by = int(round(min(x0, x1) * 2)), int(round(min(y0, y1) * 2)), int(round(max(x0, x1) * 2)) + 1, int(round(max(y0, y1) * 2)) + 1
+        for x in range(ax, bx + 1):
+            self.buf.put(x, ay, c); self.buf.put(x, by, c)
+        for y in range(ay, by + 1):
+            self.buf.put(ax, y, c); self.buf.put(bx, y, c)
+
+    def line(self, x0, y0, x1, y1, c, thick=1):
+        ax, ay, bx, by = x0 * 2.0, y0 * 2.0, x1 * 2.0, y1 * 2.0
+        ht = 1 if thick <= 1 else max(2, int(round(thick * 1.6)))
+        dx, dy = bx - ax, by - ay
+        steps = max(1, int(math.ceil(max(abs(dx), abs(dy)) / 0.45)))
+        half = (ht - 1) // 2
+        for i in range(steps + 1):
+            t = i / float(steps)
+            hx = int(round(ax + dx * t)); hy = int(round(ay + dy * t))
+            for oy in range(ht):
+                for ox in range(ht):
+                    self.buf.put(hx - half + ox, hy - half + oy, c)
+
+    def ell(self, cx, cy, rx, ry, c):
+        self.buf.ell(cx * 2, cy * 2, rx * 2, ry * 2, c)
+
+    def ell_outline(self, cx, cy, rx, ry, c):
+        self.buf.ell_outline(cx * 2, cy * 2, rx * 2, ry * 2, c)
+
+    def poly(self, pts, c):
+        self.buf.poly([(x * 2, y * 2) for (x, y) in pts], c)
+
+    def get(self, x, y):
+        return self.buf.get(int(x * 2), int(y * 2))
+
+    def outline(self, color):
+        # 1px rim shading (light top/left, shadow bottom/right) then 1px hairline outline
+        a = self.buf.a
+        op = a[:, :, 3] > 128
+        m = np.ones(a.shape[:2], dtype=np.float32)
+        up = np.zeros_like(op); up[1:, :] = op[:-1, :]
+        dn = np.zeros_like(op); dn[:-1, :] = op[1:, :]
+        lf = np.zeros_like(op); lf[:, 1:] = op[:, :-1]
+        rt = np.zeros_like(op); rt[:, :-1] = op[:, 1:]
+        m[op & ~up] += 0.14
+        m[op & ~lf] += 0.06
+        m[op & ~dn] -= 0.18
+        m[op & ~rt] -= 0.09
+        for ch in range(3):
+            a[:, :, ch] = np.clip(a[:, :, ch].astype(np.float32) * m, 0, 255).astype(np.uint8)
+        self.buf.outline(color)
 
 
 def clear_ell(cv, cx, cy, rx, ry):
@@ -373,6 +472,182 @@ def ic_unknown(cv):
     cv.put(10, 8, GOLD_L)
 
 
+
+# ------------------------------------------------------------ ranged / polearm icons
+
+def ic_bow(cv, long=False):
+    """Curved bow with taut string and a nocked arrow (short bow vs long bow)."""
+    wood = WOOD if not long else C("#7a4a26")
+    wood_l = WOOD_L if not long else C("#a67240")
+    wood_d = WOOD_D
+    string = C("#d8d0c0")
+    # curved limbs: upper + lower arcs around x=7..8 at y=12
+    steps = 22 if long else 17
+    h = 9.6 if long else 7.8
+    for i in range(steps + 1):
+        t = i / float(steps)          # 0 top -> 1 bottom
+        y = 2.5 + t * (19.0 if long else 17.0)
+        u = (t - 0.5) * 2.0           # -1..1
+        x = 7.0 + (1.0 - u * u) * (5.0 if long else 3.8)
+        col = wood_l if i % 3 == 0 else wood
+        cv.put(x, y, col)
+        cv.put(x + 1, y, wood)
+        cv.put(x - 0.4, y, wood_d) if i % 4 == 0 else None
+    # grip wrap in the middle
+    gy = 12.0 if long else 11.0
+    cv.rect(10, gy - 2, 12, gy + 2, LEATHER_D)
+    cv.vline(11, gy - 2, gy + 2, LEATHER_L)
+    cv.put(11, gy - 1, GOLD_L)
+    # taut bowstring from tips to nock
+    top_y, bot_y = 2.5, (21.5 if long else 19.5)
+    cv.line(7.0, top_y, 15.0, gy, string, 1)
+    cv.line(15.0, gy, 7.0, bot_y, string, 1)
+    # nocked arrow (steel point + red fletching)
+    cv.line(8, gy, 21, gy - (1.0 if long else 0.4), WOOD_L, 2)
+    cv.line(9, gy, 20, gy - (1.0 if long else 0.4), WOOD_D, 1)
+    cv.poly([(19, gy - 3), (22, gy - 0.5), (19, gy + 2)], STEEL_L)
+    cv.line(20, gy - 1, 22, gy - 0.5, (255, 255, 255, 255), 1)
+    cv.line(7, gy - 3, 10, gy, (204, 62, 54, 255), 2)
+    cv.line(7, gy + 3, 10, gy, (204, 62, 54, 255), 2)
+    cv.put(6, gy - 3, C("#f0e4d8"))
+    cv.put(6, gy + 3, C("#f0e4d8"))
+    # longbow: ornate gold limb tips
+    if long:
+        for ty in (top_y, bot_y):
+            cv.ell(7.0, ty, 1.4, 1.2, GOLD)
+            cv.put(7, ty - 1, GOLD_L)
+
+
+def ic_javelin(cv):
+    """Light throwing javelin: slim shaft, leaf-shaped head, feathered tail."""
+    H = (4, 19)
+    T = (20, 4)
+    dx, dy = T[0] - H[0], T[1] - H[1]
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    px_, py_ = -uy, ux
+    # shaft
+    cv.line(H[0], H[1], T[0] - ux * 4, T[1] - uy * 4, WOOD, 2)
+    cv.line(H[0], H[1], T[0] - ux * 4, T[1] - uy * 4, WOOD_L, 1)
+    cv.put(int(round(H[0] - ux)), int(round(H[1] - uy)), GOLD_L)
+    # leaf head
+    bx, by = T[0] - ux * 5, T[1] - uy * 5
+    cv.poly([(bx - px_ * 2.4, by - py_ * 2.4), (T[0], T[1]),
+             (bx + px_ * 2.4, by + py_ * 2.4), (bx + ux * 1.2, by + uy * 1.2)], STEEL)
+    cv.line(bx, by, T[0], T[1], STEEL_L, 1)
+    cv.put(int(round(T[0])), int(round(T[1])), (255, 255, 255, 255))
+    # throwing cord / fletching
+    cv.line(H[0] + ux * 2, H[1] + uy * 2, H[0] + ux * 2 - px_ * 3, H[1] + uy * 2 - py_ * 3, C("#d0c4a8"), 1)
+    cv.line(H[0] + ux * 2, H[1] + uy * 2, H[0] + ux * 2 + px_ * 3, H[1] + uy * 2 + py_ * 3, C("#d0c4a8"), 1)
+    cv.put(int(round(H[0] + ux * 3 - px_ * 3)), int(round(H[1] + uy * 3 - py_ * 3)), C("#e85a4a"))
+
+
+def ic_spear(cv):
+    """War spear: long shaft, broad winged spearhead, leather grip & butt spike."""
+    H = (3, 20)
+    T = (20, 3)
+    dx, dy = T[0] - H[0], T[1] - H[1]
+    L = math.hypot(dx, dy)
+    ux, uy = dx / L, dy / L
+    px_, py_ = -uy, ux
+    # shaft
+    cv.line(H[0] + ux * 2, H[1] + uy * 2, T[0] - ux * 5, T[1] - uy * 5, WOOD, 3)
+    cv.line(H[0] + ux * 2, H[1] + uy * 2, T[0] - ux * 5, T[1] - uy * 5, WOOD_L, 1)
+    cv.line(H[0] + ux * 2 + px_ * 1.2, H[1] + uy * 2 + py_ * 1.2, T[0] - ux * 5 + px_ * 1.2, T[1] - uy * 5 + py_ * 1.2, WOOD_D, 1)
+    # leather grip near middle
+    gx, gy = H[0] + ux * 7, H[1] + uy * 7
+    cv.line(gx - ux * 2, gy - uy * 2, gx + ux * 2, gy + uy * 2, LEATHER, 3)
+    cv.put(int(round(gx)), int(round(gy)), GOLD_L)
+    # butt spike
+    cv.line(H[0], H[1], H[0] + ux * 2.5, H[1] + uy * 2.5, IRON_L, 2)
+    # winged spearhead
+    bx, by = T[0] - ux * 6, T[1] - uy * 6
+    cv.poly([(bx - px_ * 3.6, by - py_ * 3.6), (bx + ux * 2.0, by + uy * 2.0),
+             (T[0], T[1]), (bx + px_ * 3.6, by + py_ * 3.6), (bx + ux * 1.0, by + uy * 1.0)], STEEL)
+    cv.line(bx, by, T[0], T[1], STEEL_L, 1)
+    cv.line(bx - px_ * 3.2, by - py_ * 3.2, bx, by, GOLD_L, 1)
+    cv.line(bx + px_ * 3.2, by + py_ * 3.2, bx, by, GOLD_L, 1)
+    cv.put(int(round(T[0])), int(round(T[1])), (255, 255, 255, 255))
+
+
+def ic_glaive(cv):
+    """Crescent glaive: polearm shaft topped with a sweeping crescent blade."""
+    H = (5, 21)
+    T = (14, 3)
+    # shaft
+    cv.line(H[0], H[1], T[0], T[1] + 3, WOOD, 3)
+    cv.line(H[0], H[1], T[0], T[1] + 3, WOOD_L, 1)
+    cv.line(H[0] + 1, H[1], T[0] + 1, T[1] + 3, WOOD_D, 1)
+    # butt cap & grip rings
+    cv.put(H[0], H[1], IRON_L)
+    cv.line(9, 14, 11, 13, LEATHER, 3)
+    cv.line(11, 11, 13, 10, LEATHER, 3)
+    # socket collar
+    cv.rect(12, 7, 16, 9, GOLD)
+    cv.hline(12, 15, 7, GOLD_L)
+    # crescent blade (two curved edges)
+    pts_outer = [(14, 3), (18, 3), (21, 6), (22, 10), (20, 14), (17, 16), (16, 12), (18, 9), (16, 6), (13, 5)]
+    cv.poly(pts_outer, STEEL)
+    pts_inner = [(15, 4), (18, 4), (20, 6), (21, 10), (19, 13), (17, 14), (17, 11), (18, 9), (16, 6), (14, 5)]
+    cv.poly(pts_inner, STEEL_L)
+    # bright cutting edge highlight
+    cv.line(18, 3, 21, 6, (255, 255, 255, 255), 1)
+    cv.line(21, 6, 22, 10, (255, 255, 255, 255), 1)
+    cv.line(22, 10, 20, 14, STEEL_L, 1)
+    cv.put(15, 5, GOLD_L)
+
+
+def ic_shield_wood(cv):
+    """Wooden round/leaf shield with iron rim and boss."""
+    outer = [(5, 4), (18, 4), (19, 11), (17, 16), (12, 21), (7, 16), (5, 11)]
+    cv.poly(outer, WOOD)
+    cv.line(6, 6, 17, 6, WOOD_L, 2)
+    cv.line(7, 7, 7, 15, WOOD_L, 1)
+    cv.line(18, 6, 17, 16, WOOD_D, 2)
+    for y in (9, 13, 17):
+        cv.hline(7, 17, y, WOOD_D)
+    for x0, y0 in ((9, 8), (14, 10), (9, 14), (13, 15)):
+        cv.put(x0, y0, IRON_L)
+    cv.line(5, 4, 19, 4, IRON_L, 1)
+    cv.line(4, 5, 5, 11, IRON, 1)
+    cv.line(19, 5, 18, 11, IRON_D, 1)
+    cv.ell(12, 12, 2.6, 2.6, IRON)
+    cv.put(11, 11, IRON_L)
+
+
+def ic_helm_leather(cv):
+    """Leather cap with stitched brim and brass studs."""
+    cv.ell(12, 11, 6.8, 6.6, LEATHER)
+    cv.rect(6, 11, 18, 16, LEATHER)
+    cv.hline(7, 17, 15, LEATHER_D)
+    cv.ell(11, 9, 3.8, 3.6, LEATHER_L)
+    cv.ell(10, 8, 1.8, 1.6, light(LEATHER_L, 1.2))
+    cv.hline(5, 19, 16, LEATHER_D)
+    cv.hline(6, 18, 17, LEATHER)
+    for x in (7, 10, 14, 17):
+        cv.put(x, 13, GOLD_L)
+        cv.put(x, 14, GOLD_D)
+    cv.vline(12, 5, 10, LEATHER_D)
+
+
+def ic_armor_chain(cv):
+    """Chainmail hauberk with fine ring texture over leather trim."""
+    cv.hline(6, 17, 4, IRON_D)
+    cv.hline(4, 19, 5, IRON)
+    cv.rect(4, 6, 19, 8, IRON_D)
+    cv.rect(7, 8, 16, 19, IRON_D)
+    for y in range(8, 19, 3):
+        for x in range(8, 16, 3):
+            cv.put(x, y, IRON_L)
+            cv.put(x + 1, y + 1, IRON)
+            cv.put(x + 2, y, IRON_D)
+    cv.vline(7, 9, 18, IRON_L)
+    cv.vline(16, 9, 18, IRON_D)
+    cv.hline(6, 17, 8, GOLD)
+    cv.hline(8, 15, 19, LEATHER_D)
+    cv.rect(10, 5, 13, 7, (14, 10, 20, 255))
+    cv.put(11, 6, IRON)
+
 ICONS = [
     ("sword_short", ic_sword_short), ("sword_long", ic_sword_long), ("axe_hand", lambda c: ic_axe(c, False)), ("axe_battle", lambda c: ic_axe(c, True)),
     ("mace", ic_mace), ("dagger", ic_dagger), ("wand", ic_wand), ("greatsword", ic_greatsword),
@@ -380,24 +655,29 @@ ICONS = [
     ("robe", ic_robe), ("gloves", ic_gloves), ("boots", ic_boots), ("belt", ic_belt),
     ("amulet", ic_amulet), ("ring", ic_ring), ("potion_red", lambda c: ic_potion(c)), ("potion_blue", lambda c: ic_potion(c, BLUE, BLUE_L, BLUE_D)),
     ("gold", ic_gold), ("gem", ic_gem), ("skull", ic_skull), ("unknown", ic_unknown),
+    ("bow_short", lambda c: ic_bow(c, False)), ("bow_long", lambda c: ic_bow(c, True)),
+    ("javelin", ic_javelin), ("spear", ic_spear), ("glaive", ic_glaive),
+    ("shield_wood", ic_shield_wood), ("helm_leather", ic_helm_leather), ("armor_chain", ic_armor_chain),
 ]
 
 
 def gen_item_atlas():
-    cols, rows = 4, 6
-    atlas = Canvas(24 * cols, 24 * rows)
+    cols = 4
+    rows = (len(ICONS) + cols - 1) // cols
+    # native 2x atlas: 48x48 cells, drawn 1:1 against 720p screen
+    atlas = Canvas(48 * cols, 48 * rows)
     index = {}
     for i, (name, fn) in enumerate(ICONS):
-        c = Canvas(24, 24)
+        c = HiCv()
         fn(c)
         c.outline(OUTLINE)
-        atlas.blit(c, (i % cols) * 24, (i // cols) * 24)
+        atlas.blit(c.buf, (i % cols) * 48, (i // cols) * 48)
         index[name] = i
     atlas.save("items/items.png")
     import json
     with open(os.path.join(ART, "items", "items.json"), "w", encoding="utf-8") as f:
         json.dump(index, f, indent=2)
-    save_preview(atlas.to_image(), "items.png", 4)
+    save_preview(atlas.to_image(), "items.png", 3)
 
 
 # ------------------------------------------------------------ skill icons

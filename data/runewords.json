@@ -197,6 +197,111 @@
     "lifeLeech": 2
    },
    "specials": []
+  },
+  {
+   "id": "rw_frost",
+   "name": "霜誓",
+   "runes": [
+    "rune_ort",
+    "rune_ral",
+    "rune_sol"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+10 法术强度 · +16% 冰霜伤害 · +8% 抗性穿透 · 命中时 10% 几率释放冰霜新星",
+   "mods": {
+    "spellPower": 10,
+    "coldDmgPct": 16,
+    "penetration": 8
+   },
+   "specials": [
+    {
+     "id": "rw_frost_proc",
+     "name": "霜誓新星",
+     "trigger": "onhit",
+     "chance": 10,
+     "effect": "nova",
+     "damageType": "cold",
+     "base": 16,
+     "perLevel": 2,
+     "radius": 56,
+     "desc": "命中时 10% 几率释放冰霜新星"
+    }
+   ]
+  },
+  {
+   "id": "rw_ember",
+   "name": "余烬",
+   "runes": [
+    "rune_ral",
+    "rune_nef",
+    "rune_ort"
+   ],
+   "slots": [
+    "armor"
+   ],
+   "desc": "护甲：+24 防御 · +20% 火抗 · +40 生命 · +1.0 生命回复 · 受击时 12% 几率释放火焰新星",
+   "mods": {
+    "armor": 24,
+    "resFire": 20,
+    "maxHp": 40,
+    "hpRegen": 1.0
+   },
+   "specials": [
+    {
+     "id": "rw_ember_proc",
+     "name": "余烬新星",
+     "trigger": "onhurt",
+     "chance": 12,
+     "effect": "nova",
+     "damageType": "fire",
+     "base": 16,
+     "perLevel": 2,
+     "radius": 54,
+     "desc": "受击时 12% 几率释放火焰新星"
+    }
+   ]
+  },
+  {
+   "id": "rw_bulwark",
+   "name": "壁垒",
+   "runes": [
+    "rune_sol",
+    "rune_nef",
+    "rune_ral"
+   ],
+   "slots": [
+    "offhand"
+   ],
+   "desc": "副手：+28 防御 · +5% 物理抗性 · +8% 全抗 · +25 生命",
+   "mods": {
+    "armor": 28,
+    "physicalRes": 5,
+    "resAll": 8,
+    "maxHp": 25
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_venom",
+   "name": "毒牙",
+   "runes": [
+    "rune_ral",
+    "rune_tir",
+    "rune_nef"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+18% 毒素伤害 · +6% 攻速 · +2% 生命偷取 · +30 准确",
+   "mods": {
+    "poisonDmgPct": 18,
+    "attackSpeed": 6,
+    "lifeLeech": 2,
+    "attackRating": 30
+   },
+   "specials": []
   }
  ]
 }

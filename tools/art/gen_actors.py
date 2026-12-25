@@ -15,6 +15,31 @@ from artkit import *  # noqa
 
 OUTLINE = (14, 10, 22, 255)
 
+import numpy as _np
+
+
+def edge_shade(cv):
+    """Native-2x rim shading: 1px top/left light edges, bottom/right shadows + sparse woven speckle."""
+    a = cv.a
+    op = a[:, :, 3] > 128
+    m = _np.ones(a.shape[:2], dtype=_np.float32)
+    up = _np.zeros_like(op); up[1:, :] = op[:-1, :]
+    dn = _np.zeros_like(op); dn[:-1, :] = op[1:, :]
+    lf = _np.zeros_like(op); lf[:, 1:] = op[:, :-1]
+    rt = _np.zeros_like(op); rt[:, :-1] = op[:, 1:]
+    m[op & ~up] += 0.16
+    m[op & ~lf] += 0.07
+    m[op & ~dn] -= 0.20
+    m[op & ~rt] -= 0.10
+    interior = op & up & dn & lf & rt
+    yy, xx = _np.indices(op.shape[:2])
+    h = (xx * 7 + yy * 13 + (xx // 3) * 5) % 64
+    m[interior & (h == 0)] = 0.93
+    m[interior & (h == 21)] = 1.06
+    for ch in range(3):
+        a[:, :, ch] = _np.clip(a[:, :, ch].astype(_np.float32) * m, 0, 255).astype(_np.uint8)
+    return cv
+
 BASE_PAL = dict(
     cloth=C("#3d4a66"), cloth_l=C("#5a6d94"), cloth_d=C("#252e45"),
     armor=C("#7a5a38"), armor_l=C("#a67c4c"), armor_d=C("#4b3421"),
@@ -59,7 +84,9 @@ class Pen:
         self.cv.put(self.X(x), self.Y(y), c)
 
     def line(self, x0, y0, x1, y1, c, thick=1):
-        self.cv.line(self.X(x0), self.Y(y0), self.X(x1), self.Y(y1), c, thick=max(1, int(round(thick * self.s))))
+        # 2x native redraw: coordinates scale with s, strokes stay fine (thickness scales slower)
+        tf = 1.0 + (self.s - 1.0) * 0.32
+        self.cv.line(self.X(x0), self.Y(y0), self.X(x1), self.Y(y1), c, thick=max(1, int(round(thick * tf))))
 
     def ell(self, cx, cy, rx, ry, c):
         self.cv.ell(self.X(cx), self.Y(cy), rx * self.s, ry * self.s, c)
@@ -714,40 +741,68 @@ def boss_cfg():
 # ---------------------------------------------------------------- bat
 
 def draw_bat(frame, attack=False):
-    cv = Canvas(24, 24)
-    pal = dict(body=C("#4a3a5e"), body_l=C("#6e5a86"), body_d=C("#2a2038"),
-               wing=C("#3a2c4c"), wing_l=C("#56426e"), eye=C("#ff5a36"))
-    cx, cy = 12, 12
-    # wings
+    """Hi-res (48x48) bat with membrane wings, ribs and shaded body."""
+    cv = Canvas(48, 48)
+    pal = dict(body=C("#4a3a5e"), body_l=C("#746090"), body_hi=C("#9a86b8"), body_d=C("#2a2038"),
+               wing=C("#362a48"), wing_l=C("#5a4678"), wing_d=C("#221a30"),
+               bone=C("#6e5a86"), eye=C("#ff5a36"), eye_l=C("#ffd0b0"), fang=C("#efeadf"))
+    cx, cy = 24, 24
+    # wings (membrane + ribs)
     if not attack:
         up = (frame == 0)
         for sgn in (-1, 1):
             if up:
-                pts = [(cx + sgn * 2, cy - 1), (cx + sgn * 10, cy - 8), (cx + sgn * 9, cy - 2), (cx + sgn * 5, cy + 1)]
+                tip = (cx + sgn * 20, cy - 16)
+                pts = [(cx + sgn * 4, cy - 2), tip, (cx + sgn * 18, cy - 4),
+                       (cx + sgn * 15, cy + 1), (cx + sgn * 10, cy + 2)]
+                cv.poly(pts, pal["wing"])
+                cv.line(cx + sgn * 4, cy - 2, tip[0], tip[1], pal["wing_l"], 2)
+                cv.line(cx + sgn * 4, cy - 1, tip[0], tip[1] + 1, pal["wing_d"], 1)
+                cv.line(cx + sgn * 12, cy - 4, cx + sgn * 18, cy - 2, pal["bone"], 1)
+                cv.line(cx + sgn * 10, cy + 1, cx + sgn * 14, cy - 3, pal["wing_d"], 1)
+                cv.put(cx + sgn * 11, cy - 8, pal["wing_l"])
+                cv.put(cx + sgn * 9, cy - 11, pal["wing_l"])
             else:
-                pts = [(cx + sgn * 2, cy), (cx + sgn * 10, cy + 4), (cx + sgn * 8, cy + 7), (cx + sgn * 4, cy + 3)]
-            cv.poly(pts, pal["wing"])
-            if up:
-                cv.line(cx + sgn * 2, cy - 1, cx + sgn * 10, cy - 8, pal["wing_l"], 1)
-            else:
-                cv.line(cx + sgn * 2, cy, cx + sgn * 10, cy + 4, pal["wing_l"], 1)
+                tip = (cx + sgn * 20, cy + 8)
+                pts = [(cx + sgn * 4, cy), tip, (cx + sgn * 16, cy + 14),
+                       (cx + sgn * 11, cy + 12), (cx + sgn * 8, cy + 6)]
+                cv.poly(pts, pal["wing"])
+                cv.line(cx + sgn * 4, cy, tip[0], tip[1], pal["wing_l"], 2)
+                cv.line(cx + sgn * 4, cy + 1, tip[0], tip[1] + 1, pal["wing_d"], 1)
+                cv.line(cx + sgn * 12, cy + 6, cx + sgn * 17, cy + 12, pal["bone"], 1)
+                cv.line(cx + sgn * 9, cy + 6, cx + sgn * 12, cy + 10, pal["wing_d"], 1)
     else:
         for sgn in (-1, 1):
-            pts = [(cx + sgn * 2, cy - 1), (cx + sgn * 11, cy - 4), (cx + sgn * 10, cy + 2), (cx + sgn * 4, cy + 2)]
+            tip = (cx + sgn * 22, cy - 8)
+            pts = [(cx + sgn * 4, cy - 2), tip, (cx + sgn * 20, cy + 4),
+                   (cx + sgn * 12, cy + 5), (cx + sgn * 7, cy + 2)]
             cv.poly(pts, pal["wing"])
-            cv.line(cx + sgn * 2, cy - 1, cx + sgn * 11, cy - 4, pal["wing_l"], 1)
-    # body
-    cv.ell(cx, cy, 3.2, 3.6, pal["body"])
-    cv.ell(cx - 0.8, cy - 0.8, 1.8, 2.0, pal["body_l"])
+            cv.line(cx + sgn * 4, cy - 2, tip[0], tip[1], pal["wing_l"], 2)
+            cv.line(cx + sgn * 4, cy - 1, tip[0], tip[1] + 1, pal["wing_d"], 1)
+            cv.line(cx + sgn * 7, cy - 1, cx + sgn * 19, cy - 5, pal["bone"], 1)
+            cv.line(pts[2][0], pts[2][1], cx + sgn * 14, cy + 2, pal["wing_d"], 1)
+    # body: layered ellipses for round shading
+    cv.ell(cx, cy, 8.2, 8.8, pal["body_d"])
+    cv.ell(cx, cy, 7.2, 7.8, pal["body"])
+    cv.ell(cx - 1.2, cy - 1.4, 5.2, 5.6, pal["body_l"])
+    cv.ell(cx - 2.0, cy - 2.4, 2.8, 3.0, pal["body_hi"])
     # ears
-    cv.put(cx - 2, cy - 4, pal["body"]); cv.put(cx - 1, cy - 5, pal["body"])
-    cv.put(cx + 2, cy - 4, pal["body"]); cv.put(cx + 1, cy - 5, pal["body"])
+    for sgn in (-1, 1):
+        cv.poly([(cx + sgn * 4, cy - 5), (cx + sgn * 8, cy - 12), (cx + sgn * 8, cy - 4)], pal["body_d"])
+        cv.line(cx + sgn * 5, cy - 6, cx + sgn * 7, cy - 10, pal["body_l"], 1)
     # eyes
-    cv.put(cx - 1, cy - 1, pal["eye"]); cv.put(cx + 1, cy - 1, pal["eye"])
-    if attack:
-        cv.put(cx, cy + 1, (255, 255, 255, 255)); cv.put(cx, cy + 2, (255, 255, 255, 255))
+    for sgn in (-1, 1):
+        ex = cx + sgn * 3
+        cv.rect(ex - 1, cy - 2, ex + 1, cy, pal["eye"])
+        cv.put(ex, cy - 1, pal["eye_l"])
     # fangs
-    cv.put(cx - 1, cy + 2, (230, 225, 210, 255)); cv.put(cx + 1, cy + 2, (230, 225, 210, 255))
+    if attack:
+        cv.put(cx - 1, cy + 3, pal["fang"]); cv.put(cx + 1, cy + 3, pal["fang"])
+        cv.put(cx - 1, cy + 4, pal["fang"]); cv.put(cx + 1, cy + 4, pal["fang"])
+        cv.put(cx, cy + 4, (255, 255, 255, 255))
+    else:
+        cv.put(cx - 2, cy + 4, pal["fang"]); cv.put(cx + 2, cy + 4, pal["fang"])
+    edge_shade(cv)
     cv.outline((14, 10, 22, 255))
     return cv
 
@@ -763,11 +818,13 @@ def build_sheet(cfg, cell=32, cx=None, feet=None, rows=3, walk_frames=4, attack_
         for f in range(walk_frames):
             cv = Canvas(cell, cell)
             draw_humanoid(cv, cx, feet, cfg, dirn, "walk", f)
+            edge_shade(cv)
             cv.outline(cfg.get("outline", OUTLINE))
             frames.append(cv)
         for f in range(attack_frames):
             cv = Canvas(cell, cell)
             draw_humanoid(cv, cx, feet, cfg, dirn, "attack", f)
+            edge_shade(cv)
             cv.outline(cfg.get("outline", OUTLINE))
             frames.append(cv)
     return sheet(frames, cols, rows, cell, cell)
@@ -775,25 +832,28 @@ def build_sheet(cfg, cell=32, cx=None, feet=None, rows=3, walk_frames=4, attack_
 
 def main():
     actors = {}
+    # Each actor is redrawn natively at 2x texture resolution (64px cells); the json cell stays
+    # logical (32 / 48 / 64) and the game draws the sheet at 0.5 scale.
     specs = [
-        ("hero", hero_cfg(), 32, 16, 30, 3),
-        ("skeleton", skeleton_cfg(False), 32, 16, 30, 3),
-        ("archer", skeleton_cfg(True), 32, 16, 30, 3),
-        ("ghoul", ghoul_cfg(), 32, 16, 30, 3),
-        ("shaman", shaman_cfg(), 32, 16, 30, 3),
-        ("golem", golem_cfg(), 48, 24, 45, 3),
-        ("boss", boss_cfg(), 64, 32, 62, 3),
+        ("hero", hero_cfg(), 32, 64, 32, 60, 3),
+        ("skeleton", skeleton_cfg(False), 32, 64, 32, 60, 3),
+        ("archer", skeleton_cfg(True), 32, 64, 32, 60, 3),
+        ("ghoul", ghoul_cfg(), 32, 64, 32, 60, 3),
+        ("shaman", shaman_cfg(), 32, 64, 32, 60, 3),
+        ("golem", golem_cfg(), 48, 96, 48, 90, 3),
+        ("boss", boss_cfg(), 64, 128, 64, 124, 3),
     ]
     previews = []
-    for name, cfg, cell, cx, feet, rows in specs:
-        sh = build_sheet(cfg, cell, cx, feet, rows)
+    for name, cfg, cell, hi, cx, feet, rows in specs:
+        cfg["s"] = 2.0
+        sh = build_sheet(cfg, hi, cx, feet, rows)
         sh.save(f"actors/{name}.png")
         actors[name] = dict(cell=cell, cols=7, rows=rows, walk=[0, 1, 2, 3], attack=[4, 5, 6], dirs=["down", "up", "side"])
         previews.append((name, sh))
 
-    # bat: single row, 4 cols (walk 0-1, attack 2-3)
+    # bat: single row, 4 cols, native 48px cells (json cell stays logical 24)
     bat_frames = [draw_bat(0), draw_bat(1), draw_bat(0, True), draw_bat(1, True)]
-    bat_sheet = sheet(bat_frames, 4, 1, 24, 24)
+    bat_sheet = sheet(bat_frames, 4, 1, 48, 48)
     bat_sheet.save("actors/bat.png")
     actors["bat"] = dict(cell=24, cols=4, rows=1, walk=[0, 1], attack=[2, 3], dirs=["side"])
     previews.append(("bat", bat_sheet))

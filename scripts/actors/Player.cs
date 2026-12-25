@@ -76,7 +76,7 @@ public partial class Player : Node2D
         // does not silently break casting beyond index 3.
         _skillCd = new float[Math.Max(1, DataRegistry.Skills.Count)];
         _meta = DataRegistry.Actors["hero"];
-        _cell = _meta.Cell;
+        _cell = HeroSprite.TexCell;
         _sheet = HeroSprite.Get(Data);
 
         _shadow = new Sprite2D { Texture = UiKit.Tex("fx/shadow.png") };
@@ -87,7 +87,9 @@ public partial class Player : Node2D
             Texture = _sheet,
             RegionEnabled = true,
             RegionRect = new Rect2(0, 0, _cell, _cell),
-            Offset = new Vector2(0, -(_cell / 2 - 2)),
+            // 2x upscaled sheet drawn at half logical scale (offset kept at -(logicalCell/2 - 2) = -14)
+            Offset = new Vector2(0, -(HeroSprite.Cell / 2f - 2f) * 2f),
+            Scale = Vector2.One * 0.5f,
         };
         _flashMat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flash.gdshader") };
         _sprite.Material = _flashMat;
@@ -164,6 +166,7 @@ public partial class Player : Node2D
         _attackCd = Mathf.Max(0f, _attackCd - dt);
         for (int i = 0; i < _skillCd.Length; i++) _skillCd[i] = Mathf.Max(0f, _skillCd[i] - dt);
         _potionCd = Mathf.Max(0f, _potionCd - dt);
+        TryAutoPotion();
         _invulnTimer = Mathf.Max(0f, _invulnTimer - dt);
         if (_frenzyTime > 0f)
         {
@@ -528,7 +531,7 @@ public partial class Player : Node2D
             foreach (var e in Level.EnemiesInArc(Position, dir, 44f, 100f)) targets.Add(e);
         }
         foreach (var e in targets) ApplyPlayerDamage(e, dmg, isSkill: false);
-        Level.SpawnFx("fx/slash.png", Position + dir * 16f + new Vector2(0, -10), 4, 4, 20f, dir.Angle(), 0.9f);
+        Level.SpawnFx("fx/slash.png", Position + dir * 16f + new Vector2(0, -10), 4, 4, 20f, dir.Angle(), 0.45f);
     }
 
     private float RollWeapon() => Level.Rng.Range(Stats.WeaponMin, Stats.WeaponMax);
@@ -673,6 +676,12 @@ public partial class Player : Node2D
         StopPath();
         AttackTarget = null;
         Interact = null;
+        if (def.Kind == "active" || def.Kind == "summon")
+        {
+            Color castCol = Combat.TypeColor(Combat.ParseType(def.DamageType));
+            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.16f,
+                new Color(castCol.R, castCol.G, castCol.B, 0.85f), loop: true, fadeOut: 0.22f, endScale: 0.52f);
+        }
 
         if (def.Effect == "whirlwind")
         {
@@ -681,7 +690,7 @@ public partial class Player : Node2D
             _whirlDef = def;
             _whirlLvl = lvl;
             if (_whirlFx != null && IsInstanceValid(_whirlFx)) _whirlFx.QueueFree();
-            _whirlFx = Level.SpawnFx("fx/whirlwind.png", Position + new Vector2(0, -10), 6, 6, 13f, 0f, 1f, loop: true);
+            _whirlFx = Level.SpawnFx("fx/whirlwind.png", Position + new Vector2(0, -10), 6, 6, 13f, 0f, 0.5f, loop: true);
             AudioManager.I?.PlaySfx(string.IsNullOrEmpty(def.Sfx) ? "whirlwind" : def.Sfx, -3f);
             return;
         }
@@ -797,9 +806,8 @@ public partial class Player : Node2D
                 if (e == null || !IsInstanceValid(e) || e.Dead) continue;
                 ApplyPlayerDamage(e, info, true, allowProc: false);
             }
+            Level.SpawnNovaFx(dtype, Position + new Vector2(0, -6), radius);
             Color col = Combat.TypeColor(dtype);
-            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, col, loop: true, fadeOut: 0.32f, endScale: radius / 36f);
-            Level.SpawnParticles(Position + new Vector2(0, -8), 14, col, 40f, 130f, 0.4f, 2f, 20f);
             Level.FloatingText(Position + new Vector2(0, -44), sp.Name ?? "特效", col, 12);
             AudioManager.I?.PlaySfx("explosion", -11f, 0.1f);
         }
@@ -826,7 +834,10 @@ public partial class Player : Node2D
                 if (def.Knockback > 0f) e.Knockback(def.Knockback, e.Position - Position);
             }
         }
-        Level.SpawnFx("fx/cleave.png", Position + aim * 12f + new Vector2(0, -10), 4, 4, 16f, aim.Angle(), 1f);
+        Color arcTint = type == DamageType.Physical ? Colors.White : Combat.TypeColor(type).Lerp(Colors.White, 0.25f);
+        Level.SpawnFx("fx/cleave.png", Position + aim * 12f + new Vector2(0, -10), 4, 4, 16f, aim.Angle(), 0.5f, arcTint);
+        if (type != DamageType.Physical)
+            Level.SpawnParticles(Position + aim * 24f + new Vector2(0, -10), 6, Combat.TypeColor(type), 20f, 80f, 0.35f, 2f, 30f, aim, 1.4f);
         PlaySkillSfx(def);
     }
 
@@ -873,7 +884,10 @@ public partial class Player : Node2D
             if (def.DefenseZero)
                 _berserkTime = def.Duration > 0f ? def.Duration : 3f;
         }
-        Level.SpawnFx("fx/slash.png", Position + aim * 16f + new Vector2(0, -10), 4, 4, 20f, aim.Angle(), 0.9f);
+        Color strikeTint = type == DamageType.Physical ? Colors.White : Combat.TypeColor(type).Lerp(Colors.White, 0.25f);
+        Level.SpawnFx("fx/slash.png", Position + aim * 16f + new Vector2(0, -10), 4, 4, 20f, aim.Angle(), 0.45f, strikeTint);
+        if (type != DamageType.Physical)
+            Level.SpawnParticles(Position + aim * 22f + new Vector2(0, -10), 5, Combat.TypeColor(type), 20f, 70f, 0.32f, 2f, 30f, aim, 1.2f);
         PlaySkillSfx(def, -6f);
     }
 
@@ -899,7 +913,8 @@ public partial class Player : Node2D
                 if (def.Knockback > 0f) e.Knockback(def.Knockback, e.Position - Position);
             }
         }
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, new Color("#e0a050"), loop: true, fadeOut: 0.35f, endScale: radius / 40f);
+        Level.SpawnNovaFx(DamageType.Physical, Position + new Vector2(0, -6), radius);
+        Level.SpawnFx("fx/dust.png", Position + new Vector2(0, 2), 5, 5, 18f, 0f, Mathf.Clamp(radius / 60f, 0.35f, 1.2f));
         Level.SpawnParticles(Position + new Vector2(0, -6), 12, new Color("#c8a070"), 30f, 110f, 0.45f, 2f, 200f);
         Level.Shake(2.5f, 0.2f);
         PlaySkillSfx(def, -3f);
@@ -912,22 +927,24 @@ public partial class Player : Node2D
         float spreadRad = Mathf.DegToRad(def.Spread);
         string sprite;
         int cols, frames, fps;
-        if (!string.IsNullOrEmpty(def.Sprite))
+        if (!string.IsNullOrEmpty(def.Sprite) && def.Sprite != "fx/bolt.png")
         {
             sprite = def.Sprite;
             cols = 2; frames = 2; fps = 10;
         }
         else if (def.Scale == "weapon")
         {
-            sprite = "fx/arrow.png"; cols = 1; frames = 1; fps = 1;
-        }
-        else if (type == DamageType.Fire)
-        {
-            sprite = "fx/fireball.png"; cols = 2; frames = 2; fps = 10;
+            // element-infused arrows (fire/cold/poison/magic) get their own orb, physical uses arrows
+            sprite = type == DamageType.Physical ? "fx/arrow.png" : Combat.ShotFx(type);
+            cols = type == DamageType.Physical ? 1 : 2;
+            frames = type == DamageType.Physical ? 1 : 2;
+            fps = type == DamageType.Physical ? 1 : 10;
         }
         else
         {
-            sprite = "fx/bolt.png"; cols = 2; frames = 2; fps = 10;
+            // element-specific orb (ice shard / spark / toxic / arcane / fireball)
+            sprite = Combat.ShotFx(type);
+            cols = 2; frames = 2; fps = 10;
         }
         float explodeR = def.Pierce ? 0f : (def.Radius > 0f ? def.Radius : 0f);
         if (def.Scale == "weapon")
@@ -965,8 +982,9 @@ public partial class Player : Node2D
         float range = def.Range > 0f ? def.Range : 220f;
         float life = Mathf.Clamp(range / speed, 0.05f, 1.5f);
         var dmg = CalcSkillDamage(def, lvl, type);
+        string beamSprite = !string.IsNullOrEmpty(def.Sprite) && def.Sprite != "fx/bolt.png" ? def.Sprite : Combat.ShotFx(type);
         var pr = Level.SpawnProjectile(Position + new Vector2(0, -10) + aim * 12f, aim * speed, true, dmg.Amount, type,
-            dmg.IsCrit, 0f, def.Radius > 0f ? def.Radius : 10f, string.IsNullOrEmpty(def.Sprite) ? "fx/bolt.png" : def.Sprite, 2, 2, 10f, life);
+            dmg.IsCrit, 0f, def.Radius > 0f ? def.Radius : 10f, beamSprite, 2, 2, 10f, life);
         if (pr != null)
         {
             pr.Pierce = true;
@@ -989,9 +1007,7 @@ public partial class Player : Node2D
                 if (def.Stun > 0f) e.ApplyStun(def.Stun);
             }
         }
-        Color col = Combat.TypeColor(type);
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, col, loop: true, fadeOut: 0.3f, endScale: radius / 36f);
-        Level.SpawnParticles(Position + new Vector2(0, -8), 16, col, 40f, 140f, 0.4f, 2f, 30f);
+        Level.SpawnNovaFx(type, Position + new Vector2(0, -6), radius);
         Level.Shake(2f, 0.16f);
         PlaySkillSfx(def, -4f);
     }
@@ -1027,12 +1043,11 @@ public partial class Player : Node2D
             Vector2 cand = Position + aim * t;
             if (!Level.Map.IsBlockedAt(cand, 8f)) { dest = cand; break; }
         }
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#9a8aff"), loop: true, fadeOut: 0.25f, endScale: 1.5f);
+        Level.SpawnNovaFx(DamageType.Magic, Position + new Vector2(0, -8), 26f);
         Position = dest;
         Facing = aim;
         StopPath();
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#9a8aff"), loop: true, fadeOut: 0.3f, endScale: 1.7f);
-        Level.SpawnParticles(Position + new Vector2(0, -8), 8, new Color("#b090ff"), 20f, 70f, 0.4f, 2f, -20f);
+        Level.SpawnNovaFx(DamageType.Magic, Position + new Vector2(0, -8), 30f);
         PlaySkillSfx(def, -5f);
     }
 
@@ -1049,7 +1064,7 @@ public partial class Player : Node2D
                 e.ApplyWeaken(def.Duration > 0f ? def.Duration : 6f, Mathf.Min(60f, def.WeakenPct * synergy));
             if (def.Stun > 0f) e.ApplyStun(def.Stun);
         }
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -6), 1, 1, 1f, 0f, radius / 70f, new Color("#ffb040"), loop: true, fadeOut: 0.35f, endScale: radius / 38f);
+        Level.SpawnNovaFx(DamageType.Physical, Position + new Vector2(0, -6), radius);
         Level.Shake(2f, 0.15f);
         PlaySkillSfx(def, -3f);
     }
@@ -1058,8 +1073,8 @@ public partial class Player : Node2D
     {
         var dmg = CalcSkillDamage(def, lvl, type);
         Level.SpawnSummon(this, def, dmg.Amount, type, Stats.Penetration);
-        Color col = string.IsNullOrEmpty(def.SummonKind) || def.SummonKind == "turret" ? new Color("#ff9a3c") : new Color("#e8d070");
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.6f, col, loop: true, fadeOut: 0.35f, endScale: 1.8f);
+        DamageType summonFx = string.IsNullOrEmpty(def.SummonKind) || def.SummonKind == "turret" ? DamageType.Fire : DamageType.Magic;
+        Level.SpawnNovaFx(summonFx, Position + new Vector2(0, -8), 30f);
         PlaySkillSfx(def, -4f);
     }
 
@@ -1078,7 +1093,7 @@ public partial class Player : Node2D
         StopPath();
         AttackTarget = null;
         Interact = null;
-        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.45f, new Color("#7ad7ff"), loop: true, fadeOut: 0.3f, endScale: 1.6f);
+        Level.SpawnNovaFx(DamageType.Cold, Position + new Vector2(0, -8), 26f);
         PlaySkillSfx(def, -4f);
     }
 
@@ -1159,6 +1174,15 @@ public partial class Player : Node2D
         return false;
     }
 
+    /// <summary>QoL: automatically drinks a potion when HP falls to 30% or below (toggle in Settings).</summary>
+    public bool TryAutoPotion()
+    {
+        if (!GameSettings.AutoPotion || _potionCd > 0f || Dead || Data == null || Data.Potions <= 0 || MaxHp <= 0f || Hp <= 0f) return false;
+        if (Hp / MaxHp > 0.30f) return false;
+        DrinkPotion();
+        return true;
+    }
+
     public void DrinkPotion()
     {
         if (Dead || _potionCd > 0f) return;
@@ -1224,9 +1248,12 @@ public partial class Player : Node2D
         }
         AudioManager.I?.PlaySfx("hurt", -5f, 0.08f);
         TriggerSpecialProcs("onhurt");
-        Level.FloatingText(Position + new Vector2(0, -32), $"-{Mathf.RoundToInt(final)}", new Color("#ff5a4a"), 12);
-        Level.Blood(Position + new Vector2(0, -12), new Color("#c22b2b"), 5);
-        Level.Shake(2.5f, 0.15f);
+        bool heavy = final >= Mathf.Max(8f, MaxHp * 0.12f);
+        Level.FloatingText(Position + new Vector2(0, -32), $"-{Mathf.RoundToInt(final)}", heavy ? new Color("#ff9a3c") : new Color("#ff5a4a"), 12, heavy);
+        Level.Blood(Position + new Vector2(0, -12), new Color("#c22b2b"), heavy ? 9 : 5);
+        Level.Shake(heavy ? 4f : 2.5f, heavy ? 0.22f : 0.15f);
+        if (heavy)
+            Level.SpawnFx("fx/hit.png", Position + new Vector2(0, -12), 4, 4, 20f, 0f, 0.5f, new Color("#ff7a4a"));
         if (Hp <= 0f)
         {
             Hp = 0f;
@@ -1336,7 +1363,7 @@ public partial class Player : Node2D
             Data.SkillPoints += 1;
             RecalcStats(full: true);
             AudioManager.I?.PlaySfx("levelup", -2f);
-            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.5f, UiKit.Gold, loop: true, fadeOut: 0.7f, endScale: 2.6f);
+            Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.25f, UiKit.Gold, loop: true, fadeOut: 0.7f, endScale: 1.3f);
             Level.FloatingText(Position + new Vector2(0, -42), "升级！", UiKit.Gold, 24);
             Game.I.Notify($"等级提升至 {Data.Level} 级！获得 5 点属性点与 1 点技能点。", UiKit.Gold);
             Story.OnLevelUp(Data.Level);

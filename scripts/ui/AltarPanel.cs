@@ -115,7 +115,7 @@ public partial class AltarPanel : Control
                 player.Mp = player.MaxMp;
                 player.ClearStatuses();
                 AudioManager.I?.PlaySfx("levelup", -8f, 0.05f);
-                level.SpawnFx("fx/ring.png", player.Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.5f, new Color("#7ae06a"), loop: true, fadeOut: 0.6f, endScale: 2.2f);
+                level.SpawnFx("fx/ring.png", player.Position + new Vector2(0, -10), 1, 1, 1f, 0f, 0.25f, new Color("#7ae06a"), loop: true, fadeOut: 0.6f, endScale: 1.1f);
                 level.SpawnParticles(player.Position + new Vector2(0, -12), 12, new Color("#7ae06a"), 20f, 70f, 0.7f, 2f, -50f);
                 level.FloatingText(player.Position + new Vector2(0, -36), "完全恢复", UiKit.Green, 12);
                 Game.I.Notify("祭坛的余火治愈了你。", UiKit.Green);
@@ -123,7 +123,7 @@ public partial class AltarPanel : Control
             }
             case 1:
             {
-                if (data.Potions >= 9)
+                if (data.Potions >= SaveData.MaxPotions)
                 {
                     Game.I.Notify("药水已达上限。", UiKit.Muted);
                     return;
@@ -169,7 +169,7 @@ public partial class AltarPanel : Control
                 AudioManager.I?.PlaySfx("chest_open", -6f);
                 Game.I.Notify($"祭坛赐予：{item.DisplayName}（{item.BaseName}）", item.RarityColor);
                 if (level != null && IsInstanceValid(level))
-                    level.SpawnFx("fx/ring.png", player.Position + new Vector2(0, -30), 1, 1, 1f, 0f, 0.4f, item.RarityColor, loop: true, fadeOut: 0.6f, endScale: 1.8f);
+                    level.SpawnFx("fx/ring.png", player.Position + new Vector2(0, -30), 1, 1, 1f, 0f, 0.2f, item.RarityColor, loop: true, fadeOut: 0.6f, endScale: 0.9f);
                 break;
             }
         }

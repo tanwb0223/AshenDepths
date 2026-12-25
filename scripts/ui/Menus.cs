@@ -199,7 +199,7 @@ public partial class MainMenu : Control
             DrawClassSelect();
             return;
         }
-        DrawTexture(UiKit.Tex("ui/title_bg.png"), Vector2.Zero);
+        DrawTextureRect(UiKit.Tex("ui/title_bg.png"), new Rect2(0, 0, 640, 360), false);
         foreach (var e in _embers)
         {
             float a = 0.45f + 0.4f * Mathf.Sin(_t * 3f + e.Phase);
@@ -221,7 +221,7 @@ public partial class MainMenu : Control
         {
             DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.72f));
             var box = new Rect2(160, 132, 320, 116);
-            DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), box);
+            UiKit.DrawBox(this, "ui/panel_dark.png", box, 8);
             UiKit.DrawText(this, "已有存档", 320, 146, UiKit.Gold, 16, outline: true, align: 1);
             UiKit.DrawText(this, "开始新的旅程将覆盖当前存档进度，确定继续吗？", 320, 172, UiKit.TextCol, 12, false, 1);
         }
@@ -236,7 +236,7 @@ public partial class MainMenu : Control
         {
             var cls = classes[i];
             var card = new Rect2(30 + i * 200, 48, 180, 284);
-            DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), card);
+            UiKit.DrawBox(this, "ui/panel_dark.png", card, 8);
             Color accent = i == 0 ? new Color("#e06a4a") : i == 1 ? new Color("#7ad7ff") : new Color("#9ae05a");
             DrawRect(new Rect2(card.Position.X + 8, card.Position.Y + 1, card.Size.X - 16, 2), new Color(accent.R, accent.G, accent.B, 0.85f));
             float cx = card.Position.X + card.Size.X / 2f;
@@ -369,7 +369,7 @@ public partial class VictoryScreen : Control
         UiKit.DrawText(this, "封印松动了一角——不是裂开，而是被重新点燃。", 320, 110, UiKit.Muted, 12, outline: true, align: 1);
 
         var rect = new Rect2(210, 134, 220, 88);
-        DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        UiKit.DrawBox(this, "ui/panel_dark.png", rect, 8);
         int mins = (int)(d.PlayTime / 60f);
         int secs = (int)(d.PlayTime % 60f);
         UiKit.DrawText(this, $"到达深度    第 {d.Depth} 层", 320, 144, UiKit.TextCol, 12, false, 1);
@@ -418,7 +418,7 @@ public partial class EndingScreen : Control
         UiKit.DrawText(this, epilogue, 320, 122, new Color("#d8d4c8"), 12, outline: true, align: 1);
 
         var rect = new Rect2(190, 146, 260, 92);
-        DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), rect);
+        UiKit.DrawBox(this, "ui/panel_dark.png", rect, 8);
         int mins = (int)(d.PlayTime / 60f);
         int secs = (int)(d.PlayTime % 60f);
         UiKit.DrawText(this, $"到达深度    第 {d.Depth} 层", 320, 156, UiKit.TextCol, 12, false, 1);

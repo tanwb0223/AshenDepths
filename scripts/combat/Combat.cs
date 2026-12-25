@@ -112,6 +112,28 @@ public static class Combat
         _ => "物理",
     };
 
+    /// <summary>Expanding AoE burst sheet (6 frames, 48x48 cells) matching the damage type.</summary>
+    public static string NovaFx(DamageType t) => t switch
+    {
+        DamageType.Cold => "fx/frost_nova.png",
+        DamageType.Lightning => "fx/lightning.png",
+        DamageType.Poison => "fx/poison_cloud.png",
+        DamageType.Magic => "fx/arcane_nova.png",
+        DamageType.Physical => "fx/shockwave.png",
+        _ => "fx/explosion.png", // Fire
+    };
+
+    /// <summary>Projectile sheet (2 frames, 16x16 cells) for non-weapon elemental shots.</summary>
+    public static string ShotFx(DamageType t) => t switch
+    {
+        DamageType.Fire => "fx/fireball.png",
+        DamageType.Cold => "fx/ice_shard.png",
+        DamageType.Lightning => "fx/spark_orb.png",
+        DamageType.Poison => "fx/toxic_orb.png",
+        DamageType.Magic => "fx/arcane_orb.png",
+        _ => "fx/bolt.png",
+    };
+
     /// <summary>暗黑2 命中率公式：2*AR/(AR+Def) * alvl/(alvl+dlvl)，限制在 5%~95%。</summary>
     public static float HitChance(float attackRating, float defense, int attackerLevel, int defenderLevel)
     {

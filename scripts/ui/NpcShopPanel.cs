@@ -58,7 +58,7 @@ public partial class NpcShopPanel : Control
         var data = Game.I.Data;
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.45f));
         PanelKit.DrawWindow(this, Win, _shop.Name ?? "货摊");
-        UiKit.DrawText(this, $"金币 {data.Gold}  背包 {data.Inventory.Count}/{SaveData.InventorySize}  药水 {data.Potions}/9", Win.Position.X + 12, 82, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"金币 {data.Gold}  背包 {data.Inventory.Count}/{SaveData.InventorySize}  药水 {data.Potions}/{SaveData.MaxPotions}", Win.Position.X + 12, 82, UiKit.Gold, 12);
 
         for (int i = 0; i < _shop.Items.Count; i++)
         {
@@ -78,7 +78,7 @@ public partial class NpcShopPanel : Control
         // refresh button
         int refreshCost = _shop.RefreshCost > 0 ? _shop.RefreshCost : 25;
         var rr = RefreshRect;
-        DrawStyleBox(UiKit.Style(_hoverRefresh ? "ui/button_hover.png" : "ui/button.png", 8, 4), rr);
+        UiKit.DrawBox(this, _hoverRefresh ? "ui/button_hover.png" : "ui/button.png", rr, 8);
         UiKit.DrawText(this, $"刷新 {refreshCost}金", rr.Position.X + rr.Size.X / 2f, rr.Position.Y + 4, _hoverRefresh ? new Color("#fff2c0") : new Color("#e8e0cc"), 12, false, 1);
 
         UiKit.DrawText(this, "点击购买 · Esc 关闭", 320, Win.End.Y - 16, UiKit.Muted, 12, false, 1);
@@ -97,7 +97,7 @@ public partial class NpcShopPanel : Control
         switch (it.Kind)
         {
             case "potion":
-                if (data.Potions >= 9) { Game.I.Notify("药水已满", UiKit.Red); AudioManager.I?.PlaySfx("error", -8f); return; }
+                if (data.Potions >= SaveData.MaxPotions) { Game.I.Notify("药水已满", UiKit.Red); AudioManager.I?.PlaySfx("error", -8f); return; }
                 data.Gold -= it.Price;
                 data.Potions++;
                 Game.I.Notify($"购买：{it.Name}（-{it.Price} 金）", UiKit.Gold);

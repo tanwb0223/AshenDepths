@@ -19,6 +19,7 @@ public partial class Level : Node2D
     public Stairs Stairs;
     public Altar Altar;
     public Campfire Campfire;
+    public Shrine Shrine;
     public readonly List<Npc> Npcs = new();
     public bool BossDefeated;
     public readonly List<Enemy> Enemies = new();
@@ -43,7 +44,7 @@ public partial class Level : Node2D
     private struct Particle { public Vector2 Pos, Vel; public float Life, MaxLife, Size, Gravity, Drag; public Color Color; }
     private readonly List<Particle> _particles = new();
 
-    private class FloatText { public Vector2 Pos; public string Text; public Color Color; public float Life, MaxLife, Vy, Drift; public int Size; }
+    private class FloatText { public Vector2 Pos; public string Text; public Color Color; public float Life, MaxLife, Vy, Drift, Age; public int Size; }
     private readonly List<FloatText> _texts = new();
 
     private bool _holdMove;
@@ -102,11 +103,13 @@ public partial class Level : Node2D
 
     private static TileSet MakeTileSet(string texPath, int cols, int rows)
     {
-        var ts = new TileSet { TileSize = new Vector2I(Tile, Tile) };
+        // native 2x tile atlas (64px cells); layers are drawn at half logical scale (see BuildTiles)
+        int cell = Tile * 2;
+        var ts = new TileSet { TileSize = new Vector2I(cell, cell) };
         var src = new TileSetAtlasSource
         {
             Texture = UiKit.Tex(texPath),
-            TextureRegionSize = new Vector2I(Tile, Tile),
+            TextureRegionSize = new Vector2I(cell, cell),
         };
         for (int y = 0; y < rows; y++)
             for (int x = 0; x < cols; x++)
@@ -117,11 +120,11 @@ public partial class Level : Node2D
 
     private void BuildTiles()
     {
-        _floorLayer = new TileMapLayer { Name = "Floor", TileSet = MakeTileSet("tiles/floor.png", 4, 2), ZIndex = -20 };
+        _floorLayer = new TileMapLayer { Name = "Floor", TileSet = MakeTileSet("tiles/floor.png", 4, 2), ZIndex = -20, Scale = Vector2.One * 0.5f };
         AddChild(_floorLayer);
-        _decorLayer = new TileMapLayer { Name = "Decor", TileSet = MakeTileSet("tiles/decor.png", 4, 1), ZIndex = -18 };
+        _decorLayer = new TileMapLayer { Name = "Decor", TileSet = MakeTileSet("tiles/decor.png", 4, 1), ZIndex = -18, Scale = Vector2.One * 0.5f };
         AddChild(_decorLayer);
-        _wallLayer = new TileMapLayer { Name = "Wall", TileSet = MakeTileSet("tiles/wall.png", 4, 4), ZIndex = -10 };
+        _wallLayer = new TileMapLayer { Name = "Wall", TileSet = MakeTileSet("tiles/wall.png", 4, 4), ZIndex = -10, Scale = Vector2.One * 0.5f };
         AddChild(_wallLayer);
 
         for (int y = 0; y < Map.H; y++)
@@ -204,6 +207,11 @@ public partial class Level : Node2D
             var chest = new Chest { Level = this, Position = Map.CellCenter(Map.ChestCell.Value), LootIlvl = Depth + 1, Name = "Chest" };
             _entities.AddChild(chest);
             Chests.Add(chest);
+        }
+        if (Map.ShrineCell.HasValue)
+        {
+            Shrine = new Shrine { Level = this, Position = Map.CellCenter(Map.ShrineCell.Value), Name = "Shrine" };
+            _entities.AddChild(Shrine);
         }
 
         foreach (var tc in Map.Torches)
@@ -411,6 +419,7 @@ public partial class Level : Node2D
             Size = crit ? 24 : size,
             Vy = crit ? -46f : -36f,
             Drift = Rng.Range(-8f, 8f),
+            Age = 0f,
         });
     }
 
@@ -421,6 +430,7 @@ public partial class Level : Node2D
         {
             var t = _texts[i];
             t.Life -= dt;
+            t.Age += dt;
             if (t.Life <= 0)
             {
                 _texts.RemoveAt(i);
@@ -439,7 +449,10 @@ public partial class Level : Node2D
         {
             float a = Mathf.Clamp(t.Life / t.MaxLife * 2f, 0f, 1f);
             var c = new Color(t.Color.R, t.Color.G, t.Color.B, a);
-            UiKit.DrawText(d, t.Text, t.Pos.X, t.Pos.Y, c, t.Size, outline: true, align: 1);
+            // brief pop-in scale for punchy damage/crit feedback
+            float pop = t.Age < 0.11f ? 1.0f + 0.38f * (1f - t.Age / 0.11f) : 1f;
+            int sz = Mathf.Max(8, Mathf.RoundToInt(t.Size * pop));
+            UiKit.DrawText(d, t.Text, t.Pos.X, t.Pos.Y, c, sz, outline: true, align: 1);
         }
     }
 
@@ -465,6 +478,23 @@ public partial class Level : Node2D
             ZIndex = zIndex,
         };
         _fxLayer.AddChild(fx);
+        return fx;
+    }
+
+    /// <summary>
+    /// Element-flavoured expanding AoE burst: 6-frame sheet sized to radius, a soft tinted glow
+    /// underneath and a few flying sparks. Replaces the old flat single-frame ring for novas,
+    /// ground blasts, shouts, boss slams and triggered specials.
+    /// </summary>
+    public AnimFx SpawnNovaFx(DamageType type, Vector2 pos, float radius)
+    {
+        Color col = Combat.TypeColor(type);
+        float scale = Mathf.Clamp(radius / 84f, 0.25f, 1.7f);
+        var fx = SpawnFx(Combat.NovaFx(type), pos, 6, 6, 18f, 0f, scale, Colors.White, zIndex: 1);
+        var glowCol = new Color(col.R, col.G, col.B, 0.32f);
+        SpawnFx("fx/glow.png", pos, 1, 1, 1f, 0f, Mathf.Max(0.7f, radius / 30f), glowCol,
+            loop: true, fadeOut: 0.3f, endScale: Mathf.Max(1.1f, radius / 17f), zIndex: 0);
+        SpawnParticles(pos, 12, col, 40f, 140f, 0.42f, 2f, 40f);
         return fx;
     }
 
@@ -720,7 +750,7 @@ public partial class Level : Node2D
             Range = def.Range > 0f ? def.Range : 240f,
             Speed = def.Speed > 0f ? def.Speed : 110f,
             Life = def.Duration > 0f ? def.Duration : 15f,
-            ProjectileSprite = type == DamageType.Fire ? "fx/fireball.png" : (type == DamageType.Physical ? "fx/arrow.png" : "fx/bolt.png"),
+            ProjectileSprite = Combat.ShotFx(type),
             Position = pos,
             Name = "Summon_" + def.Id,
         };
@@ -788,7 +818,7 @@ public partial class Level : Node2D
         return p;
     }
 
-    private void DropGem(Vector2 pos)
+    public void DropGem(Vector2 pos)
     {
         var gems = DataRegistry.GemList;
         if (gems == null || gems.Count == 0) return;
@@ -854,6 +884,8 @@ public partial class Level : Node2D
             if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
             Player.TriggerSpecialProcs("onkill");
         }
+        // trial shrine guard tracking
+        if (Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
         // story: kill / elite / boss objective tracking
         Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", Depth);
 
@@ -865,6 +897,8 @@ public partial class Level : Node2D
             Game.I.Data.SkillPoints += 2;
             Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
             Stairs?.Refresh();
+            if (Depth >= 21 && e.Def != null)
+                GrantEndlessBossReward(e.Def.Id);
             // boss death lines / ending / chapter-1 victory
             bool firstWardenCh1 = Depth == 3 && !Game.I.Data.DefeatedWarden;
             if (firstWardenCh1)
@@ -874,6 +908,46 @@ public partial class Level : Node2D
             }
             HandleBossStory(e, firstWardenCh1);
         }
+    }
+
+    /// <summary>Endless sovereigns (21+) drop a guaranteed class-legal unique plus bonus embers/skill point.</summary>
+    public static string EndlessBossRewardSlot(string bossId) => bossId switch
+    {
+        "ash_sovereign" => "weapon",
+        "frost_sovereign" => "armor",
+        "void_herald" => "ring1",
+        _ => "weapon",
+    };
+
+    private void GrantEndlessBossReward(string bossId)
+    {
+        var data = Game.I.Data;
+        int tier = Mathf.Max(1, (Depth - 21) / 3 + 1);
+        int embers = 20 + tier * 10;
+        data.Embers += embers;
+        data.SkillPoints += 1;
+        DropGem(Position);
+        DropGem(Position);
+        string slot = EndlessBossRewardSlot(bossId);
+        var unique = ItemGenerator.RandomUniqueForSlot(slot, Depth + 2, Rng, data.ClassId);
+        if (unique == null)
+            unique = ItemGenerator.RandomUniqueForSlot("weapon", Depth + 2, Rng, data.ClassId);
+        if (unique != null)
+        {
+            if (data.Inventory.Count < SaveData.InventorySize)
+            {
+                data.Inventory.Add(unique);
+                Codex.OnItemObtained(unique);
+                DropStats.OnItemObtained(unique, "endless_boss");
+                Game.I.Notify($"深渊君王赐予：{unique.DisplayName}（{unique.BaseName}）", unique.RarityColor);
+            }
+            else
+            {
+                DropItem(Position + new Vector2(18, 0), unique);
+            }
+        }
+        AudioManager.I?.PlaySfx("levelup", -3f, 0.04f);
+        Game.I.Notify($"无尽战利品：技能点 +1 · 灰烬 +{embers} · 宝石/符文 ×2", new Color("#ffb040"));
     }
 
     private void HandleBossStory(Enemy e, bool firstWardenCh1)
@@ -963,6 +1037,12 @@ public partial class Level : Node2D
                 {
                     var targetNpc = npc;
                     Player.WalkToInteract(npc.Position, () => Game.I.Ui.OpenDialogue(targetNpc));
+                    return;
+                }
+                if (Shrine != null && IsInstanceValid(Shrine) && Shrine.Hit(wp))
+                {
+                    var shrineRef = Shrine;
+                    Player.WalkToInteract(Shrine.Position, () => shrineRef.Activate());
                     return;
                 }
                 if (Altar != null && IsInstanceValid(Altar) && (Altar.Position + new Vector2(0, -8)).DistanceTo(wp) < 20f)

@@ -190,6 +190,7 @@ public partial class Game : Node
         FreeLevel();
         if (Data.FloorSeed == 0) Data.FloorSeed = new Random().Next(1, 999999);
         Data.Depth = depth;
+        Data.MaxDepth = Math.Max(Data.MaxDepth, depth);
         _autosaveTimer = 0f;
         GetTree().Paused = false;
         var level = new Level { Depth = depth, Seed = Data.FloorSeed, Name = "Level" };
@@ -203,7 +204,52 @@ public partial class Game : Node
         Ui.BindLevel(level);
         AudioManager.I?.PlayMusic(level.IsBossFloor ? "boss" : "dungeon");
         Story.OnFloorEntered(depth);
+        ApplyEndlessMilestone(depth);
         Achievements.RefreshDerived();
+    }
+
+    public static int EndlessMilestoneTier(int depth)
+    {
+        if (depth < 16 || (depth - 16) % 3 != 0) return 0;
+        return (depth - 16) / 3 + 1;
+    }
+
+    /// <summary>
+    /// Endless-depth rewards: every 3 floors beyond the main story (16, 19, 22, ...) grants
+    /// escalating gold, embers, a potion and a skill point, plus a rare/unique roll.
+    /// </summary>
+    private void ApplyEndlessMilestone(int depth)
+    {
+        int tier = EndlessMilestoneTier(depth);
+        if (tier <= 0) return;
+        if (tier < 1) tier = 1;
+        int gold = 60 + tier * 45;
+        int embers = 10 + tier * 6;
+        Data.Gold += gold;
+        Data.Embers += embers;
+        if (Data.Potions < SaveData.MaxPotions) Data.Potions++;
+        Data.SkillPoints += 1;
+        AudioManager.I?.PlaySfx("levelup", -6f, 0.05f);
+        Ui.Hud.AddMessage($"深渊回响 · 第 {depth} 层：金币 +{gold}  灰烬 +{embers}  技能点 +1", new Color("#ffd84a"));
+        if (Level != null && IsInstanceValid(Level) && Level.Player != null)
+        {
+            var rng = new Rng(Data.FloorSeed * 31 + depth * 97 + 13);
+            var drop = ItemGenerator.RandomDrop(Math.Min(40, depth + 2), rng, 40f + depth * 3f, depth % 3 == 0, Data.ClassId);
+            if (drop != null)
+            {
+                if (Data.Inventory.Count < SaveData.InventorySize)
+                {
+                    Data.Inventory.Add(drop);
+                    Codex.OnItemObtained(drop);
+                    DropStats.OnItemObtained(drop, "endless_milestone");
+                    Ui.Hud.AddMessage($"深渊赐予：{drop.DisplayName}", drop.RarityColor);
+                }
+                else
+                {
+                    Level.DropItem(Level.Player.Position + new Vector2(22, 0), drop);
+                }
+            }
+        }
     }
 
     /// <summary>Defers a floor change to the end of the frame so the caller (old Level/Player) finishes cleanly.</summary>
@@ -524,10 +570,11 @@ public partial class Game : Node
 
         d.Level = Math.Max(1, d.Level);
         d.Depth = Math.Max(1, d.Depth);
+        d.MaxDepth = Math.Max(d.Depth, d.MaxDepth);
         d.Xp = Math.Max(0, d.Xp);
         d.Gold = Math.Max(0, d.Gold);
         d.Embers = Math.Max(0, d.Embers);
-        d.Potions = Math.Clamp(d.Potions, 0, 9);
+        d.Potions = Math.Clamp(d.Potions, 0, SaveData.MaxPotions);
         d.StatPoints = Math.Max(0, d.StatPoints);
         d.SkillPoints = Math.Max(0, d.SkillPoints);
         d.Strength = Math.Max(1, d.Strength);

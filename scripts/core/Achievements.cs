@@ -163,6 +163,7 @@ public static class Achievements
         {
             if (kv.Value >= 2) OnFlag("set_equip_2");
             if (kv.Value >= 3) OnFlag("set_equip_3");
+            if (kv.Key == "abysswalker" && kv.Value >= 3) OnFlag("set_equip_abysswalker");
         }
         OnValue("level", data.Level);
         OnValue("depth", data.Depth);

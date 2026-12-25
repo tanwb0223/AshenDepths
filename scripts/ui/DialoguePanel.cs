@@ -255,7 +255,7 @@ public partial class DialoguePanel : Control
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.55f));
 
         // ---- dialogue box (9-patch dark panel) ----
-        DrawStyleBox(UiKit.Style("ui/panel_dark.png", 8, 4), BoxRect);
+        UiKit.DrawBox(this, "ui/panel_dark.png", BoxRect, 8);
         DrawRect(new Rect2(BoxX + 4, BoxY + 4, BoxW - 8, 1), new Color(0.3f, 0.27f, 0.42f, 0.7f));
 
         string speaker = _node?.Speaker ?? "";
@@ -274,7 +274,7 @@ public partial class DialoguePanel : Control
             {
                 var tex = NpcSprite.Get(npcDef);
                 // first frame 24x32 scaled 2x -> 48x64 centered
-                DrawTextureRectRegion(tex, new Rect2(PortraitRect.Position.X + 4, PortraitRect.Position.Y, 48, 64), new Rect2(0, 0, 24, 32));
+                DrawTextureRectRegion(tex, new Rect2(PortraitRect.Position.X + 4, PortraitRect.Position.Y, 48, 64), new Rect2(0, 0, 48, 64));
             }
             else
             {
@@ -312,7 +312,7 @@ public partial class DialoguePanel : Control
         {
             var r = _optionRects[i];
             bool hov = _hoverOption == i;
-            DrawStyleBox(UiKit.Style(hov ? "ui/button_hover.png" : "ui/button.png", 8, 4), r);
+            UiKit.DrawBox(this, hov ? "ui/button_hover.png" : "ui/button.png", r, 8);
             string label = $"{i + 1}  {_shownOptions[i].Text}";
             UiKit.DrawText(this, label, r.Position.X + 8, r.Position.Y + 4, hov ? new Color("#fff2c0") : new Color("#e8e0cc"), 12, false);
         }

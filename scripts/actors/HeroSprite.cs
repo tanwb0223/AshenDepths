@@ -15,6 +15,9 @@ namespace AshenDepths;
 public static class HeroSprite
 {
     public const int Cell = 32, Cols = 7, Rows = 3;
+    /// <summary>Native 2x texture cell (drawn at 0.5 logical scale; logical grid stays 32px).</summary>
+    public const int TexCell = Cell * 2;
+    private const int Hi = 2;
     private static readonly Dictionary<string, ImageTexture> Cache = new();
 
     // ------------------------------------------------------------------ palette
@@ -210,15 +213,15 @@ public static class HeroSprite
     private static ImageTexture Build(SaveData data)
     {
         var gear = BuildGear(data);
-        int w = Cell * Cols, h = Cell * Rows;
+        int w = TexCell * Cols, h = TexCell * Rows;
         var px = new Px(w, h);
         for (int dirn = 0; dirn < Rows; dirn++)
         {
             int row = dirn;
             for (int f = 0; f < 4; f++)
-                DrawFrame(px, gear, dirn, "walk", f, f * Cell, row * Cell);
+                DrawFrame(px, gear, dirn, "walk", f, f * TexCell, row * TexCell);
             for (int f = 0; f < 3; f++)
-                DrawFrame(px, gear, dirn, "attack", f, (4 + f) * Cell, row * Cell);
+                DrawFrame(px, gear, dirn, "attack", f, (4 + f) * TexCell, row * TexCell);
         }
         var img = Image.CreateFromData(w, h, false, Image.Format.Rgba8, px.A);
         return ImageTexture.CreateFromImage(img);
@@ -228,7 +231,7 @@ public static class HeroSprite
 
     private static void DrawFrame(Px sheet, Gear g, int dirn, string pose, int frame, int ox, int oy)
     {
-        var cell = new Px(Cell, Cell);
+        var cell = new Px(TexCell, TexCell);
         var P = new Pen(cell);
         bool side = dirn == 2;
         int facing = dirn; // 0 down, 1 up, 2 side
@@ -413,6 +416,7 @@ public static class HeroSprite
         }
 
         // ---- outline & blit ----
+        cell.ShadeEdges();
         cell.Outline(new Color(0.055f, 0.04f, 0.086f, 1f));
         sheet.Blit(cell, ox, oy);
     }
@@ -778,15 +782,17 @@ public static class HeroSprite
     {
         private readonly Px _c;
         public Pen(Px c) { _c = c; }
-        private static int X(float v) => 16 + (int)MathF.Round(v);
-        private static int Y(float v) => 30 + (int)MathF.Round(v);
+        private static int X(float v) => 16 * Hi + (int)MathF.Round(v * Hi);
+        private static int Y(float v) => 30 * Hi + (int)MathF.Round(v * Hi);
+        /// <summary>Stroke widths stay fine at 2x: thick=1 remains a 1px hairline.</summary>
+        private static int Thick(int thick) => thick <= 1 ? 1 : Mathf.Max(2, Mathf.RoundToInt(thick * 1.35f));
         public void Put(float x, float y, Color col) => _c.Put(X(x), Y(y), col);
         public void Rect(float x0, float y0, float x1, float y1, Color col) => _c.Rect(X(x0), Y(y0), X(x1), Y(y1), col);
         public void HLine(float x0, float x1, float y, Color col) => _c.HLine(X(x0), X(x1), Y(y), col);
         public void VLine(float x, float y0, float y1, Color col) => _c.VLine(X(x), Y(y0), Y(y1), col);
-        public void Line(float x0, float y0, float x1, float y1, Color col, int thick = 1) => _c.Line(X(x0), Y(y0), X(x1), Y(y1), col, thick);
-        public void Ell(float cx, float cy, float rx, float ry, Color col) => _c.Ell(X(cx), Y(cy), rx, ry, col);
-        public void EllOutline(float cx, float cy, float rx, float ry, Color col) => _c.EllOutline(X(cx), Y(cy), rx, ry, col);
+        public void Line(float x0, float y0, float x1, float y1, Color col, int thick = 1) => _c.Line(X(x0), Y(y0), X(x1), Y(y1), col, Thick(thick));
+        public void Ell(float cx, float cy, float rx, float ry, Color col) => _c.Ell(X(cx), Y(cy), rx * Hi, ry * Hi, col);
+        public void EllOutline(float cx, float cy, float rx, float ry, Color col) => _c.EllOutline(X(cx), Y(cy), rx * Hi, ry * Hi, col);
     }
 
     private sealed class Px
@@ -883,6 +889,46 @@ public static class HeroSprite
                     float u1 = (x - cx) / MathF.Max(rx, 0.01f), v1 = (y - cy) / MathF.Max(ry, 0.01f);
                     float u2 = (x - cx) / MathF.Max(rx - 1f, 0.01f), v2 = (y - cy) / MathF.Max(ry - 1f, 0.01f);
                     if (u1 * u1 + v1 * v1 <= 1.0f && u2 * u2 + v2 * v2 > 1.0f) Put(x, y, col);
+                }
+        }
+
+        /// <summary>
+        /// Native-2x rim shading: a 1px light rim on top/left silhouette edges, a 1px shadow rim on
+        /// bottom/right edges, and sparse woven 1px speckles inside flat fills.
+        /// </summary>
+        public void ShadeEdges()
+        {
+            var copy = (byte[])A.Clone();
+            bool Opaque(int x, int y) => x >= 0 && y >= 0 && x < W && y < H && copy[(y * W + x) * 4 + 3] > 128;
+            var mul = new float[W * H];
+            for (int i = 0; i < mul.Length; i++) mul[i] = 1f;
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    if (!Opaque(x, y)) continue;
+                    float m = 1f;
+                    bool up = Opaque(x, y - 1), dn = Opaque(x, y + 1), lf = Opaque(x - 1, y), rt = Opaque(x + 1, y);
+                    if (!up) m += 0.16f;
+                    if (!lf) m += 0.07f;
+                    if (!dn) m -= 0.20f;
+                    if (!rt) m -= 0.10f;
+                    if (m == 1f && up && dn && lf && rt)
+                    {
+                        int h = (x * 7 + y * 13 + (x / 3) * 5) & 63;
+                        if (h == 0) m = 0.93f;
+                        else if (h == 21) m = 1.06f;
+                    }
+                    mul[y * W + x] = m;
+                }
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float m = mul[y * W + x];
+                    if (m == 1f || copy[(y * W + x) * 4 + 3] <= 128) continue;
+                    int i = (y * W + x) * 4;
+                    A[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(A[i] * m), 0, 255);
+                    A[i + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(A[i + 1] * m), 0, 255);
+                    A[i + 2] = (byte)Mathf.Clamp(Mathf.RoundToInt(A[i + 2] * m), 0, 255);
                 }
         }
 
