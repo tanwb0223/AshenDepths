@@ -36,8 +36,8 @@ public partial class GemPanel : Control
     public void Bind(Level level) { Level = level; }
 
     private Rect2 SlotRect(int local) => new(GridOrigin.X + (local % InvCols) * Pitch, GridOrigin.Y + (local / InvCols) * Pitch, SlotSize, SlotSize);
-    // Two columns (2 x 5) for up to 10 socketables (gems + runes) so the panel never overflows.
-    private Rect2 GemRect(int i) => new(310 + (i % 2) * 132, 142 + (i / 2) * 24, 126, 22);
+    // Two columns for all socketables (gems + runes) so the panel never overflows.
+    private Rect2 GemRect(int i) => new(310 + (i % 2) * 132, 142 + (i / 2) * 22, 126, 20);
 
     public override void _Process(double delta)
     {
@@ -54,7 +54,7 @@ public partial class GemPanel : Control
         }
         _hovPrev = PanelKit.Pager.Prev(PageBar(_win)).HasPoint(m);
         _hovNext = PanelKit.Pager.Next(PageBar(_win)).HasPoint(m);
-        for (int i = 0; i < DataRegistry.GemList.Count && i < 10; i++)
+        for (int i = 0; i < DataRegistry.GemList.Count; i++)
             if (GemRect(i).HasPoint(m)) hg = i;
         _hoverSlot = hs;
         _hoverGem = hg;
@@ -92,7 +92,7 @@ public partial class GemPanel : Control
             }
         }
         PanelKit.Pager.Draw(this, PageBar(_win), _page, SaveData.InventoryPages, _hovPrev, _hovNext);
-        UiKit.DrawText(this, "金币 " + data.Gold + "   灰烬 " + data.Embers, 74, 30, UiKit.Gold, 12);
+        UiKit.DrawText(this, $"金币 {data.Gold}   灰烬 {data.Embers}", 74, 37, UiKit.Gold, 10);
 
         // ---- selected item + sockets (right) ----
         float rx = 310;
@@ -136,9 +136,9 @@ public partial class GemPanel : Control
         DrawActionButton(ClearRect, "取出全部", canClear ? "15金/宝石" : "无宝石", _hoverClear && canClear, canClear);
 
         // ---- gem / rune list ----
-        UiKit.DrawText(this, "宝石 / 符文（点击镶嵌到所选装备）", rx, 130, UiKit.Gold, 12);
+        UiKit.DrawText(this, "宝石 / 符文（点击镶嵌到所选装备）", rx, 126, UiKit.Gold, 12);
         var gems = DataRegistry.GemList;
-        for (int i = 0; i < gems.Count && i < 10; i++)
+        for (int i = 0; i < gems.Count; i++)
         {
             var gem = gems[i];
             var r = GemRect(i);
@@ -241,7 +241,7 @@ public partial class GemPanel : Control
                 return;
             }
             var gems = DataRegistry.GemList;
-            for (int i = 0; i < gems.Count && i < 10; i++)
+            for (int i = 0; i < gems.Count; i++)
             {
                 if (!GemRect(i).HasPoint(mb.Position)) continue;
                 if (mb.ShiftPressed)

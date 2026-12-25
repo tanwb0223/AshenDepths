@@ -538,7 +538,7 @@ public partial class DevHarness : Node
             "craft unique weapon from long_bow");
 
         // ---- stage: unique specials, class sets, sockets & gems, deeper monsters ----
-        Check(DataRegistry.GemList.Count == 10 && DataRegistry.Sets.Count == 4 && DataRegistry.Uniques.Count >= 24, "gems / runes / sets / uniques data loaded");
+        Check(DataRegistry.GemList.Count == 13 && DataRegistry.Sets.Count == 4 && DataRegistry.Uniques.Count >= 24, "gems / runes / sets / uniques data loaded");
         var abyssSet = DataRegistry.SetFor("abysswalker");
         Check(abyssSet != null && abyssSet.Pieces.Count == 3 && abyssSet.Bonuses.Count == 2
               && abyssSet.Pieces.TrueForAll(id => DataRegistry.UniqueMap.ContainsKey(id))
@@ -638,6 +638,26 @@ public partial class DevHarness : Node
             || charmStatsAfter.PhysicalRes != charmStatsBefore.PhysicalRes;
         Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
             "charm equips into dedicated slot and applies its mods");
+
+        // high-tier gems: data, socketing, drop pool
+        Check(DataRegistry.GemMap.ContainsKey("diamond") && DataRegistry.GemMap.ContainsKey("onyx") && DataRegistry.GemMap.ContainsKey("amethyst"),
+            "3 high-tier gems loaded (diamond/onyx/amethyst)");
+        var gemTestD = g.Data;
+        gemTestD.Inventory.Clear();
+        gemTestD.Gold = 9999; gemTestD.Embers = 999;
+        gemTestD.Inventory.Add(ItemGenerator.Create("sword_short", 5, ItemRarity.Rare, new Rng(41)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        gemTestD.Gems["diamond"] = 1; gemTestD.Gems["onyx"] = 1; gemTestD.Gems["amethyst"] = 1;
+        var gemBefore = gemTestD.ComputeStatsWith(gemTestD.Inventory[0]);
+        bool gs1 = Crafting.SocketGem(0, "diamond", out _);
+        bool gs2 = Crafting.SocketGem(0, "onyx", out _);
+        bool gs3 = Crafting.SocketGem(0, "amethyst", out _);
+        Check(gs1 && gs2 && gs3 && gemTestD.Inventory[0].Socketed.Count == 3, "high-tier gems socket into equipment");
+        var gemAfter = gemTestD.ComputeStatsWith(gemTestD.Inventory[0]);
+        Check(gemAfter.ResFire >= gemBefore.ResFire + 7.9f && gemAfter.Armor >= gemBefore.Armor + 24.9f
+              && gemAfter.SpellPower >= gemBefore.SpellPower + 9.9f && gemAfter.Penetration >= gemBefore.Penetration + 5.9f,
+            "high-tier gem mods applied to stats");
+        gemTestD.Inventory.Clear();
 
         // relic codex tab
         var rcx = SaveData.CreateNew("warrior");

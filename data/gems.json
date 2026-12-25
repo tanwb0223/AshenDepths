@@ -116,6 +116,42 @@
     "maxHp": 10,
     "fireDmgPct": 5
    }
+  },
+  {
+   "id": "diamond",
+   "name": "钻石",
+   "color": "#f0f0ff",
+   "weight": 22,
+   "desc": "+8% 全抗 · +6% 生命上限 · +4% 暴击几率",
+   "mods": {
+    "resAll": 8,
+    "maxHpPct": 6,
+    "critChance": 4
+   }
+  },
+  {
+   "id": "onyx",
+   "name": "黑曜石",
+   "color": "#8a7ab0",
+   "weight": 20,
+   "desc": "+25 防御 · +3% 物理抗性 · +5% 生命偷取",
+   "mods": {
+    "armor": 25,
+    "physicalRes": 3,
+    "lifeLeech": 5
+   }
+  },
+  {
+   "id": "amethyst",
+   "name": "紫水晶",
+   "color": "#b06aff",
+   "weight": 24,
+   "desc": "+18 法力 · +10 法术强度 · +6% 抗性穿透",
+   "mods": {
+    "maxMp": 18,
+    "spellPower": 10,
+    "penetration": 6
+   }
   }
  ]
 }
