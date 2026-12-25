@@ -919,6 +919,20 @@ public partial class Level : Node2D
                 Game.I.OnBossRushBossKilled(e);
                 return;
             }
+            // boss drop: guaranteed charm (护符) into inventory or on the ground
+            var charm = ItemGenerator.RandomCharm(Depth + 2, Rng, rare: Depth >= 9);
+            if (charm != null)
+            {
+                var bd = Game.I.Data;
+                if (bd.Inventory.Count < SaveData.InventorySize)
+                {
+                    bd.Inventory.Add(charm);
+                    Codex.OnItemObtained(charm);
+                    DropStats.OnItemObtained(charm, "boss");
+                    Game.I.Notify($"首领掉落护符：{charm.DisplayName}", charm.RarityColor);
+                }
+                else DropItem(e.Position, charm);
+            }
             // relic choice after defeating a floor boss
             var relicChoices = Relics.PickChoices(Game.I.Data, 2, Seed * 13 + Depth * 71);
             if (relicChoices.Count > 0)

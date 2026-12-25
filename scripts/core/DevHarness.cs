@@ -606,6 +606,39 @@ public partial class DevHarness : Node
         Check(!Crafting.UpgradeRune("rune_el", out _), "rune upgrade requires 3 copies");
         sockD.Gems["rune_ral"] = 3;
         Check(!Crafting.UpgradeRune("rune_ral", out _), "ral is top-tier rune (no further upgrade)");
+        // charm slot: new base, rolls affixes, equips into charm slot, contributes stats
+        Check(DataRegistry.Bases.ContainsKey("charm_bone") && DataRegistry.Bases["charm_bone"].Slot == "charm"
+              && SaveData.EquipSlots.Length == 11 && SaveData.SlotNames.ContainsKey("charm"), "charm base & equip slot configured");
+        var charmD = SaveData.CreateNew("warrior");
+        charmD.Level = 30;
+        var charmItem = ItemGenerator.RandomCharm(12, new Rng(31), rare: true);
+        Check(charmItem != null && charmItem.Slot == "charm" && charmItem.RarityEnum == ItemRarity.Rare && charmItem.Affixes.Count >= 2,
+            "random charm rolls rare affixes");
+        charmD.Inventory.Add(charmItem);
+        var charmStatsBefore = charmD.ComputeStats();
+        bool charmEquipped = charmD.EquipFromInventory(charmItem);
+        var charmStatsAfter = charmD.ComputeStats();
+        bool charmChanged = false;
+        foreach (var kv in charmItem.Mods) if (Mathf.Abs(kv.Value) > 0.001f) { charmChanged = true; break; }
+        bool statsDiff = charmStatsAfter.Strength != charmStatsBefore.Strength || charmStatsAfter.Dexterity != charmStatsBefore.Dexterity
+            || charmStatsAfter.Vitality != charmStatsBefore.Vitality || charmStatsAfter.Energy != charmStatsBefore.Energy
+            || charmStatsAfter.MaxHp != charmStatsBefore.MaxHp || charmStatsAfter.MaxMp != charmStatsBefore.MaxMp
+            || charmStatsAfter.DamageFlat != charmStatsBefore.DamageFlat || charmStatsAfter.SpellPower != charmStatsBefore.SpellPower
+            || charmStatsAfter.Armor != charmStatsBefore.Armor || charmStatsAfter.AttackRating != charmStatsBefore.AttackRating
+            || charmStatsAfter.CritChance != charmStatsBefore.CritChance || charmStatsAfter.CritDamage != charmStatsBefore.CritDamage
+            || charmStatsAfter.LifeLeech != charmStatsBefore.LifeLeech || charmStatsAfter.ResFire != charmStatsBefore.ResFire
+            || charmStatsAfter.ResCold != charmStatsBefore.ResCold || charmStatsAfter.ResLightning != charmStatsBefore.ResLightning
+            || charmStatsAfter.ResPoison != charmStatsBefore.ResPoison || charmStatsAfter.ResMagic != charmStatsBefore.ResMagic
+            || charmStatsAfter.MagicFind != charmStatsBefore.MagicFind || charmStatsAfter.GoldFind != charmStatsBefore.GoldFind
+            || charmStatsAfter.HpRegen != charmStatsBefore.HpRegen || charmStatsAfter.MpRegen != charmStatsBefore.MpRegen
+            || charmStatsAfter.FireDmgPct != charmStatsBefore.FireDmgPct || charmStatsAfter.ColdDmgPct != charmStatsBefore.ColdDmgPct
+            || charmStatsAfter.LightningDmgPct != charmStatsBefore.LightningDmgPct || charmStatsAfter.PoisonDmgPct != charmStatsBefore.PoisonDmgPct
+            || charmStatsAfter.PierceChance != charmStatsBefore.PierceChance || charmStatsAfter.DodgeChance != charmStatsBefore.DodgeChance
+            || charmStatsAfter.StunChance != charmStatsBefore.StunChance || charmStatsAfter.ManaAbsorbPct != charmStatsBefore.ManaAbsorbPct
+            || charmStatsAfter.PhysicalRes != charmStatsBefore.PhysicalRes;
+        Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
+            "charm equips into dedicated slot and applies its mods");
+
         // multi-character save slots
         int prevSlot = g.ActiveSlot;
         int slotLevelBefore = g.Data.Level;

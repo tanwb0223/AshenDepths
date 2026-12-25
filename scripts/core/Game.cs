@@ -386,6 +386,22 @@ public partial class Game : Node
         }
         Achievements.OnValue("rush_best", RushWave);
         AudioManager.I?.PlaySfx("levelup", -4f, 0.04f);
+        // every 2nd wave also grants a charm
+        if (RushWave % 2 == 0)
+        {
+            var charm = ItemGenerator.RandomCharm(RushMlvl(RushWave), new Rng(_rushSeed + RushWave * 53), rare: RushWave >= 6);
+            if (charm != null)
+            {
+                if (Data.Inventory.Count < SaveData.InventorySize)
+                {
+                    Data.Inventory.Add(charm);
+                    Codex.OnItemObtained(charm);
+                    DropStats.OnItemObtained(charm, "boss_rush");
+                    Ui.Hud.AddMessage($"试炼塔奖励护符：{charm.DisplayName}", charm.RarityColor);
+                }
+                else if (Level != null) Level.DropItem(Level.Player.Position + new Vector2(16, 0), charm);
+            }
+        }
         Ui.Hud.AddMessage($"第 {RushWave} 波清除！恢复 30% 生命/法力，准备迎接下一位首领……", new Color("#ffd84a"));
         var choices = Relics.PickChoices(Data, 2, RushWave * 37 + 11);
         if (choices.Count > 0 && Ui != null)

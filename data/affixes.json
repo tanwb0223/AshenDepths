@@ -1,44 +1,1439 @@
 {
-  "affixes": [
-    {"id": "str", "kind": "prefix", "name": "力量之", "group": "attr_str", "stat": "strength", "slots": ["weapon", "helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 1, "max": 3, "weight": 100}, {"ilvl": 7, "min": 4, "max": 6, "weight": 85}, {"ilvl": 14, "min": 7, "max": 10, "weight": 70}]},
-    {"id": "dex", "kind": "prefix", "name": "灵巧之", "group": "attr_dex", "stat": "dexterity", "slots": ["weapon", "helm", "armor", "gloves", "boots", "ring", "amulet"], "tiers": [{"ilvl": 1, "min": 1, "max": 3, "weight": 100}, {"ilvl": 7, "min": 4, "max": 6, "weight": 85}, {"ilvl": 14, "min": 7, "max": 10, "weight": 70}]},
-    {"id": "vit", "kind": "prefix", "name": "坚韧之", "group": "attr_vit", "stat": "vitality", "slots": ["weapon", "helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 1, "max": 3, "weight": 100}, {"ilvl": 7, "min": 4, "max": 6, "weight": 85}, {"ilvl": 14, "min": 7, "max": 10, "weight": 70}]},
-    {"id": "energy", "kind": "prefix", "name": "睿智之", "group": "attr_energy", "stat": "energy", "slots": ["weapon", "helm", "armor", "shield", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 1, "max": 3, "weight": 100}, {"ilvl": 7, "min": 4, "max": 6, "weight": 85}, {"ilvl": 14, "min": 7, "max": 10, "weight": 70}]},
-    {"id": "life", "kind": "prefix", "name": "生命之", "group": "max_hp", "stat": "maxHp", "slots": ["weapon", "helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 10, "max": 20, "weight": 100}, {"ilvl": 6, "min": 21, "max": 35, "weight": 90}, {"ilvl": 12, "min": 36, "max": 60, "weight": 75}, {"ilvl": 20, "min": 61, "max": 90, "weight": 55}]},
-    {"id": "mana", "kind": "prefix", "name": "法力之", "group": "max_mp", "stat": "maxMp", "slots": ["weapon", "helm", "armor", "shield", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 8, "max": 15, "weight": 100}, {"ilvl": 6, "min": 16, "max": 30, "weight": 90}, {"ilvl": 12, "min": 31, "max": 50, "weight": 75}, {"ilvl": 20, "min": 51, "max": 70, "weight": 55}]},
-    {"id": "sharp", "kind": "prefix", "name": "锋锐之", "group": "dmg_flat", "stat": "damageFlat", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 1, "max": 2, "weight": 100}, {"ilvl": 6, "min": 3, "max": 5, "weight": 85}, {"ilvl": 12, "min": 6, "max": 9, "weight": 70}, {"ilvl": 20, "min": 10, "max": 14, "weight": 50}]},
-    {"id": "fury", "kind": "prefix", "name": "狂暴之", "group": "dmg_pct", "stat": "damagePct", "slots": ["weapon", "amulet", "ring"], "tiers": [{"ilvl": 3, "min": 5, "max": 10, "weight": 90}, {"ilvl": 10, "min": 11, "max": 18, "weight": 75}, {"ilvl": 18, "min": 19, "max": 28, "weight": 55}]},
-    {"id": "arcane", "kind": "prefix", "name": "奥术之", "group": "spell_power", "stat": "spellPower", "slots": ["weapon", "helm", "amulet", "ring"], "tiers": [{"ilvl": 2, "min": 3, "max": 5, "weight": 90}, {"ilvl": 8, "min": 6, "max": 10, "weight": 75}, {"ilvl": 15, "min": 11, "max": 16, "weight": 55}]},
-    {"id": "bulwark", "kind": "prefix", "name": "坚壁之", "group": "armor", "stat": "armor", "slots": ["helm", "armor", "shield", "gloves", "boots", "belt"], "tiers": [{"ilvl": 1, "min": 5, "max": 12, "weight": 100}, {"ilvl": 6, "min": 13, "max": 25, "weight": 85}, {"ilvl": 12, "min": 26, "max": 45, "weight": 70}, {"ilvl": 20, "min": 46, "max": 70, "weight": 50}]},
-    {"id": "swift", "kind": "prefix", "name": "迅捷之", "group": "attack_speed", "stat": "attackSpeed", "slots": ["weapon", "gloves", "ring"], "tiers": [{"ilvl": 3, "min": 5, "max": 8, "weight": 90}, {"ilvl": 10, "min": 9, "max": 13, "weight": 75}, {"ilvl": 18, "min": 14, "max": 18, "weight": 55}]},
-    {"id": "deadly", "kind": "prefix", "name": "致命之", "group": "crit_chance", "stat": "critChance", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 2, "min": 2, "max": 3, "weight": 90}, {"ilvl": 9, "min": 4, "max": 6, "weight": 75}, {"ilvl": 16, "min": 7, "max": 9, "weight": 55}]},
-    {"id": "cruel", "kind": "suffix", "name": "残忍", "group": "crit_dmg", "stat": "critDamage", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 2, "min": 10, "max": 20, "weight": 90}, {"ilvl": 9, "min": 21, "max": 35, "weight": 75}, {"ilvl": 16, "min": 36, "max": 50, "weight": 55}]},
-    {"id": "leech", "kind": "suffix", "name": "汲取", "group": "life_leech", "stat": "lifeLeech", "slots": ["weapon", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 1, "max": 2, "weight": 80}, {"ilvl": 11, "min": 3, "max": 4, "weight": 65}, {"ilvl": 18, "min": 5, "max": 6, "weight": 45}]},
-    {"id": "devour", "kind": "suffix", "name": "吞噬", "group": "mana_leech", "stat": "manaLeech", "slots": ["weapon", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 1, "max": 2, "weight": 80}, {"ilvl": 12, "min": 3, "max": 4, "weight": 60}]},
-    {"id": "flameward", "kind": "suffix", "name": "焰纹", "group": "res_fire", "stat": "resFire", "slots": ["helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 5, "max": 10, "weight": 100}, {"ilvl": 7, "min": 11, "max": 18, "weight": 85}, {"ilvl": 13, "min": 19, "max": 28, "weight": 70}, {"ilvl": 20, "min": 29, "max": 40, "weight": 50}]},
-    {"id": "frostward", "kind": "suffix", "name": "霜纹", "group": "res_cold", "stat": "resCold", "slots": ["helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 5, "max": 10, "weight": 100}, {"ilvl": 7, "min": 11, "max": 18, "weight": 85}, {"ilvl": 13, "min": 19, "max": 28, "weight": 70}, {"ilvl": 20, "min": 29, "max": 40, "weight": 50}]},
-    {"id": "stormward", "kind": "suffix", "name": "雷纹", "group": "res_lightning", "stat": "resLightning", "slots": ["helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 5, "max": 10, "weight": 100}, {"ilvl": 7, "min": 11, "max": 18, "weight": 85}, {"ilvl": 13, "min": 19, "max": 28, "weight": 70}, {"ilvl": 20, "min": 29, "max": 40, "weight": 50}]},
-    {"id": "venomward", "kind": "suffix", "name": "毒纹", "group": "res_poison", "stat": "resPoison", "slots": ["helm", "armor", "shield", "gloves", "boots", "belt", "amulet", "ring"], "tiers": [{"ilvl": 1, "min": 5, "max": 10, "weight": 100}, {"ilvl": 7, "min": 11, "max": 18, "weight": 85}, {"ilvl": 13, "min": 19, "max": 28, "weight": 70}, {"ilvl": 20, "min": 29, "max": 40, "weight": 50}]},
-    {"id": "greed", "kind": "suffix", "name": "贪婪", "group": "magic_find", "stat": "magicFind", "slots": ["helm", "amulet", "ring", "boots", "gloves"], "tiers": [{"ilvl": 3, "min": 5, "max": 10, "weight": 80}, {"ilvl": 10, "min": 11, "max": 20, "weight": 65}, {"ilvl": 17, "min": 21, "max": 35, "weight": 45}]},
-    {"id": "wind", "kind": "suffix", "name": "风行", "group": "move_speed", "stat": "moveSpeed", "slots": ["boots"], "tiers": [{"ilvl": 2, "min": 4, "max": 6, "weight": 90}, {"ilvl": 9, "min": 7, "max": 10, "weight": 70}, {"ilvl": 16, "min": 11, "max": 14, "weight": 50}]},
-    {"id": "regen", "kind": "suffix", "name": "再生", "group": "hp_regen", "stat": "hpRegen", "slots": ["helm", "armor", "belt", "amulet", "ring", "shield"], "tiers": [{"ilvl": 2, "min": 0.4, "max": 0.8, "weight": 85}, {"ilvl": 9, "min": 0.9, "max": 1.5, "weight": 70}, {"ilvl": 16, "min": 1.6, "max": 2.5, "weight": 50}]},
-    {"id": "meditate", "kind": "suffix", "name": "冥想", "group": "mp_regen", "stat": "mpRegen", "slots": ["helm", "armor", "amulet", "ring"], "tiers": [{"ilvl": 2, "min": 0.3, "max": 0.6, "weight": 85}, {"ilvl": 9, "min": 0.7, "max": 1.2, "weight": 70}, {"ilvl": 16, "min": 1.3, "max": 2.0, "weight": 50}]},
-    {"id": "penetrating", "kind": "prefix", "name": "穿透之", "group": "penetration", "stat": "penetration", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 5, "min": 4, "max": 8, "weight": 70}, {"ilvl": 12, "min": 9, "max": 15, "weight": 55}, {"ilvl": 20, "min": 16, "max": 24, "weight": 40}]},
-    {"id": "more_dmg", "kind": "prefix", "name": "毁灭之", "group": "damage_more", "stat": "damageMore", "slots": ["weapon", "ring", "amulet"], "tiers": [{"ilvl": 8, "min": 3, "max": 6, "weight": 45}, {"ilvl": 16, "min": 7, "max": 10, "weight": 32}, {"ilvl": 24, "min": 11, "max": 15, "weight": 22}]},
-    {"id": "crushing", "kind": "prefix", "name": "压碎之", "group": "crushing_blow", "stat": "crushingBlow", "slots": ["weapon", "gloves", "ring"], "tiers": [{"ilvl": 6, "min": 5, "max": 8, "weight": 45}, {"ilvl": 14, "min": 9, "max": 13, "weight": 32}, {"ilvl": 22, "min": 14, "max": 20, "weight": 22}]},
-    {"id": "accurate", "kind": "prefix", "name": "准绳之", "group": "attack_rating", "stat": "attackRating", "slots": ["weapon", "gloves", "ring", "amulet"], "tiers": [{"ilvl": 1, "min": 15, "max": 30, "weight": 90}, {"ilvl": 8, "min": 31, "max": 60, "weight": 70}, {"ilvl": 16, "min": 61, "max": 100, "weight": 50}]},
-    {"id": "deadly", "kind": "suffix", "name": "致命", "group": "deadly_strike", "stat": "deadlyStrike", "slots": ["weapon", "gloves", "amulet"], "tiers": [{"ilvl": 6, "min": 4, "max": 7, "weight": 45}, {"ilvl": 14, "min": 8, "max": 12, "weight": 32}, {"ilvl": 22, "min": 13, "max": 18, "weight": 22}]},
-    {"id": "warding", "kind": "suffix", "name": "守护", "group": "physical_res", "stat": "physicalRes", "slots": ["helm", "armor", "shield", "belt", "amulet"], "tiers": [{"ilvl": 4, "min": 3, "max": 5, "weight": 60}, {"ilvl": 11, "min": 6, "max": 9, "weight": 45}, {"ilvl": 18, "min": 10, "max": 14, "weight": 32}]},
-    {"id": "antimagic", "kind": "suffix", "name": "抗魔", "group": "res_magic", "stat": "resMagic", "slots": ["helm", "armor", "shield", "belt", "amulet", "ring"], "tiers": [{"ilvl": 3, "min": 6, "max": 12, "weight": 70}, {"ilvl": 10, "min": 13, "max": 22, "weight": 50}, {"ilvl": 18, "min": 23, "max": 35, "weight": 35}]},
-    {"id": "inferno", "kind": "prefix", "name": "烈焰之", "group": "elem_fire", "stat": "fireDmgPct", "slots": ["weapon", "helm", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 5, "max": 10, "weight": 70}, {"ilvl": 12, "min": 11, "max": 18, "weight": 55}, {"ilvl": 20, "min": 19, "max": 28, "weight": 40}]},
-    {"id": "glacier", "kind": "prefix", "name": "寒霜之", "group": "elem_cold", "stat": "coldDmgPct", "slots": ["weapon", "helm", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 5, "max": 10, "weight": 70}, {"ilvl": 12, "min": 11, "max": 18, "weight": 55}, {"ilvl": 20, "min": 19, "max": 28, "weight": 40}]},
-    {"id": "tempest", "kind": "prefix", "name": "雷霆之", "group": "elem_lightning", "stat": "lightningDmgPct", "slots": ["weapon", "helm", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 5, "max": 10, "weight": 70}, {"ilvl": 12, "min": 11, "max": 18, "weight": 55}, {"ilvl": 20, "min": 19, "max": 28, "weight": 40}]},
-    {"id": "venom", "kind": "prefix", "name": "剧毒之", "group": "elem_poison", "stat": "poisonDmgPct", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 4, "min": 5, "max": 10, "weight": 70}, {"ilvl": 12, "min": 11, "max": 18, "weight": 55}, {"ilvl": 20, "min": 19, "max": 28, "weight": 40}]},
-    {"id": "piercer", "kind": "suffix", "name": "穿刺", "group": "pierce_chance", "stat": "pierceChance", "slots": ["weapon", "gloves", "amulet", "ring"], "tiers": [{"ilvl": 6, "min": 8, "max": 14, "weight": 55}, {"ilvl": 14, "min": 15, "max": 24, "weight": 42}, {"ilvl": 22, "min": 25, "max": 35, "weight": 30}]},
-    {"id": "shadowstep", "kind": "suffix", "name": "灵影", "group": "dodge_chance", "stat": "dodgeChance", "slots": ["boots", "gloves", "ring", "amulet"], "tiers": [{"ilvl": 5, "min": 2, "max": 4, "weight": 60}, {"ilvl": 12, "min": 5, "max": 8, "weight": 45}, {"ilvl": 20, "min": 9, "max": 12, "weight": 32}]},
-    {"id": "aegis", "kind": "suffix", "name": "庇护", "group": "res_all", "stat": "resAll", "slots": ["helm", "armor", "shield", "belt", "amulet", "ring"], "tiers": [{"ilvl": 6, "min": 3, "max": 6, "weight": 50}, {"ilvl": 14, "min": 7, "max": 11, "weight": 38}, {"ilvl": 22, "min": 12, "max": 16, "weight": 26}]},
-    {"id": "soulshield", "kind": "suffix", "name": "魂盾", "group": "mana_absorb", "stat": "manaAbsorbPct", "slots": ["helm", "armor", "amulet", "ring"], "tiers": [{"ilvl": 8, "min": 5, "max": 9, "weight": 45}, {"ilvl": 16, "min": 10, "max": 16, "weight": 34}, {"ilvl": 24, "min": 17, "max": 24, "weight": 24}]},
-    {"id": "stunner", "kind": "suffix", "name": "震慑", "group": "stun_chance", "stat": "stunChance", "slots": ["weapon", "gloves", "ring"], "tiers": [{"ilvl": 5, "min": 3, "max": 6, "weight": 55}, {"ilvl": 13, "min": 7, "max": 11, "weight": 40}, {"ilvl": 21, "min": 12, "max": 16, "weight": 28}]},
-    {"id": "fortune", "kind": "suffix", "name": "招财", "group": "gold_find", "stat": "goldFind", "slots": ["helm", "boots", "gloves", "belt", "amulet", "ring"], "tiers": [{"ilvl": 3, "min": 8, "max": 15, "weight": 75}, {"ilvl": 10, "min": 16, "max": 30, "weight": 60}, {"ilvl": 18, "min": 31, "max": 50, "weight": 45}]}
-  ]
+ "affixes": [
+  {
+   "id": "str",
+   "kind": "prefix",
+   "name": "力量之",
+   "group": "attr_str",
+   "stat": "strength",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 1,
+     "max": 3,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 4,
+     "max": 6,
+     "weight": 85
+    },
+    {
+     "ilvl": 14,
+     "min": 7,
+     "max": 10,
+     "weight": 70
+    }
+   ]
+  },
+  {
+   "id": "dex",
+   "kind": "prefix",
+   "name": "灵巧之",
+   "group": "attr_dex",
+   "stat": "dexterity",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "gloves",
+    "boots",
+    "ring",
+    "amulet",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 1,
+     "max": 3,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 4,
+     "max": 6,
+     "weight": 85
+    },
+    {
+     "ilvl": 14,
+     "min": 7,
+     "max": 10,
+     "weight": 70
+    }
+   ]
+  },
+  {
+   "id": "vit",
+   "kind": "prefix",
+   "name": "坚韧之",
+   "group": "attr_vit",
+   "stat": "vitality",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 1,
+     "max": 3,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 4,
+     "max": 6,
+     "weight": 85
+    },
+    {
+     "ilvl": 14,
+     "min": 7,
+     "max": 10,
+     "weight": 70
+    }
+   ]
+  },
+  {
+   "id": "energy",
+   "kind": "prefix",
+   "name": "睿智之",
+   "group": "attr_energy",
+   "stat": "energy",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "shield",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 1,
+     "max": 3,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 4,
+     "max": 6,
+     "weight": 85
+    },
+    {
+     "ilvl": 14,
+     "min": 7,
+     "max": 10,
+     "weight": 70
+    }
+   ]
+  },
+  {
+   "id": "life",
+   "kind": "prefix",
+   "name": "生命之",
+   "group": "max_hp",
+   "stat": "maxHp",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 10,
+     "max": 20,
+     "weight": 100
+    },
+    {
+     "ilvl": 6,
+     "min": 21,
+     "max": 35,
+     "weight": 90
+    },
+    {
+     "ilvl": 12,
+     "min": 36,
+     "max": 60,
+     "weight": 75
+    },
+    {
+     "ilvl": 20,
+     "min": 61,
+     "max": 90,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "mana",
+   "kind": "prefix",
+   "name": "法力之",
+   "group": "max_mp",
+   "stat": "maxMp",
+   "slots": [
+    "weapon",
+    "helm",
+    "armor",
+    "shield",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 8,
+     "max": 15,
+     "weight": 100
+    },
+    {
+     "ilvl": 6,
+     "min": 16,
+     "max": 30,
+     "weight": 90
+    },
+    {
+     "ilvl": 12,
+     "min": 31,
+     "max": 50,
+     "weight": 75
+    },
+    {
+     "ilvl": 20,
+     "min": 51,
+     "max": 70,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "sharp",
+   "kind": "prefix",
+   "name": "锋锐之",
+   "group": "dmg_flat",
+   "stat": "damageFlat",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 1,
+     "max": 2,
+     "weight": 100
+    },
+    {
+     "ilvl": 6,
+     "min": 3,
+     "max": 5,
+     "weight": 85
+    },
+    {
+     "ilvl": 12,
+     "min": 6,
+     "max": 9,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 10,
+     "max": 14,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "fury",
+   "kind": "prefix",
+   "name": "狂暴之",
+   "group": "dmg_pct",
+   "stat": "damagePct",
+   "slots": [
+    "weapon",
+    "amulet",
+    "ring"
+   ],
+   "tiers": [
+    {
+     "ilvl": 3,
+     "min": 5,
+     "max": 10,
+     "weight": 90
+    },
+    {
+     "ilvl": 10,
+     "min": 11,
+     "max": 18,
+     "weight": 75
+    },
+    {
+     "ilvl": 18,
+     "min": 19,
+     "max": 28,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "arcane",
+   "kind": "prefix",
+   "name": "奥术之",
+   "group": "spell_power",
+   "stat": "spellPower",
+   "slots": [
+    "weapon",
+    "helm",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 3,
+     "max": 5,
+     "weight": 90
+    },
+    {
+     "ilvl": 8,
+     "min": 6,
+     "max": 10,
+     "weight": 75
+    },
+    {
+     "ilvl": 15,
+     "min": 11,
+     "max": 16,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "bulwark",
+   "kind": "prefix",
+   "name": "坚壁之",
+   "group": "armor",
+   "stat": "armor",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 5,
+     "max": 12,
+     "weight": 100
+    },
+    {
+     "ilvl": 6,
+     "min": 13,
+     "max": 25,
+     "weight": 85
+    },
+    {
+     "ilvl": 12,
+     "min": 26,
+     "max": 45,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 46,
+     "max": 70,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "swift",
+   "kind": "prefix",
+   "name": "迅捷之",
+   "group": "attack_speed",
+   "stat": "attackSpeed",
+   "slots": [
+    "weapon",
+    "gloves",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 3,
+     "min": 5,
+     "max": 8,
+     "weight": 90
+    },
+    {
+     "ilvl": 10,
+     "min": 9,
+     "max": 13,
+     "weight": 75
+    },
+    {
+     "ilvl": 18,
+     "min": 14,
+     "max": 18,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "deadly",
+   "kind": "prefix",
+   "name": "致命之",
+   "group": "crit_chance",
+   "stat": "critChance",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 2,
+     "max": 3,
+     "weight": 90
+    },
+    {
+     "ilvl": 9,
+     "min": 4,
+     "max": 6,
+     "weight": 75
+    },
+    {
+     "ilvl": 16,
+     "min": 7,
+     "max": 9,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "cruel",
+   "kind": "suffix",
+   "name": "残忍",
+   "group": "crit_dmg",
+   "stat": "critDamage",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 10,
+     "max": 20,
+     "weight": 90
+    },
+    {
+     "ilvl": 9,
+     "min": 21,
+     "max": 35,
+     "weight": 75
+    },
+    {
+     "ilvl": 16,
+     "min": 36,
+     "max": 50,
+     "weight": 55
+    }
+   ]
+  },
+  {
+   "id": "leech",
+   "kind": "suffix",
+   "name": "汲取",
+   "group": "life_leech",
+   "stat": "lifeLeech",
+   "slots": [
+    "weapon",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 1,
+     "max": 2,
+     "weight": 80
+    },
+    {
+     "ilvl": 11,
+     "min": 3,
+     "max": 4,
+     "weight": 65
+    },
+    {
+     "ilvl": 18,
+     "min": 5,
+     "max": 6,
+     "weight": 45
+    }
+   ]
+  },
+  {
+   "id": "devour",
+   "kind": "suffix",
+   "name": "吞噬",
+   "group": "mana_leech",
+   "stat": "manaLeech",
+   "slots": [
+    "weapon",
+    "amulet",
+    "ring"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 1,
+     "max": 2,
+     "weight": 80
+    },
+    {
+     "ilvl": 12,
+     "min": 3,
+     "max": 4,
+     "weight": 60
+    }
+   ]
+  },
+  {
+   "id": "flameward",
+   "kind": "suffix",
+   "name": "焰纹",
+   "group": "res_fire",
+   "stat": "resFire",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 5,
+     "max": 10,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 11,
+     "max": 18,
+     "weight": 85
+    },
+    {
+     "ilvl": 13,
+     "min": 19,
+     "max": 28,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 29,
+     "max": 40,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "frostward",
+   "kind": "suffix",
+   "name": "霜纹",
+   "group": "res_cold",
+   "stat": "resCold",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 5,
+     "max": 10,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 11,
+     "max": 18,
+     "weight": 85
+    },
+    {
+     "ilvl": 13,
+     "min": 19,
+     "max": 28,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 29,
+     "max": 40,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "stormward",
+   "kind": "suffix",
+   "name": "雷纹",
+   "group": "res_lightning",
+   "stat": "resLightning",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 5,
+     "max": 10,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 11,
+     "max": 18,
+     "weight": 85
+    },
+    {
+     "ilvl": 13,
+     "min": 19,
+     "max": 28,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 29,
+     "max": 40,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "venomward",
+   "kind": "suffix",
+   "name": "毒纹",
+   "group": "res_poison",
+   "stat": "resPoison",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "gloves",
+    "boots",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 5,
+     "max": 10,
+     "weight": 100
+    },
+    {
+     "ilvl": 7,
+     "min": 11,
+     "max": 18,
+     "weight": 85
+    },
+    {
+     "ilvl": 13,
+     "min": 19,
+     "max": 28,
+     "weight": 70
+    },
+    {
+     "ilvl": 20,
+     "min": 29,
+     "max": 40,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "greed",
+   "kind": "suffix",
+   "name": "贪婪",
+   "group": "magic_find",
+   "stat": "magicFind",
+   "slots": [
+    "helm",
+    "amulet",
+    "ring",
+    "boots",
+    "gloves",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 3,
+     "min": 5,
+     "max": 10,
+     "weight": 80
+    },
+    {
+     "ilvl": 10,
+     "min": 11,
+     "max": 20,
+     "weight": 65
+    },
+    {
+     "ilvl": 17,
+     "min": 21,
+     "max": 35,
+     "weight": 45
+    }
+   ]
+  },
+  {
+   "id": "wind",
+   "kind": "suffix",
+   "name": "风行",
+   "group": "move_speed",
+   "stat": "moveSpeed",
+   "slots": [
+    "boots"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 4,
+     "max": 6,
+     "weight": 90
+    },
+    {
+     "ilvl": 9,
+     "min": 7,
+     "max": 10,
+     "weight": 70
+    },
+    {
+     "ilvl": 16,
+     "min": 11,
+     "max": 14,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "regen",
+   "kind": "suffix",
+   "name": "再生",
+   "group": "hp_regen",
+   "stat": "hpRegen",
+   "slots": [
+    "helm",
+    "armor",
+    "belt",
+    "amulet",
+    "ring",
+    "shield",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 0.4,
+     "max": 0.8,
+     "weight": 85
+    },
+    {
+     "ilvl": 9,
+     "min": 0.9,
+     "max": 1.5,
+     "weight": 70
+    },
+    {
+     "ilvl": 16,
+     "min": 1.6,
+     "max": 2.5,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "meditate",
+   "kind": "suffix",
+   "name": "冥想",
+   "group": "mp_regen",
+   "stat": "mpRegen",
+   "slots": [
+    "helm",
+    "armor",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 2,
+     "min": 0.3,
+     "max": 0.6,
+     "weight": 85
+    },
+    {
+     "ilvl": 9,
+     "min": 0.7,
+     "max": 1.2,
+     "weight": 70
+    },
+    {
+     "ilvl": 16,
+     "min": 1.3,
+     "max": 2.0,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "penetrating",
+   "kind": "prefix",
+   "name": "穿透之",
+   "group": "penetration",
+   "stat": "penetration",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring"
+   ],
+   "tiers": [
+    {
+     "ilvl": 5,
+     "min": 4,
+     "max": 8,
+     "weight": 70
+    },
+    {
+     "ilvl": 12,
+     "min": 9,
+     "max": 15,
+     "weight": 55
+    },
+    {
+     "ilvl": 20,
+     "min": 16,
+     "max": 24,
+     "weight": 40
+    }
+   ]
+  },
+  {
+   "id": "more_dmg",
+   "kind": "prefix",
+   "name": "毁灭之",
+   "group": "damage_more",
+   "stat": "damageMore",
+   "slots": [
+    "weapon",
+    "ring",
+    "amulet"
+   ],
+   "tiers": [
+    {
+     "ilvl": 8,
+     "min": 3,
+     "max": 6,
+     "weight": 45
+    },
+    {
+     "ilvl": 16,
+     "min": 7,
+     "max": 10,
+     "weight": 32
+    },
+    {
+     "ilvl": 24,
+     "min": 11,
+     "max": 15,
+     "weight": 22
+    }
+   ]
+  },
+  {
+   "id": "crushing",
+   "kind": "prefix",
+   "name": "压碎之",
+   "group": "crushing_blow",
+   "stat": "crushingBlow",
+   "slots": [
+    "weapon",
+    "gloves",
+    "ring"
+   ],
+   "tiers": [
+    {
+     "ilvl": 6,
+     "min": 5,
+     "max": 8,
+     "weight": 45
+    },
+    {
+     "ilvl": 14,
+     "min": 9,
+     "max": 13,
+     "weight": 32
+    },
+    {
+     "ilvl": 22,
+     "min": 14,
+     "max": 20,
+     "weight": 22
+    }
+   ]
+  },
+  {
+   "id": "accurate",
+   "kind": "prefix",
+   "name": "准绳之",
+   "group": "attack_rating",
+   "stat": "attackRating",
+   "slots": [
+    "weapon",
+    "gloves",
+    "ring",
+    "amulet",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 1,
+     "min": 15,
+     "max": 30,
+     "weight": 90
+    },
+    {
+     "ilvl": 8,
+     "min": 31,
+     "max": 60,
+     "weight": 70
+    },
+    {
+     "ilvl": 16,
+     "min": 61,
+     "max": 100,
+     "weight": 50
+    }
+   ]
+  },
+  {
+   "id": "deadly",
+   "kind": "suffix",
+   "name": "致命",
+   "group": "deadly_strike",
+   "stat": "deadlyStrike",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 6,
+     "min": 4,
+     "max": 7,
+     "weight": 45
+    },
+    {
+     "ilvl": 14,
+     "min": 8,
+     "max": 12,
+     "weight": 32
+    },
+    {
+     "ilvl": 22,
+     "min": 13,
+     "max": 18,
+     "weight": 22
+    }
+   ]
+  },
+  {
+   "id": "warding",
+   "kind": "suffix",
+   "name": "守护",
+   "group": "physical_res",
+   "stat": "physicalRes",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "belt",
+    "amulet",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 3,
+     "max": 5,
+     "weight": 60
+    },
+    {
+     "ilvl": 11,
+     "min": 6,
+     "max": 9,
+     "weight": 45
+    },
+    {
+     "ilvl": 18,
+     "min": 10,
+     "max": 14,
+     "weight": 32
+    }
+   ]
+  },
+  {
+   "id": "antimagic",
+   "kind": "suffix",
+   "name": "抗魔",
+   "group": "res_magic",
+   "stat": "resMagic",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 3,
+     "min": 6,
+     "max": 12,
+     "weight": 70
+    },
+    {
+     "ilvl": 10,
+     "min": 13,
+     "max": 22,
+     "weight": 50
+    },
+    {
+     "ilvl": 18,
+     "min": 23,
+     "max": 35,
+     "weight": 35
+    }
+   ]
+  },
+  {
+   "id": "inferno",
+   "kind": "prefix",
+   "name": "烈焰之",
+   "group": "elem_fire",
+   "stat": "fireDmgPct",
+   "slots": [
+    "weapon",
+    "helm",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 5,
+     "max": 10,
+     "weight": 70
+    },
+    {
+     "ilvl": 12,
+     "min": 11,
+     "max": 18,
+     "weight": 55
+    },
+    {
+     "ilvl": 20,
+     "min": 19,
+     "max": 28,
+     "weight": 40
+    }
+   ]
+  },
+  {
+   "id": "glacier",
+   "kind": "prefix",
+   "name": "寒霜之",
+   "group": "elem_cold",
+   "stat": "coldDmgPct",
+   "slots": [
+    "weapon",
+    "helm",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 5,
+     "max": 10,
+     "weight": 70
+    },
+    {
+     "ilvl": 12,
+     "min": 11,
+     "max": 18,
+     "weight": 55
+    },
+    {
+     "ilvl": 20,
+     "min": 19,
+     "max": 28,
+     "weight": 40
+    }
+   ]
+  },
+  {
+   "id": "tempest",
+   "kind": "prefix",
+   "name": "雷霆之",
+   "group": "elem_lightning",
+   "stat": "lightningDmgPct",
+   "slots": [
+    "weapon",
+    "helm",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 5,
+     "max": 10,
+     "weight": 70
+    },
+    {
+     "ilvl": 12,
+     "min": 11,
+     "max": 18,
+     "weight": 55
+    },
+    {
+     "ilvl": 20,
+     "min": 19,
+     "max": 28,
+     "weight": 40
+    }
+   ]
+  },
+  {
+   "id": "venom",
+   "kind": "prefix",
+   "name": "剧毒之",
+   "group": "elem_poison",
+   "stat": "poisonDmgPct",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 4,
+     "min": 5,
+     "max": 10,
+     "weight": 70
+    },
+    {
+     "ilvl": 12,
+     "min": 11,
+     "max": 18,
+     "weight": 55
+    },
+    {
+     "ilvl": 20,
+     "min": 19,
+     "max": 28,
+     "weight": 40
+    }
+   ]
+  },
+  {
+   "id": "piercer",
+   "kind": "suffix",
+   "name": "穿刺",
+   "group": "pierce_chance",
+   "stat": "pierceChance",
+   "slots": [
+    "weapon",
+    "gloves",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 6,
+     "min": 8,
+     "max": 14,
+     "weight": 55
+    },
+    {
+     "ilvl": 14,
+     "min": 15,
+     "max": 24,
+     "weight": 42
+    },
+    {
+     "ilvl": 22,
+     "min": 25,
+     "max": 35,
+     "weight": 30
+    }
+   ]
+  },
+  {
+   "id": "shadowstep",
+   "kind": "suffix",
+   "name": "灵影",
+   "group": "dodge_chance",
+   "stat": "dodgeChance",
+   "slots": [
+    "boots",
+    "gloves",
+    "ring",
+    "amulet",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 5,
+     "min": 2,
+     "max": 4,
+     "weight": 60
+    },
+    {
+     "ilvl": 12,
+     "min": 5,
+     "max": 8,
+     "weight": 45
+    },
+    {
+     "ilvl": 20,
+     "min": 9,
+     "max": 12,
+     "weight": 32
+    }
+   ]
+  },
+  {
+   "id": "aegis",
+   "kind": "suffix",
+   "name": "庇护",
+   "group": "res_all",
+   "stat": "resAll",
+   "slots": [
+    "helm",
+    "armor",
+    "shield",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 6,
+     "min": 3,
+     "max": 6,
+     "weight": 50
+    },
+    {
+     "ilvl": 14,
+     "min": 7,
+     "max": 11,
+     "weight": 38
+    },
+    {
+     "ilvl": 22,
+     "min": 12,
+     "max": 16,
+     "weight": 26
+    }
+   ]
+  },
+  {
+   "id": "soulshield",
+   "kind": "suffix",
+   "name": "魂盾",
+   "group": "mana_absorb",
+   "stat": "manaAbsorbPct",
+   "slots": [
+    "helm",
+    "armor",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 8,
+     "min": 5,
+     "max": 9,
+     "weight": 45
+    },
+    {
+     "ilvl": 16,
+     "min": 10,
+     "max": 16,
+     "weight": 34
+    },
+    {
+     "ilvl": 24,
+     "min": 17,
+     "max": 24,
+     "weight": 24
+    }
+   ]
+  },
+  {
+   "id": "stunner",
+   "kind": "suffix",
+   "name": "震慑",
+   "group": "stun_chance",
+   "stat": "stunChance",
+   "slots": [
+    "weapon",
+    "gloves",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 5,
+     "min": 3,
+     "max": 6,
+     "weight": 55
+    },
+    {
+     "ilvl": 13,
+     "min": 7,
+     "max": 11,
+     "weight": 40
+    },
+    {
+     "ilvl": 21,
+     "min": 12,
+     "max": 16,
+     "weight": 28
+    }
+   ]
+  },
+  {
+   "id": "fortune",
+   "kind": "suffix",
+   "name": "招财",
+   "group": "gold_find",
+   "stat": "goldFind",
+   "slots": [
+    "helm",
+    "boots",
+    "gloves",
+    "belt",
+    "amulet",
+    "ring",
+    "charm"
+   ],
+   "tiers": [
+    {
+     "ilvl": 3,
+     "min": 8,
+     "max": 15,
+     "weight": 75
+    },
+    {
+     "ilvl": 10,
+     "min": 16,
+     "max": 30,
+     "weight": 60
+    },
+    {
+     "ilvl": 18,
+     "min": 31,
+     "max": 50,
+     "weight": 45
+    }
+   ]
+  }
+ ]
 }

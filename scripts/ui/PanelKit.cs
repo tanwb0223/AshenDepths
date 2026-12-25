@@ -80,6 +80,8 @@ public static class PanelKit
         }
         if (item.Base.Block > 0)
             lines.Add(($"基础格挡 {item.Base.Block}%", UiKit.TextCol));
+        if (item.Slot == "charm")
+            lines.Add(("护符槽 · 提供额外被动属性", new Color("#c8a860")));
         lines.Add(("", UiKit.Muted));
         Color modCol = item.RarityEnum == ItemRarity.Normal ? UiKit.TextCol : new Color("#8ab0ff");
         if (item.Upgrade > 0)

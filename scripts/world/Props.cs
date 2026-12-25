@@ -561,6 +561,18 @@ public partial class Shrine : Node2D
         if (data.Potions < SaveData.MaxPotions) data.Potions++;
         var rng = new Rng(Level.Seed * 29 + Level.Depth * 61 + 7);
         var drop = ItemGenerator.RandomDrop(Level.Depth + 2, rng, 60f, true, data.ClassId);
+        var trialCharm = ItemGenerator.RandomCharm(Level.Depth + 1, rng, rare: Level.Depth >= 10);
+        if (trialCharm != null)
+        {
+            if (data.Inventory.Count < SaveData.InventorySize)
+            {
+                data.Inventory.Add(trialCharm);
+                Codex.OnItemObtained(trialCharm);
+                DropStats.OnItemObtained(trialCharm, "shrine_trial");
+                Game.I.Notify($"试炼奖励护符：{trialCharm.DisplayName}", trialCharm.RarityColor);
+            }
+            else Level.DropItem(Position + new Vector2(14, 20), trialCharm);
+        }
         string extra = "";
         if (drop != null)
         {

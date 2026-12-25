@@ -378,6 +378,13 @@ public static class ItemGenerator
         return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Rare, rng);
     }
 
+    /// <summary>Creates a magic or rare charm (护符) for boss/trial rewards.</summary>
+    public static ItemInstance RandomCharm(int ilvl, Rng rng, bool rare = false)
+    {
+        ItemRarity rarity = rare || rng.Chance(0.35f) ? ItemRarity.Rare : ItemRarity.Magic;
+        return Create("charm_bone", Math.Max(1, ilvl), rarity, rng);
+    }
+
     public static string RandomBase(int ilvl, Rng rng)
     {
         var cands = new List<ItemBaseDef>();
@@ -385,6 +392,7 @@ public static class ItemGenerator
         foreach (var b in DataRegistry.BaseList)
         {
             if (b.ReqLevel > ilvl) continue;
+            if (b.Slot == "charm") continue; // charms come from bosses/trials, not random base rolls
             float w = b.Tier switch
             {
                 1 => 1.0f,

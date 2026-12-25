@@ -103,13 +103,13 @@ public class SaveData
     public List<string> Relics = new();
     public List<string> SeenRelics = new();
 
-    public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2" };
+    public static readonly string[] EquipSlots = { "weapon", "offhand", "helm", "armor", "gloves", "boots", "belt", "amulet", "ring1", "ring2", "charm" };
 
     public static readonly Dictionary<string, string> SlotNames = new()
     {
         ["weapon"] = "武器", ["offhand"] = "副手", ["helm"] = "头盔", ["armor"] = "护甲",
         ["gloves"] = "手套", ["boots"] = "靴子", ["belt"] = "腰带", ["amulet"] = "护符",
-        ["ring1"] = "戒指", ["ring2"] = "戒指",
+        ["ring1"] = "戒指", ["ring2"] = "戒指", ["charm"] = "护符",
     };
 
     public static SaveData CreateNew(string classId = "warrior")
