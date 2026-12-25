@@ -39,6 +39,46 @@ public static class PanelKit
         }
     }
 
+    /// <summary>Compact pagination widget: [<] page/pages [>] drawn inside a title strip.</summary>
+    public static class Pager
+    {
+        public static Rect2 Prev(Rect2 bar) => new(bar.Position.X, bar.Position.Y, 18, bar.Size.Y);
+        public static Rect2 Next(Rect2 bar) => new(bar.End.X - 18, bar.Position.Y, 18, bar.Size.Y);
+        public static Rect2 Label(Rect2 bar) => new(bar.Position.X + 20, bar.Position.Y, bar.Size.X - 40, bar.Size.Y);
+
+        public static void Draw(CanvasItem ci, Rect2 bar, int page, int pages, bool hovPrev, bool hovNext)
+        {
+            Color bg = new Color(0.07f, 0.06f, 0.11f, 0.9f);
+            Color border = new Color(0.35f, 0.3f, 0.46f, 0.75f);
+            foreach (var (r, hov, glyph) in new[] { (Prev(bar), hovPrev, "<"), (Next(bar), hovNext, ">") })
+            {
+                ci.DrawRect(r, hov ? new Color(0.2f, 0.17f, 0.3f, 0.95f) : bg);
+                ci.DrawRect(new Rect2(r.Position.X, r.Position.Y, r.Size.X, 1), border);
+                ci.DrawRect(new Rect2(r.Position.X, r.End.Y - 1, r.Size.X, 1), border);
+                ci.DrawRect(new Rect2(r.Position.X, r.Position.Y, 1, r.Size.Y), border);
+                ci.DrawRect(new Rect2(r.End.X - 1, r.Position.Y, 1, r.Size.Y), border);
+                UiKit.DrawText(ci, glyph, r.Position.X + r.Size.X / 2f, r.Position.Y + 2, hov ? Colors.White : UiKit.TextCol, 12, false, 1);
+            }
+            var lr = Label(bar);
+            UiKit.DrawText(ci, $"{page + 1}/{pages}", lr.Position.X + lr.Size.X / 2f, lr.Position.Y + 2, UiKit.Gold, 12, false, 1);
+        }
+
+        public static bool HandleClick(Rect2 bar, Vector2 pos, ref int page, int pages)
+        {
+            if (Prev(bar).HasPoint(pos))
+            {
+                page = (page - 1 + pages) % pages;
+                return true;
+            }
+            if (Next(bar).HasPoint(pos))
+            {
+                page = (page + 1) % pages;
+                return true;
+            }
+            return false;
+        }
+    }
+
     public static void DrawSlot(CanvasItem ci, Rect2 r, bool hover)
     {
         UiKit.DrawBox(ci, hover ? "ui/slot_hover.png" : "ui/slot.png", r, 6);

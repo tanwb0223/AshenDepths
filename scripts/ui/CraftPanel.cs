@@ -13,6 +13,10 @@ public partial class CraftPanel : Control
 
     private readonly Rect2 _win = new(56, 12, 528, 336);
     private const int SlotSize = 26, Pitch = 28, InvCols = 8;
+    private const int PageSize = 40;
+    private int _page;
+    private bool _hovPrev, _hovNext;
+    private static Rect2 PageBar(Rect2 win) => new(win.End.X - 26 - 106, win.Position.Y + 7, 102, 15);
     private static readonly Vector2 GridOrigin = new(72, 48);
     private static readonly Rect2[] ActionRects = BuildActionRects();
     private static readonly Rect2[] RecipeRects = BuildRecipeRects();
@@ -44,7 +48,7 @@ public partial class CraftPanel : Control
 
     public void Bind(Level level) { Level = level; }
 
-    private Rect2 SlotRect(int i) => new(GridOrigin.X + (i % InvCols) * Pitch, GridOrigin.Y + (i / InvCols) * Pitch, SlotSize, SlotSize);
+    private Rect2 SlotRect(int local) => new(GridOrigin.X + (local % InvCols) * Pitch, GridOrigin.Y + (local / InvCols) * Pitch, SlotSize, SlotSize);
 
     private int RecipeCount => Mathf.Min(DataRegistry.Crafting.CubeRecipes.Count, RecipeRects.Length);
 
@@ -57,8 +61,13 @@ public partial class CraftPanel : Control
 
         Vector2 m = GetLocalMousePosition();
         int hs = -1, ha = -1, hr = -1;
-        for (int i = 0; i < data.Inventory.Count && i < SaveData.InventorySize; i++)
-            if (SlotRect(i).HasPoint(m)) hs = i;
+        for (int l = 0; l < PageSize; l++)
+        {
+            int g = _page * PageSize + l;
+            if (g < data.Inventory.Count && SlotRect(l).HasPoint(m)) hs = g;
+        }
+        _hovPrev = PanelKit.Pager.Prev(PageBar(_win)).HasPoint(m);
+        _hovNext = PanelKit.Pager.Next(PageBar(_win)).HasPoint(m);
         for (int i = 0; i < ActionRects.Length; i++)
             if (ActionRects[i].HasPoint(m)) ha = i;
         for (int i = 0; i < RecipeCount; i++)
@@ -78,21 +87,23 @@ public partial class CraftPanel : Control
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.45f));
         PanelKit.DrawWindow(this, _win, "锻造 · 赫拉迪姆方块");
 
-        // ---- inventory grid ----
-        for (int i = 0; i < SaveData.InventorySize; i++)
+        // ---- inventory grid (paged) ----
+        for (int l = 0; l < PageSize; l++)
         {
-            var r = SlotRect(i);
-            bool hover = _hoverSlot == i;
-            bool sel = _selected == i;
+            int g = _page * PageSize + l;
+            var r = SlotRect(l);
+            bool hover = _hoverSlot == g;
+            bool sel = _selected == g;
             if (sel)
             {
                 DrawRect(r.Grow(2), new Color(0.55f, 0.45f, 0.25f, 0.85f));
                 DrawRect(r.Grow(1), new Color("#f2d16b"));
             }
             PanelKit.DrawSlot(this, r, hover || sel);
-            if (i < data.Inventory.Count && data.Inventory[i] != null)
-                PanelKit.DrawItemIcon(this, data.Inventory[i], new Rect2(r.Position, new Vector2(24, 24)));
+            if (g < data.Inventory.Count && data.Inventory[g] != null)
+                PanelKit.DrawItemIcon(this, data.Inventory[g], new Rect2(r.Position, new Vector2(24, 24)));
         }
+        PanelKit.Pager.Draw(this, PageBar(_win), _page, SaveData.InventoryPages, _hovPrev, _hovNext);
 
         // ---- cube recipes (bottom-left) ----
         UiKit.DrawText(this, "方块配方（消耗物品）", 72, 192, UiKit.Gold, 12);
@@ -191,9 +202,17 @@ public partial class CraftPanel : Control
                 return;
             }
             var data = Game.I.Data;
-            for (int i = 0; i < data.Inventory.Count && i < SaveData.InventorySize; i++)
+            if (PanelKit.Pager.HandleClick(PageBar(_win), mb.Position, ref _page, SaveData.InventoryPages))
             {
-                if (SlotRect(i).HasPoint(mb.Position))
+                AudioManager.I?.PlaySfx("ui_click", -9f);
+                QueueRedraw();
+                AcceptEvent();
+                return;
+            }
+            for (int l = 0; l < PageSize; l++)
+            {
+                int i = _page * PageSize + l;
+                if (i < data.Inventory.Count && SlotRect(l).HasPoint(mb.Position))
                 {
                     _selected = _selected == i ? -1 : i;
                     AudioManager.I?.PlaySfx("ui_click", -8f);

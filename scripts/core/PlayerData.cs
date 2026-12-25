@@ -45,7 +45,9 @@ public class QuestState
 
 public class SaveData
 {
-    public const int InventorySize = 40;
+    public const int InventoryPageSize = 40;
+    public const int InventoryPages = 3;
+    public const int InventorySize = InventoryPageSize * InventoryPages;
     /// <summary>Maximum stacked health potions.</summary>
     public const int MaxPotions = 99;
 

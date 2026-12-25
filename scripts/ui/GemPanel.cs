@@ -13,6 +13,10 @@ public partial class GemPanel : Control
 
     private readonly Rect2 _win = new(60, 12, 520, 336);
     private const int SlotSize = 26, Pitch = 28, InvCols = 8;
+    private const int PageSize = 40;
+    private int _page;
+    private bool _hovPrev, _hovNext;
+    private static Rect2 PageBar(Rect2 win) => new(win.End.X - 26 - 106, win.Position.Y + 7, 102, 15);
     private static readonly Vector2 GridOrigin = new(74, 48);
     private static readonly Rect2 AddSocketRect = new(310, 86, 128, 20);
     private static readonly Rect2 ClearRect = new(444, 86, 124, 20);
@@ -31,7 +35,7 @@ public partial class GemPanel : Control
 
     public void Bind(Level level) { Level = level; }
 
-    private Rect2 SlotRect(int i) => new(GridOrigin.X + (i % InvCols) * Pitch, GridOrigin.Y + (i / InvCols) * Pitch, SlotSize, SlotSize);
+    private Rect2 SlotRect(int local) => new(GridOrigin.X + (local % InvCols) * Pitch, GridOrigin.Y + (local / InvCols) * Pitch, SlotSize, SlotSize);
     // Two columns (2 x 5) for up to 10 socketables (gems + runes) so the panel never overflows.
     private Rect2 GemRect(int i) => new(310 + (i % 2) * 132, 142 + (i / 2) * 24, 126, 22);
 
@@ -43,8 +47,13 @@ public partial class GemPanel : Control
         if (_selected >= data.Inventory.Count || (_selected >= 0 && data.Inventory[_selected] == null)) _selected = -1;
         Vector2 m = GetLocalMousePosition();
         int hs = -1, hg = -1;
-        for (int i = 0; i < data.Inventory.Count && i < SaveData.InventorySize; i++)
-            if (SlotRect(i).HasPoint(m)) hs = i;
+        for (int l = 0; l < PageSize; l++)
+        {
+            int g = _page * PageSize + l;
+            if (g < data.Inventory.Count && SlotRect(l).HasPoint(m)) hs = g;
+        }
+        _hovPrev = PanelKit.Pager.Prev(PageBar(_win)).HasPoint(m);
+        _hovNext = PanelKit.Pager.Next(PageBar(_win)).HasPoint(m);
         for (int i = 0; i < DataRegistry.GemList.Count && i < 10; i++)
             if (GemRect(i).HasPoint(m)) hg = i;
         _hoverSlot = hs;
@@ -60,27 +69,29 @@ public partial class GemPanel : Control
         DrawRect(new Rect2(0, 0, 640, 360), new Color(0.02f, 0.01f, 0.04f, 0.45f));
         PanelKit.DrawWindow(this, _win, "宝石 · 符文镶嵌");
 
-        // ---- inventory grid (left) ----
-        for (int i = 0; i < SaveData.InventorySize; i++)
+        // ---- inventory grid (left, paged) ----
+        for (int l = 0; l < PageSize; l++)
         {
-            var r = SlotRect(i);
-            bool hover = _hoverSlot == i;
-            bool sel = _selected == i;
+            int g = _page * PageSize + l;
+            var r = SlotRect(l);
+            bool hover = _hoverSlot == g;
+            bool sel = _selected == g;
             if (sel)
             {
                 DrawRect(r.Grow(2), new Color(0.55f, 0.45f, 0.25f, 0.85f));
                 DrawRect(r.Grow(1), new Color("#f2d16b"));
             }
             PanelKit.DrawSlot(this, r, hover || sel);
-            if (i < data.Inventory.Count && data.Inventory[i] != null)
+            if (g < data.Inventory.Count && data.Inventory[g] != null)
             {
-                var it = data.Inventory[i];
+                var it = data.Inventory[g];
                 int idxIcon = it.IconIndex;
                 DrawTextureRectRegion(UiKit.Tex("items/items.png"), new Rect2(r.Position.X + 1, r.Position.Y + 1, 24, 24), new Rect2((idxIcon % 4) * 48, (idxIcon / 4) * 48, 48, 48));
                 if (it.SocketCount > 0)
                     UiKit.DrawText(this, $"{it.Socketed?.Count ?? 0}/{it.SocketCount}", r.Position.X + 24, r.Position.Y + 12, UiKit.Gold, 12, outline: true, align: 2);
             }
         }
+        PanelKit.Pager.Draw(this, PageBar(_win), _page, SaveData.InventoryPages, _hovPrev, _hovNext);
         UiKit.DrawText(this, "金币 " + data.Gold + "   灰烬 " + data.Embers, 74, 30, UiKit.Gold, 12);
 
         // ---- selected item + sockets (right) ----
@@ -178,9 +189,17 @@ public partial class GemPanel : Control
                 return;
             }
             var data = Game.I.Data;
-            for (int i = 0; i < data.Inventory.Count && i < SaveData.InventorySize; i++)
+            if (PanelKit.Pager.HandleClick(PageBar(_win), mb.Position, ref _page, SaveData.InventoryPages))
             {
-                if (SlotRect(i).HasPoint(mb.Position))
+                AudioManager.I?.PlaySfx("ui_click", -9f);
+                QueueRedraw();
+                AcceptEvent();
+                return;
+            }
+            for (int l = 0; l < PageSize; l++)
+            {
+                int i = _page * PageSize + l;
+                if (i < data.Inventory.Count && SlotRect(l).HasPoint(mb.Position))
                 {
                     _selected = _selected == i ? -1 : i;
                     AudioManager.I?.PlaySfx("ui_click", -8f);

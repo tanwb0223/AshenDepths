@@ -639,6 +639,15 @@ public partial class DevHarness : Node
         Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
             "charm equips into dedicated slot and applies its mods");
 
+        // inventory paging: 3 pages x 40 = 120 slots; sanitize keeps up to 120
+        Check(SaveData.InventorySize == 120 && SaveData.InventoryPages == 3 && SaveData.InventoryPageSize == 40,
+            "inventory has 3 pages of 40 slots");
+        var pageSave = SaveData.CreateNew("warrior");
+        var pageRng = new Rng(77);
+        for (int k = 0; k < 125; k++) pageSave.Inventory.Add(ItemGenerator.Create("sword_short", 3, ItemRarity.Normal, pageRng));
+        sanitize?.Invoke(null, new object[] { pageSave });
+        Check(pageSave.Inventory.Count == 120, "sanitize keeps up to 120 inventory items (3 pages)");
+
         // multi-character save slots
         int prevSlot = g.ActiveSlot;
         int slotLevelBefore = g.Data.Level;

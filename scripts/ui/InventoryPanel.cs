@@ -10,6 +10,9 @@ public partial class InventoryPanel : Control
     private readonly Rect2 _win = new(100, 40, 440, 280);
     private const int SlotSize = 30, Pitch = 33;
     private const int InvCols = 8, InvRows = 5;
+    private const int PageSize = InvCols * InvRows; // 40 slots per page
+    private int _page;
+    private static Rect2 PageBar(Rect2 win) => new(win.End.X - 26 - 106, win.Position.Y + 7, 102, 15);
     private Vector2 _gridOrigin = new(266, 72);
     private const int EquipX = 122, EquipY = 72, EquipPitchX = 40, EquipPitchY = 36;
 
@@ -18,7 +21,7 @@ public partial class InventoryPanel : Control
     public static Vector2? DebugMouse = null;
     private int _hoverInv = -1;
     private int _hoverEquip = -1;
-    private bool _hoverClose;
+    private bool _hoverClose, _hovPrev, _hovNext;
     private float _t;
 
     public void Build()
@@ -31,7 +34,8 @@ public partial class InventoryPanel : Control
     public void Bind(Level level) { Level = level; }
 
     private static Rect2 EquipRect(int i) => new(EquipX + (i % 2) * EquipPitchX, EquipY + (i / 2) * EquipPitchY, SlotSize, SlotSize);
-    private Rect2 InvRect(int i) => new(_gridOrigin.X + (i % InvCols) * Pitch, _gridOrigin.Y + (i / InvCols) * Pitch, SlotSize, SlotSize);
+    private Rect2 InvRect(int local) => new(_gridOrigin.X + (local % InvCols) * Pitch, _gridOrigin.Y + (local / InvCols) * Pitch, SlotSize, SlotSize);
+    private Rect2 InvRectGlobal(int g) => InvRect(g - _page * PageSize);
 
     public override void _Process(double delta)
     {
@@ -41,8 +45,14 @@ public partial class InventoryPanel : Control
         int hi = -1, he = -1;
         bool hc = PanelKit.CloseRect(_win).HasPoint(m);
         var data = Game.I.Data;
-        for (int i = 0; i < SaveData.InventorySize; i++)
-            if (i < data.Inventory.Count && InvRect(i).HasPoint(m)) hi = i;
+        for (int l = 0; l < PageSize; l++)
+        {
+            int g = _page * PageSize + l;
+            if (g < data.Inventory.Count && InvRect(l).HasPoint(m)) hi = g;
+        }
+        bool hovPrev = PanelKit.Pager.Prev(PageBar(_win)).HasPoint(m);
+        bool hovNext = PanelKit.Pager.Next(PageBar(_win)).HasPoint(m);
+        _hovPrev = hovPrev; _hovNext = hovNext;
         for (int i = 0; i < SaveData.EquipSlots.Length; i++)
             if (EquipRect(i).HasPoint(m)) he = i;
         if (DebugHoverInv >= 0) hi = DebugHoverInv;
@@ -79,17 +89,19 @@ public partial class InventoryPanel : Control
             }
         }
 
-        // ---- inventory grid ----
-        for (int i = 0; i < SaveData.InventorySize; i++)
+        // ---- inventory grid (paged) ----
+        for (int l = 0; l < PageSize; l++)
         {
-            var r = InvRect(i);
-            PanelKit.DrawSlot(this, r, _hoverInv == i);
-            if (i < data.Inventory.Count)
+            int g = _page * PageSize + l;
+            var r = InvRect(l);
+            PanelKit.DrawSlot(this, r, _hoverInv == g);
+            if (g < data.Inventory.Count)
             {
-                var item = data.Inventory[i];
+                var item = data.Inventory[g];
                 PanelKit.DrawItemIcon(this, item, r);
             }
         }
+        PanelKit.Pager.Draw(this, PageBar(_win), _page, SaveData.InventoryPages, _hovPrev, _hovNext);
 
         // ---- footer ----
         var coinIdx = DataRegistry.IconIndex["gold"];
@@ -142,6 +154,13 @@ public partial class InventoryPanel : Control
             Game.I.Ui.CloseAllPanels();
             return;
         }
+        if (PanelKit.Pager.HandleClick(PageBar(_win), pos, ref _page, SaveData.InventoryPages))
+        {
+            _hoverInv = -1;
+            AudioManager.I?.PlaySfx("ui_click", -9f);
+            QueueRedraw();
+            return;
+        }
         for (int i = 0; i < SaveData.EquipSlots.Length; i++)
         {
             if (!EquipRect(i).HasPoint(pos)) continue;
@@ -161,9 +180,10 @@ public partial class InventoryPanel : Control
             }
             return;
         }
-        for (int i = 0; i < data.Inventory.Count; i++)
+        for (int l = 0; l < PageSize; l++)
         {
-            if (!InvRect(i).HasPoint(pos)) continue;
+            int i = _page * PageSize + l;
+            if (i >= data.Inventory.Count || !InvRect(l).HasPoint(pos)) continue;
             var item = data.Inventory[i];
             if (!data.CanEquip(item))
             {
@@ -188,9 +208,10 @@ public partial class InventoryPanel : Control
     private void OnRight(Vector2 pos, bool shift)
     {
         var data = Game.I.Data;
-        for (int i = 0; i < data.Inventory.Count; i++)
+        for (int l = 0; l < PageSize; l++)
         {
-            if (!InvRect(i).HasPoint(pos)) continue;
+            int i = _page * PageSize + l;
+            if (i >= data.Inventory.Count || !InvRect(l).HasPoint(pos)) continue;
             var item = data.Inventory[i];
             if (shift)
             {
