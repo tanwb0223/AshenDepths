@@ -80,6 +80,12 @@ public static class PanelKit
             }
             lines.Add(($"镶嵌孔 {item.Socketed?.Count ?? 0}/{item.SocketCount}：{sockNames}", new Color("#8ab0ff")));
         }
+        // active runeword
+        if (item.Runeword != null)
+        {
+            lines.Add(($"符文之语：{item.Runeword.Name}", new Color("#ffd84a")));
+            lines.Add((item.Runeword.Desc ?? "", new Color("#d8a0ff")));
+        }
         // unique special effects
         if (item.Specials != null && item.Specials.Count > 0)
         {

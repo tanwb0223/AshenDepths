@@ -59,6 +59,7 @@ public class SaveData
     public List<string> SeenUniques = new();
     public List<string> SeenSkills = new();
     public List<string> SeenGems = new();
+    public List<string> SeenRunewords = new();
     // ---- drop statistics (掉落百科) ----
     public Dictionary<string, int> DropCounts = new();
     public Dictionary<string, int> DropFirstDepth = new();
@@ -235,6 +236,9 @@ public class SaveData
                     var gem = DataRegistry.Gem(gid);
                     if (gem != null) MergeMods(gem.Mods);
                 }
+            // active runeword adds its own bonus mods (in addition to socketed rune mods)
+            var rw = it.Runeword;
+            if (rw != null) MergeMods(rw.Mods);
         }
         // unique specials + D2-style set bonuses (2/3 piece tiers)
         var setCounts = new Dictionary<string, int>();

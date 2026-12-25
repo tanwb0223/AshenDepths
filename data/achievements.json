@@ -1,53 +1,551 @@
 {
-  "achievements": [
-    {"id": "ach_kill_1", "category": "combat", "name": "初试锋芒", "desc": "击杀 1 只怪物", "kind": "counter", "event": "kill", "target": 1, "reward": {"gold": 20}},
-    {"id": "ach_kill_100", "category": "combat", "name": "百人斩", "desc": "累计击杀 100 只怪物", "kind": "counter", "event": "kill", "target": 100, "reward": {"gold": 80}},
-    {"id": "ach_kill_1000", "category": "combat", "name": "千魂", "desc": "累计击杀 1000 只怪物", "kind": "counter", "event": "kill", "target": 1000, "reward": {"gold": 300, "embers": 60}},
-    {"id": "ach_elite_10", "category": "combat", "name": "精英猎手", "desc": "击杀 10 只精英怪", "kind": "counter", "event": "elite_kill", "target": 10, "reward": {"embers": 40}},
-    {"id": "ach_elite_50", "category": "combat", "name": "精英终结者", "desc": "击杀 50 只精英怪", "kind": "counter", "event": "elite_kill", "target": 50, "reward": {"gold": 250, "embers": 80}},
-
-    {"id": "ach_depth_5", "category": "depth", "name": "深入者", "desc": "到达第 5 层", "kind": "max", "event": "depth", "target": 5, "reward": {"gold": 60}},
-    {"id": "ach_depth_10", "category": "depth", "name": "十层之下", "desc": "到达第 10 层", "kind": "max", "event": "depth", "target": 10, "reward": {"gold": 120}},
-    {"id": "ach_depth_15", "category": "depth", "name": "深渊之底", "desc": "到达第 15 层", "kind": "max", "event": "depth", "target": 15, "reward": {"embers": 60}},
-    {"id": "ach_boss_warden", "category": "depth", "name": "守望者克星", "desc": "击败灰烬守望者", "kind": "counter", "event": "boss_kill", "param": "warden", "target": 1, "reward": {"gold": 100}},
-    {"id": "ach_boss_butcher", "category": "depth", "name": "屠夫克星", "desc": "击败血肉屠夫", "kind": "counter", "event": "boss_kill", "param": "butcher", "target": 1, "reward": {"gold": 100}},
-    {"id": "ach_boss_overlord", "category": "depth", "name": "领主克星", "desc": "击败深渊领主", "kind": "counter", "event": "boss_kill", "param": "overlord", "target": 1, "reward": {"gold": 120}},
-
-    {"id": "ach_equip_rare", "category": "gear", "name": "稀有收藏", "desc": "同时装备至少 1 件稀有或独特装备", "kind": "flag", "event": "equip_rare", "target": 1, "reward": {"gold": 30}},
-    {"id": "ach_equip_unique", "category": "gear", "name": "独特初遇", "desc": "装备 1 件独特装备", "kind": "flag", "event": "equip_unique", "target": 1, "reward": {"gold": 60}},
-    {"id": "ach_set_2", "category": "gear", "name": "套装初成", "desc": "同时装备同套装的 2 件装备", "kind": "flag", "event": "set_equip_2", "target": 1, "reward": {"gold": 80}},
-    {"id": "ach_set_3", "category": "gear", "name": "套装齐鸣", "desc": "同时装备同套装的 3 件装备", "kind": "flag", "event": "set_equip_3", "target": 1, "reward": {"gold": 150, "embers": 40}},
-    {"id": "ach_socket_3", "category": "gear", "name": "镶嵌入门", "desc": "累计镶嵌 3 颗宝石或符文", "kind": "counter", "event": "socket", "target": 3, "reward": {"gold": 80}},
-
-    {"id": "ach_level_5", "category": "skill", "name": "初露锋芒", "desc": "角色达到 5 级", "kind": "max", "event": "level", "target": 5, "reward": {"gold": 50}},
-    {"id": "ach_level_10", "category": "skill", "name": "独当一面", "desc": "角色达到 10 级", "kind": "max", "event": "level", "target": 10, "reward": {"gold": 150}},
-    {"id": "ach_level_20", "category": "skill", "name": "登峰造极", "desc": "角色达到 20 级", "kind": "max", "event": "level", "target": 20, "reward": {"gold": 400, "embers": 100}},
-    {"id": "ach_skill_max", "category": "skill", "name": "技能大师", "desc": "将任意技能升至 20 级", "kind": "counter", "event": "skill_max", "target": 1, "reward": {"gold": 200}},
-
-    {"id": "ach_craft_1", "category": "craft", "name": "初次锻造", "desc": "完成 1 次锻造或方块合成", "kind": "counter", "event": "craft", "target": 1, "reward": {"gold": 20}},
-    {"id": "ach_craft_10", "category": "craft", "name": "炉火学徒", "desc": "累计完成 10 次锻造或方块合成", "kind": "counter", "event": "craft", "target": 10, "reward": {"gold": 80}},
-    {"id": "ach_craft_50", "category": "craft", "name": "锻造大师", "desc": "累计完成 50 次锻造或方块合成", "kind": "counter", "event": "craft", "target": 50, "reward": {"gold": 250, "embers": 80}},
-    {"id": "ach_salvage_10", "category": "craft", "name": "分解行家", "desc": "分解 10 件装备", "kind": "counter", "event": "craft", "param": "salvage", "target": 10, "reward": {"gold": 60}},
-    {"id": "ach_forge_unique", "category": "craft", "name": "熔铸独特", "desc": "熔铸出 1 件独特装备", "kind": "counter", "event": "craft", "param": "forge", "target": 1, "reward": {"gold": 100}},
-
-    {"id": "ach_quest_1", "category": "story", "name": "初接任务", "desc": "完成 1 个任务", "kind": "counter", "event": "quest_done", "target": 1, "reward": {"gold": 30}},
-    {"id": "ach_quest_10", "category": "story", "name": "任务达人", "desc": "累计完成 10 个任务", "kind": "counter", "event": "quest_done", "target": 10, "reward": {"gold": 150}},
-    {"id": "ach_main_3", "category": "story", "name": "章节旅人", "desc": "完成 3 个主线任务", "kind": "counter", "event": "main_quest_done", "target": 3, "reward": {"gold": 120}},
-    {"id": "ach_chapter_3", "category": "story", "name": "星辉与猎影", "desc": "推进到第三章", "kind": "max", "event": "chapter", "target": 3, "reward": {"gold": 150}},
-    {"id": "ach_ending", "category": "story", "name": "灰烬已冷", "desc": "达成真结局", "kind": "flag", "event": "ending", "target": 1, "reward": {"gold": 500, "embers": 200}},
-
-    {"id": "ach_npc_talk_1", "category": "npc", "name": "初识", "desc": "与任意 NPC 完成一次对话", "kind": "counter", "event": "npc_talk", "target": 1, "reward": {"gold": 20}},
-    {"id": "ach_npc_talk_10", "category": "npc", "name": "营火常客", "desc": "累计与 NPC 对话 10 次", "kind": "counter", "event": "npc_talk", "target": 10, "reward": {"gold": 100}},
-    {"id": "ach_shop_3", "category": "npc", "name": "货摊主顾", "desc": "在 NPC 商店购买 3 次商品", "kind": "counter", "event": "shop_buy", "target": 3, "reward": {"gold": 50}},
-
-    {"id": "ach_codex_monster_5", "category": "explore", "name": "见闻录", "desc": "在图鉴中解锁 5 种怪物", "kind": "counter", "event": "codex_monster", "target": 5, "reward": {"gold": 60}},
-    {"id": "ach_codex_all_monsters", "category": "explore", "name": "怪物图鉴大师", "desc": "解锁全部 15 种怪物", "kind": "counter", "event": "codex_monster", "target": 15, "reward": {"gold": 250, "embers": 60}},
-    {"id": "ach_gem_1", "category": "explore", "name": "宝石初遇", "desc": "获得 1 颗宝石或符文", "kind": "counter", "event": "gem_get", "target": 1, "reward": {"gold": 30}},
-    {"id": "ach_diff_nightmare", "category": "explore", "name": "噩梦行者", "desc": "在噩梦难度击败第 15 层灰烬守望者", "kind": "counter", "event": "difficulty_clear", "param": "nightmare", "target": 1, "reward": {"gold": 400, "embers": 150}},
-    {"id": "ach_diff_hell", "category": "explore", "name": "地狱征服者", "desc": "在地狱难度击败第 15 层灰烬守望者", "kind": "counter", "event": "difficulty_clear", "param": "hell", "target": 1, "reward": {"gold": 800, "embers": 300}},
-
-    {"id": "ach_codex_base_10", "category": "collect", "name": "底材收藏家", "desc": "在图鉴中解锁 10 种装备底材", "kind": "counter", "event": "codex_base", "target": 10, "reward": {"gold": 100}},
-    {"id": "ach_codex_unique_5", "category": "collect", "name": "独特收藏家", "desc": "在图鉴中解锁 5 件独特装备", "kind": "counter", "event": "codex_unique", "target": 5, "reward": {"gold": 200, "embers": 60}},
-    {"id": "ach_codex_set_3", "category": "collect", "name": "套装收集者", "desc": "在图鉴中解锁全部 3 个套装", "kind": "counter", "event": "codex_set", "target": 3, "reward": {"gold": 200}}
-  ]
+ "achievements": [
+  {
+   "id": "ach_kill_1",
+   "category": "combat",
+   "name": "初试锋芒",
+   "desc": "击杀 1 只怪物",
+   "kind": "counter",
+   "event": "kill",
+   "target": 1,
+   "reward": {
+    "gold": 20
+   }
+  },
+  {
+   "id": "ach_kill_100",
+   "category": "combat",
+   "name": "百人斩",
+   "desc": "累计击杀 100 只怪物",
+   "kind": "counter",
+   "event": "kill",
+   "target": 100,
+   "reward": {
+    "gold": 80
+   }
+  },
+  {
+   "id": "ach_kill_1000",
+   "category": "combat",
+   "name": "千魂",
+   "desc": "累计击杀 1000 只怪物",
+   "kind": "counter",
+   "event": "kill",
+   "target": 1000,
+   "reward": {
+    "gold": 300,
+    "embers": 60
+   }
+  },
+  {
+   "id": "ach_elite_10",
+   "category": "combat",
+   "name": "精英猎手",
+   "desc": "击杀 10 只精英怪",
+   "kind": "counter",
+   "event": "elite_kill",
+   "target": 10,
+   "reward": {
+    "embers": 40
+   }
+  },
+  {
+   "id": "ach_elite_50",
+   "category": "combat",
+   "name": "精英终结者",
+   "desc": "击杀 50 只精英怪",
+   "kind": "counter",
+   "event": "elite_kill",
+   "target": 50,
+   "reward": {
+    "gold": 250,
+    "embers": 80
+   }
+  },
+  {
+   "id": "ach_depth_5",
+   "category": "depth",
+   "name": "深入者",
+   "desc": "到达第 5 层",
+   "kind": "max",
+   "event": "depth",
+   "target": 5,
+   "reward": {
+    "gold": 60
+   }
+  },
+  {
+   "id": "ach_depth_10",
+   "category": "depth",
+   "name": "十层之下",
+   "desc": "到达第 10 层",
+   "kind": "max",
+   "event": "depth",
+   "target": 10,
+   "reward": {
+    "gold": 120
+   }
+  },
+  {
+   "id": "ach_depth_15",
+   "category": "depth",
+   "name": "深渊之底",
+   "desc": "到达第 15 层",
+   "kind": "max",
+   "event": "depth",
+   "target": 15,
+   "reward": {
+    "embers": 60
+   }
+  },
+  {
+   "id": "ach_boss_warden",
+   "category": "depth",
+   "name": "守望者克星",
+   "desc": "击败灰烬守望者",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "warden",
+   "target": 1,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_boss_butcher",
+   "category": "depth",
+   "name": "屠夫克星",
+   "desc": "击败血肉屠夫",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "butcher",
+   "target": 1,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_boss_overlord",
+   "category": "depth",
+   "name": "领主克星",
+   "desc": "击败深渊领主",
+   "kind": "counter",
+   "event": "boss_kill",
+   "param": "overlord",
+   "target": 1,
+   "reward": {
+    "gold": 120
+   }
+  },
+  {
+   "id": "ach_equip_rare",
+   "category": "gear",
+   "name": "稀有收藏",
+   "desc": "同时装备至少 1 件稀有或独特装备",
+   "kind": "flag",
+   "event": "equip_rare",
+   "target": 1,
+   "reward": {
+    "gold": 30
+   }
+  },
+  {
+   "id": "ach_equip_unique",
+   "category": "gear",
+   "name": "独特初遇",
+   "desc": "装备 1 件独特装备",
+   "kind": "flag",
+   "event": "equip_unique",
+   "target": 1,
+   "reward": {
+    "gold": 60
+   }
+  },
+  {
+   "id": "ach_set_2",
+   "category": "gear",
+   "name": "套装初成",
+   "desc": "同时装备同套装的 2 件装备",
+   "kind": "flag",
+   "event": "set_equip_2",
+   "target": 1,
+   "reward": {
+    "gold": 80
+   }
+  },
+  {
+   "id": "ach_set_3",
+   "category": "gear",
+   "name": "套装齐鸣",
+   "desc": "同时装备同套装的 3 件装备",
+   "kind": "flag",
+   "event": "set_equip_3",
+   "target": 1,
+   "reward": {
+    "gold": 150,
+    "embers": 40
+   }
+  },
+  {
+   "id": "ach_socket_3",
+   "category": "gear",
+   "name": "镶嵌入门",
+   "desc": "累计镶嵌 3 颗宝石或符文",
+   "kind": "counter",
+   "event": "socket",
+   "target": 3,
+   "reward": {
+    "gold": 80
+   }
+  },
+  {
+   "id": "ach_level_5",
+   "category": "skill",
+   "name": "初露锋芒",
+   "desc": "角色达到 5 级",
+   "kind": "max",
+   "event": "level",
+   "target": 5,
+   "reward": {
+    "gold": 50
+   }
+  },
+  {
+   "id": "ach_level_10",
+   "category": "skill",
+   "name": "独当一面",
+   "desc": "角色达到 10 级",
+   "kind": "max",
+   "event": "level",
+   "target": 10,
+   "reward": {
+    "gold": 150
+   }
+  },
+  {
+   "id": "ach_level_20",
+   "category": "skill",
+   "name": "登峰造极",
+   "desc": "角色达到 20 级",
+   "kind": "max",
+   "event": "level",
+   "target": 20,
+   "reward": {
+    "gold": 400,
+    "embers": 100
+   }
+  },
+  {
+   "id": "ach_skill_max",
+   "category": "skill",
+   "name": "技能大师",
+   "desc": "将任意技能升至 20 级",
+   "kind": "counter",
+   "event": "skill_max",
+   "target": 1,
+   "reward": {
+    "gold": 200
+   }
+  },
+  {
+   "id": "ach_craft_1",
+   "category": "craft",
+   "name": "初次锻造",
+   "desc": "完成 1 次锻造或方块合成",
+   "kind": "counter",
+   "event": "craft",
+   "target": 1,
+   "reward": {
+    "gold": 20
+   }
+  },
+  {
+   "id": "ach_craft_10",
+   "category": "craft",
+   "name": "炉火学徒",
+   "desc": "累计完成 10 次锻造或方块合成",
+   "kind": "counter",
+   "event": "craft",
+   "target": 10,
+   "reward": {
+    "gold": 80
+   }
+  },
+  {
+   "id": "ach_craft_50",
+   "category": "craft",
+   "name": "锻造大师",
+   "desc": "累计完成 50 次锻造或方块合成",
+   "kind": "counter",
+   "event": "craft",
+   "target": 50,
+   "reward": {
+    "gold": 250,
+    "embers": 80
+   }
+  },
+  {
+   "id": "ach_salvage_10",
+   "category": "craft",
+   "name": "分解行家",
+   "desc": "分解 10 件装备",
+   "kind": "counter",
+   "event": "craft",
+   "param": "salvage",
+   "target": 10,
+   "reward": {
+    "gold": 60
+   }
+  },
+  {
+   "id": "ach_forge_unique",
+   "category": "craft",
+   "name": "熔铸独特",
+   "desc": "熔铸出 1 件独特装备",
+   "kind": "counter",
+   "event": "craft",
+   "param": "forge",
+   "target": 1,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_quest_1",
+   "category": "story",
+   "name": "初接任务",
+   "desc": "完成 1 个任务",
+   "kind": "counter",
+   "event": "quest_done",
+   "target": 1,
+   "reward": {
+    "gold": 30
+   }
+  },
+  {
+   "id": "ach_quest_10",
+   "category": "story",
+   "name": "任务达人",
+   "desc": "累计完成 10 个任务",
+   "kind": "counter",
+   "event": "quest_done",
+   "target": 10,
+   "reward": {
+    "gold": 150
+   }
+  },
+  {
+   "id": "ach_main_3",
+   "category": "story",
+   "name": "章节旅人",
+   "desc": "完成 3 个主线任务",
+   "kind": "counter",
+   "event": "main_quest_done",
+   "target": 3,
+   "reward": {
+    "gold": 120
+   }
+  },
+  {
+   "id": "ach_chapter_3",
+   "category": "story",
+   "name": "星辉与猎影",
+   "desc": "推进到第三章",
+   "kind": "max",
+   "event": "chapter",
+   "target": 3,
+   "reward": {
+    "gold": 150
+   }
+  },
+  {
+   "id": "ach_ending",
+   "category": "story",
+   "name": "灰烬已冷",
+   "desc": "达成真结局",
+   "kind": "flag",
+   "event": "ending",
+   "target": 1,
+   "reward": {
+    "gold": 500,
+    "embers": 200
+   }
+  },
+  {
+   "id": "ach_npc_talk_1",
+   "category": "npc",
+   "name": "初识",
+   "desc": "与任意 NPC 完成一次对话",
+   "kind": "counter",
+   "event": "npc_talk",
+   "target": 1,
+   "reward": {
+    "gold": 20
+   }
+  },
+  {
+   "id": "ach_npc_talk_10",
+   "category": "npc",
+   "name": "营火常客",
+   "desc": "累计与 NPC 对话 10 次",
+   "kind": "counter",
+   "event": "npc_talk",
+   "target": 10,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_shop_3",
+   "category": "npc",
+   "name": "货摊主顾",
+   "desc": "在 NPC 商店购买 3 次商品",
+   "kind": "counter",
+   "event": "shop_buy",
+   "target": 3,
+   "reward": {
+    "gold": 50
+   }
+  },
+  {
+   "id": "ach_codex_monster_5",
+   "category": "explore",
+   "name": "见闻录",
+   "desc": "在图鉴中解锁 5 种怪物",
+   "kind": "counter",
+   "event": "codex_monster",
+   "target": 5,
+   "reward": {
+    "gold": 60
+   }
+  },
+  {
+   "id": "ach_codex_all_monsters",
+   "category": "explore",
+   "name": "怪物图鉴大师",
+   "desc": "解锁全部 15 种怪物",
+   "kind": "counter",
+   "event": "codex_monster",
+   "target": 15,
+   "reward": {
+    "gold": 250,
+    "embers": 60
+   }
+  },
+  {
+   "id": "ach_gem_1",
+   "category": "explore",
+   "name": "宝石初遇",
+   "desc": "获得 1 颗宝石或符文",
+   "kind": "counter",
+   "event": "gem_get",
+   "target": 1,
+   "reward": {
+    "gold": 30
+   }
+  },
+  {
+   "id": "ach_diff_nightmare",
+   "category": "explore",
+   "name": "噩梦行者",
+   "desc": "在噩梦难度击败第 15 层灰烬守望者",
+   "kind": "counter",
+   "event": "difficulty_clear",
+   "param": "nightmare",
+   "target": 1,
+   "reward": {
+    "gold": 400,
+    "embers": 150
+   }
+  },
+  {
+   "id": "ach_diff_hell",
+   "category": "explore",
+   "name": "地狱征服者",
+   "desc": "在地狱难度击败第 15 层灰烬守望者",
+   "kind": "counter",
+   "event": "difficulty_clear",
+   "param": "hell",
+   "target": 1,
+   "reward": {
+    "gold": 800,
+    "embers": 300
+   }
+  },
+  {
+   "id": "ach_codex_base_10",
+   "category": "collect",
+   "name": "底材收藏家",
+   "desc": "在图鉴中解锁 10 种装备底材",
+   "kind": "counter",
+   "event": "codex_base",
+   "target": 10,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_codex_unique_5",
+   "category": "collect",
+   "name": "独特收藏家",
+   "desc": "在图鉴中解锁 5 件独特装备",
+   "kind": "counter",
+   "event": "codex_unique",
+   "target": 5,
+   "reward": {
+    "gold": 200,
+    "embers": 60
+   }
+  },
+  {
+   "id": "ach_codex_set_3",
+   "category": "collect",
+   "name": "套装收集者",
+   "desc": "在图鉴中解锁全部 3 个套装",
+   "kind": "counter",
+   "event": "codex_set",
+   "target": 3,
+   "reward": {
+    "gold": 200
+   }
+  },
+  {
+   "id": "ach_runeword_1",
+   "category": "craft",
+   "name": "符文之语",
+   "desc": "将符文按正确顺序镶入带孔装备，制作 1 件符文之语",
+   "kind": "counter",
+   "event": "runeword",
+   "target": 1,
+   "reward": {
+    "gold": 100
+   }
+  },
+  {
+   "id": "ach_runeword_5",
+   "category": "craft",
+   "name": "符文大师",
+   "desc": "累计制作 5 件符文之语装备",
+   "kind": "counter",
+   "event": "runeword",
+   "target": 5,
+   "reward": {
+    "gold": 300,
+    "embers": 100
+   }
+  },
+  {
+   "id": "ach_runeword_all",
+   "category": "collect",
+   "name": "符文之语全典",
+   "desc": "制作全部 10 种符文之语",
+   "kind": "counter",
+   "event": "runeword_all",
+   "target": 10,
+   "reward": {
+    "gold": 500,
+    "embers": 200
+   }
+  }
+ ]
 }

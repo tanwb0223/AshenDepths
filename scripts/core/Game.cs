@@ -160,8 +160,8 @@ public partial class Game : Node
     {
         if (Data == null) return;
         foreach (var kv in Data.Skills) if (kv.Value > 0) Codex.OnSkillLearned(kv.Key);
-        foreach (var it in Data.Inventory) if (it != null) Codex.OnItemObtained(it);
-        foreach (var it in Data.EquippedItems()) if (it != null) Codex.OnItemObtained(it);
+        foreach (var it in Data.Inventory) { if (it != null) { Codex.OnItemObtained(it); if (!string.IsNullOrEmpty(it.RunewordId)) Codex.OnRunewordSeen(it.RunewordId); } }
+        foreach (var it in Data.EquippedItems()) { if (it != null) { Codex.OnItemObtained(it); if (!string.IsNullOrEmpty(it.RunewordId)) Codex.OnRunewordSeen(it.RunewordId); } }
         foreach (var kv in Data.Gems) if (kv.Value > 0) Codex.OnGemObtained(kv.Key);
         Achievements.RefreshDerived();
         Achievements.RefreshCodex();
@@ -457,6 +457,8 @@ public partial class Game : Node
             it.Socketed.RemoveAll(g => string.IsNullOrEmpty(g) || !DataRegistry.GemMap.ContainsKey(g));
             if (it.Socketed.Count > it.SocketCount)
                 it.Socketed.RemoveRange(it.SocketCount, it.Socketed.Count - it.SocketCount);
+            var rw = DataRegistry.MatchRuneword(it);
+            it.RunewordId = rw != null ? rw.Id : null;
             // drop affix rolls referencing removed/unknown affixes
             it.Affixes.RemoveAll(a => a == null || string.IsNullOrEmpty(a.Id) || !DataRegistry.Affixes.ContainsKey(a.Id));
             // drop removed/unknown stat keys and non-finite values
@@ -615,6 +617,7 @@ public partial class Game : Node
         d.SeenUniques = CleanIdList(d.SeenUniques, id => DataRegistry.UniqueMap.ContainsKey(id));
         d.SeenSkills = CleanIdList(d.SeenSkills, id => DataRegistry.SkillMap.ContainsKey(id));
         d.SeenGems = CleanIdList(d.SeenGems, id => DataRegistry.GemMap.ContainsKey(id));
+        d.SeenRunewords = CleanIdList(d.SeenRunewords, id => DataRegistry.RunewordMap.ContainsKey(id));
 
         d.DropCounts ??= new Dictionary<string, int>();
         d.DropFirstDepth ??= new Dictionary<string, int>();

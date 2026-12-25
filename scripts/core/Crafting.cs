@@ -223,7 +223,33 @@ public static class Crafting
         if (data.Gems[gemId] <= 0) data.Gems.Remove(gemId);
         message = $"将 {gem.Name} 镶嵌到 {item.DisplayName}（{item.Socketed.Count}/{item.SocketCount}）。";
         Story.OnSocket(gemId);
+        UpdateRuneword(item, data, ref message);
         return true;
+    }
+
+    /// <summary>Re-evaluates the item's runeword after its socketed runes change; fires achievements/notifications.</summary>
+    private static void UpdateRuneword(ItemInstance item, SaveData data, ref string message)
+    {
+        if (item == null) return;
+        string oldRw = item.RunewordId;
+        var rw = DataRegistry.MatchRuneword(item);
+        string newId = rw != null ? rw.Id : null;
+        if (newId == oldRw) return;
+        item.RunewordId = newId;
+        if (rw != null)
+        {
+            message += $" 触发符文之语「{rw.Name}」！";
+            Story.OnRunewordCrafted(rw.Id);
+            if (data != null)
+            {
+                data.SeenRunewords ??= new List<string>();
+                if (!data.SeenRunewords.Contains(rw.Id)) data.SeenRunewords.Add(rw.Id);
+            }
+        }
+        else if (!string.IsNullOrEmpty(oldRw))
+        {
+            message += " 符文之语效果消失。";
+        }
     }
 
     public static bool ClearSockets(int invIndex, out string message)
@@ -244,6 +270,7 @@ public static class Crafting
             data.Gems[gid] = (data.Gems.TryGetValue(gid, out int c) ? c : 0) + 1;
         }
         item.Socketed.Clear();
+        item.RunewordId = null;
         message = $"取出了全部宝石（花费 {cost} 金币）。";
         return true;
     }

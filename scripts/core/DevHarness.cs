@@ -518,7 +518,7 @@ public partial class DevHarness : Node
             "craft unique weapon from long_bow");
 
         // ---- stage: unique specials, class sets, sockets & gems, deeper monsters ----
-        Check(DataRegistry.GemList.Count == 6 && DataRegistry.Sets.Count == 3 && DataRegistry.Uniques.Count >= 24, "gems / sets / uniques data loaded");
+        Check(DataRegistry.GemList.Count == 10 && DataRegistry.Sets.Count == 3 && DataRegistry.Uniques.Count >= 24, "gems / runes / sets / uniques data loaded");
         int uniqueWithSpecials = 0;
         foreach (var u in DataRegistry.Uniques) if (u.Specials != null && u.Specials.Count > 0) uniqueWithSpecials++;
         Check(uniqueWithSpecials >= 15, "unique items carry special effects");
@@ -1093,7 +1093,7 @@ public partial class DevHarness : Node
         Check(DataRegistry.Difficulties.Count == 3 && DataRegistry.DifficultyMap.ContainsKey("normal")
               && DataRegistry.DifficultyMap.ContainsKey("nightmare") && DataRegistry.DifficultyMap.ContainsKey("hell"),
             "difficulty data: normal / nightmare / hell loaded");
-        Check(DataRegistry.Achievements.Count >= 35 && DataRegistry.Achievements.Count <= 45, "achievements data loaded (~30-40)");
+        Check(DataRegistry.Achievements.Count >= 40 && DataRegistry.Achievements.Count <= 50, "achievements data loaded (~44)");
         bool achRefs = true;
         foreach (var a in DataRegistry.Achievements)
         {
@@ -1267,9 +1267,9 @@ public partial class DevHarness : Node
               && DropStats.CountOf("unique:bloodmoon") == 1 && DropStats.CountOf("ruby") == 1
               && DropStats.RarityCount("rare") == 2 && DropStats.RarityCount("unique") == 1
               && DropStats.TotalItemsObtained() == 3, "drop stats record counts/first depth/rarity");
-        Check(DropStats.GemPool().Count == DataRegistry.GemList.Count
-              && Mathf.Abs(DropStats.GemPool()[0].prob + DropStats.GemPool()[1].prob + DropStats.GemPool()[2].prob
-                            + DropStats.GemPool()[3].prob + DropStats.GemPool()[4].prob + DropStats.GemPool()[5].prob - 1f) < 0.01f,
+        float gemProbSum = 0f;
+        foreach (var gp in DropStats.GemPool()) gemProbSum += gp.prob;
+        Check(DropStats.GemPool().Count == DataRegistry.GemList.Count && Mathf.Abs(gemProbSum - 1f) < 0.01f,
             "gem pool probabilities sum to 1");
         Check(DropStats.BasePool(5).Count > 0 && DropStats.BasePool(5).TrueForAll(b => b.ReqLevel <= 5)
               && DropStats.UniquePool(10, "warrior").Count > 0 && DropStats.UniquePool(10, "hunter").Count > 0,
@@ -1308,6 +1308,62 @@ public partial class DevHarness : Node
         Story.OnDialogueClosed("moen");
         Check(Achievements.IsUnlocked("ach_npc_talk_1"), "npc talk hook fires achievement");
         Story.Override = null;
+
+        // ---- runewords: data, socket order, stats, codex, achievements ----
+        Check(DataRegistry.Runewords.Count == 10 && DataRegistry.RunewordMap.ContainsKey("rw_steel") && DataRegistry.RunewordMap.ContainsKey("rw_oath"),
+            "runeword data loaded (10 runewords)");
+        bool rwRefs = true;
+        foreach (var rw in DataRegistry.Runewords)
+        {
+            if (rw.Runes == null || rw.Runes.Count < 2) rwRefs = false;
+            foreach (var rid in rw.Runes ?? new List<string>()) if (!DataRegistry.GemMap.ContainsKey(rid)) rwRefs = false;
+            if (rw.Slots == null || rw.Slots.Count == 0) rwRefs = false;
+            if (rw.Mods == null || rw.Mods.Count == 0) rwRefs = false;
+        }
+        Check(rwRefs, "runeword rune ids / slots / mods valid");
+        var rwTest = g.Data;
+        Story.Override = rwTest;
+        rwTest.Inventory.Clear(); rwTest.Gold = 5000; rwTest.Embers = 500;
+        rwTest.Gems.Clear(); rwTest.Gems["rune_el"] = 1; rwTest.Gems["rune_tir"] = 1; rwTest.Gems["rune_sol"] = 1;
+        rwTest.SeenRunewords.Clear(); rwTest.Achievements.Clear(); rwTest.AchievementProgress.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("sword_long", 5, ItemRarity.Magic, new Rng(21)));
+        Check(Crafting.AddSocket(0, out _) && Crafting.AddSocket(0, out _) && rwTest.Inventory[0].SocketCount == 2, "runeword test: 2 sockets on magic sword");
+        var rwBefore = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
+        Crafting.SocketGem(0, "rune_el", out _);
+        Check(string.IsNullOrEmpty(rwTest.Inventory[0].RunewordId), "wrong order / incomplete runes do not form a runeword");
+        Crafting.SocketGem(0, "rune_tir", out string rwMsg);
+        Check(rwTest.Inventory[0].RunewordId == "rw_steel" && DataRegistry.MatchRuneword(rwTest.Inventory[0])?.Id == "rw_steel"
+              && rwMsg.Contains("钢铁") && rwTest.SeenRunewords.Contains("rw_steel") && Achievements.IsUnlocked("ach_runeword_1"),
+            "socketing runes in order activates runeword + achievement");
+        var rwAfter = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
+        Check(Mathf.Abs((rwAfter.DamagePct - rwBefore.DamagePct) - (10f + 0f)) < 0.6f || rwAfter.DamagePct > rwBefore.DamagePct + 8f,
+            "runeword mods applied to item stats");
+        Check(rwAfter.AttackSpeed > rwBefore.AttackSpeed + 6f, "runeword attackSpeed bonus applied");
+        Check(Crafting.ClearSockets(0, out _) && string.IsNullOrEmpty(rwTest.Inventory[0].RunewordId) && rwTest.Gems["rune_el"] == 1 && rwTest.Gems["rune_tir"] == 1,
+            "removing sockets clears runeword and returns runes");
+        // runeword with proc special
+        rwTest.Gems["rune_sol"] = 2; rwTest.Gems["rune_tir"] = 2;
+        rwTest.Inventory.Clear();
+        rwTest.Inventory.Add(ItemGenerator.Create("axe_hand", 6, ItemRarity.Rare, new Rng(22)));
+        Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _); Crafting.AddSocket(0, out _);
+        Crafting.SocketGem(0, "rune_el", out _); Crafting.SocketGem(0, "rune_sol", out _); Crafting.SocketGem(0, "rune_tir", out _);
+        Check(rwTest.Inventory[0].RunewordId == "rw_oath" && rwTest.Inventory[0].Specials.Exists(sp => sp.Effect == "nova" && sp.Trigger == "onhit"),
+            "3-rune runeword with proc special");
+        // sanitize recomputes runeword from sockets
+        var rwBad = SaveData.CreateNew("warrior");
+        rwBad.Inventory.Clear();
+        var rwItem = ItemGenerator.Create("sword_short", 5, ItemRarity.Magic, new Rng(23));
+        rwItem.SocketCount = 2; rwItem.Socketed = new List<string> { "rune_el", "rune_sol" }; rwItem.RunewordId = "rw_steel";
+        rwBad.Inventory.Add(rwItem);
+        rwBad.SeenRunewords = new List<string> { "rw_steel", "bad_rw" };
+        sanitize?.Invoke(null, new object[] { rwBad });
+        Check(string.IsNullOrEmpty(rwBad.Inventory[0].RunewordId) && rwBad.SeenRunewords.Count == 1 && rwBad.SeenRunewords[0] == "rw_steel",
+            "sanitize recomputes runeword id and cleans seen runewords");
+        // codex runeword tab + gem pool 10
+        ui.OpenCodex("runeword");
+        Check(ui.Codex.Visible && ui.Codex.CurrentTab == "runeword", "codex runeword tab opens");
+        ui.CloseAllPanels();
+        rwTest.SeenRunewords.Clear(); rwTest.Gems.Clear();
 
         // UI panels open/close without error (achievement / codex / difficulty)
         ui.OpenAchievement();
@@ -1360,7 +1416,9 @@ public partial class DevHarness : Node
         data.Gems["ruby"] = 2;
         data.Gems["sapphire"] = 2;
         data.Gems["topaz"] = 1;
-        data.Gems["rune_el"] = 1;
+        data.Gems["rune_el"] = 2;
+        data.Gems["rune_tir"] = 2;
+        data.Gems["rune_sol"] = 1;
         var cls = DataRegistry.ClassFor(data.ClassId);
         data.Skills.Clear();
         if (cls != null && !string.IsNullOrEmpty(cls.StarterSkill)) data.Skills[cls.StarterSkill] = 3;

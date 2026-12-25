@@ -290,6 +290,13 @@ public static class Story
         Achievements.OnEvent("socket");
     }
 
+    public static void OnRunewordCrafted(string runewordId)
+    {
+        if (Data == null || string.IsNullOrEmpty(runewordId)) return;
+        Achievements.OnEvent("runeword");
+        Achievements.OnEvent("runeword_all", runewordId);
+    }
+
     public static void OnShopBuy(string shopNpc)
     {
         if (Data == null) return;

@@ -32,7 +32,8 @@ public partial class GemPanel : Control
     public void Bind(Level level) { Level = level; }
 
     private Rect2 SlotRect(int i) => new(GridOrigin.X + (i % InvCols) * Pitch, GridOrigin.Y + (i / InvCols) * Pitch, SlotSize, SlotSize);
-    private Rect2 GemRect(int i) => new(310, 142 + i * 24, 258, 22);
+    // Two columns (2 x 5) for up to 10 socketables (gems + runes) so the panel never overflows.
+    private Rect2 GemRect(int i) => new(310 + (i % 2) * 132, 142 + (i / 2) * 24, 126, 22);
 
     public override void _Process(double delta)
     {
@@ -44,7 +45,7 @@ public partial class GemPanel : Control
         int hs = -1, hg = -1;
         for (int i = 0; i < data.Inventory.Count && i < SaveData.InventorySize; i++)
             if (SlotRect(i).HasPoint(m)) hs = i;
-        for (int i = 0; i < DataRegistry.GemList.Count && i < 8; i++)
+        for (int i = 0; i < DataRegistry.GemList.Count && i < 10; i++)
             if (GemRect(i).HasPoint(m)) hg = i;
         _hoverSlot = hs;
         _hoverGem = hg;
@@ -126,7 +127,7 @@ public partial class GemPanel : Control
         // ---- gem / rune list ----
         UiKit.DrawText(this, "宝石 / 符文（点击镶嵌到所选装备）", rx, 130, UiKit.Gold, 12);
         var gems = DataRegistry.GemList;
-        for (int i = 0; i < gems.Count && i < 8; i++)
+        for (int i = 0; i < gems.Count && i < 10; i++)
         {
             var gem = gems[i];
             var r = GemRect(i);
@@ -139,11 +140,13 @@ public partial class GemPanel : Control
             DrawRect(new Rect2(r.Position.X + 4, r.Position.Y + 6, 10, 10), gc);
             DrawRect(new Rect2(r.Position.X + 4, r.Position.Y + 6, 10, 1), gc.Lightened(0.4f));
             UiKit.DrawText(this, gem.Name, r.Position.X + 18, r.Position.Y + 4, usable ? (hover ? Colors.White : UiKit.TextCol) : UiKit.Muted, 12);
-            UiKit.DrawText(this, gem.Desc ?? "", r.Position.X + 66, r.Position.Y + 4, UiKit.Muted, 12);
-            UiKit.DrawText(this, $"×{count}", r.Position.X + r.Size.X - 6, r.Position.Y + 4, count > 0 ? UiKit.Gold : UiKit.Muted, 12, false, 2);
+            UiKit.DrawText(this, $"×{count}", r.Position.X + r.Size.X - 4, r.Position.Y + 4, count > 0 ? UiKit.Gold : UiKit.Muted, 12, false, 2);
         }
-
-        UiKit.DrawText(this, "左键选装备 · 点宝石镶嵌 · G / Esc 关闭", 320, _win.End.Y - 16, UiKit.Muted, 12, false, 1);
+        // hovered gem description line (keeps the two-column list compact)
+        string hoverDesc = "";
+        if (_hoverGem >= 0 && _hoverGem < gems.Count && gems[_hoverGem] != null) hoverDesc = gems[_hoverGem].Desc ?? "";
+        UiKit.DrawText(this, hoverDesc, 310, _win.End.Y - 30, new Color("#a0c8ff"), 12);
+        UiKit.DrawText(this, "左键选装备 · 点宝石/符文镶嵌 · G / Esc 关闭", 320, _win.End.Y - 16, UiKit.Muted, 12, false, 1);
     }
 
     private void DrawActionButton(Rect2 r, string title, string sub, bool hover, bool available)
@@ -210,7 +213,7 @@ public partial class GemPanel : Control
                 return;
             }
             var gems = DataRegistry.GemList;
-            for (int i = 0; i < gems.Count && i < 8; i++)
+            for (int i = 0; i < gems.Count && i < 10; i++)
             {
                 if (!GemRect(i).HasPoint(mb.Position)) continue;
                 if (Crafting.SocketGem(_selected, gems[i].Id, out string msg))

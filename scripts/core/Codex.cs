@@ -26,6 +26,7 @@ public static class Codex
     public static bool IsUniqueSeen(string id) => Data?.SeenUniques != null && Data.SeenUniques.Contains(id);
     public static bool IsSkillSeen(string id) => Data?.SeenSkills != null && Data.SeenSkills.Contains(id);
     public static bool IsGemSeen(string id) => Data?.SeenGems != null && Data.SeenGems.Contains(id);
+    public static bool IsRunewordSeen(string id) => Data?.SeenRunewords != null && Data.SeenRunewords.Contains(id);
 
     /// <summary>Monster encountered (spawned / aggroed / killed).</summary>
     public static void OnMonsterEncountered(string monsterId)
@@ -70,6 +71,14 @@ public static class Codex
         }
     }
 
+    public static void OnRunewordSeen(string runewordId)
+    {
+        var d = Data;
+        if (d == null || string.IsNullOrEmpty(runewordId)) return;
+        d.SeenRunewords ??= new List<string>();
+        Mark(d.SeenRunewords, runewordId);
+    }
+
     // ------------------------------------------------------------------ counts for panel headers
 
     public static (int seen, int total) MonsterProgress() => ((Data?.SeenMonsters?.Count ?? 0), DataRegistry.Monsters.Count);
@@ -77,6 +86,7 @@ public static class Codex
     public static (int seen, int total) UniqueProgress() => ((Data?.SeenUniques?.Count ?? 0), DataRegistry.Uniques.Count);
     public static (int seen, int total) SkillProgress() => ((Data?.SeenSkills?.Count ?? 0), DataRegistry.Skills.Count);
     public static (int seen, int total) GemProgress() => ((Data?.SeenGems?.Count ?? 0), DataRegistry.GemList.Count);
+    public static (int seen, int total) RunewordProgress() => ((Data?.SeenRunewords?.Count ?? 0), DataRegistry.Runewords.Count);
 
     /// <summary>Unlock hint for a locked entry (no spoilers).</summary>
     public static string MonsterHint() => "在冒险中遭遇该怪物后解锁";

@@ -69,6 +69,20 @@ public static class Achievements
             data.AchievementProgress[def.Id] = Math.Min(target, cur);
             if (cur >= target) Unlock(def.Id);
         }
+        // distinct-set progress event (e.g. runeword_all counts unique crafted runewords)
+        if (ev == "runeword_all" && data.SeenRunewords != null)
+        {
+            foreach (var def in DataRegistry.Achievements)
+            {
+                if (def == null || def.Event != "runeword_all" || def.Kind != "counter") continue;
+                if (IsUnlocked(def.Id)) continue;
+                int target = Math.Max(1, def.Target);
+                int cur = Math.Min(target, data.SeenRunewords.Count);
+                data.AchievementProgress ??= new Dictionary<string, int>();
+                data.AchievementProgress[def.Id] = cur;
+                if (cur >= target) Unlock(def.Id);
+            }
+        }
     }
 
     /// <summary>Max event: records the highest observed value (depth / level / chapter).</summary>

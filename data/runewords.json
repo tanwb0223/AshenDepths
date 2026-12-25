@@ -1,0 +1,202 @@
+{
+ "runewords": [
+  {
+   "id": "rw_steel",
+   "name": "钢铁",
+   "runes": [
+    "rune_el",
+    "rune_tir"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+4 伤害 · +10% 伤害 · +8% 攻速 · +5% 压碎打击",
+   "mods": {
+    "damageFlat": 4,
+    "damagePct": 10,
+    "attackSpeed": 8,
+    "crushingBlow": 5
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_malice",
+   "name": "恶意",
+   "runes": [
+    "rune_tir",
+    "rune_el"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+5 伤害 · +3% 生命偷取 · +4% 暴击",
+   "mods": {
+    "damageFlat": 5,
+    "lifeLeech": 3,
+    "critChance": 4
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_stealth",
+   "name": "潜行",
+   "runes": [
+    "rune_tir",
+    "rune_sol"
+   ],
+   "slots": [
+    "armor"
+   ],
+   "desc": "护甲：+12% 移动速度 · +20 防御 · +0.5 法力回复",
+   "mods": {
+    "moveSpeed": 12,
+    "armor": 20,
+    "mpRegen": 0.5
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_smoke",
+   "name": "烟雾",
+   "runes": [
+    "rune_nef",
+    "rune_ort"
+   ],
+   "slots": [
+    "armor",
+    "helm"
+   ],
+   "desc": "护甲/头盔：+25 防御 · +5% 物理抗性 · +10% 火抗",
+   "mods": {
+    "armor": 25,
+    "physicalRes": 5,
+    "resFire": 10
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_insight",
+   "name": "洞察",
+   "runes": [
+    "rune_ral",
+    "rune_tir"
+   ],
+   "slots": [
+    "helm"
+   ],
+   "desc": "头盔：+0.8 法力回复 · +25 法力上限 · +8% 寻宝",
+   "mods": {
+    "mpRegen": 0.8,
+    "maxMp": 25,
+    "magicFind": 8
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_radiance",
+   "name": "光辉",
+   "runes": [
+    "rune_ral",
+    "rune_ort",
+    "rune_sol"
+   ],
+   "slots": [
+    "helm",
+    "armor"
+   ],
+   "desc": "头盔/护甲：+30 生命 · +15% 火抗 · +15% 电抗 · +5 法术强度",
+   "mods": {
+    "maxHp": 30,
+    "resFire": 15,
+    "resLightning": 15,
+    "spellPower": 5
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_oath",
+   "name": "誓言",
+   "runes": [
+    "rune_el",
+    "rune_sol",
+    "rune_tir"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+20% 伤害 · +60 准确 · +8% 致命打击 · 命中时 10% 几率释放魔法新星",
+   "mods": {
+    "damagePct": 20,
+    "attackRating": 60,
+    "deadlyStrike": 8
+   },
+   "specials": [
+    {
+     "id": "rw_oath_proc",
+     "name": "誓言新星",
+     "trigger": "onhit",
+     "chance": 10,
+     "effect": "nova",
+     "damageType": "magic",
+     "base": 14,
+     "perLevel": 2,
+     "radius": 50,
+     "desc": "命中时 10% 几率释放魔法新星"
+    }
+   ]
+  },
+  {
+   "id": "rw_spirit",
+   "name": "精神",
+   "runes": [
+    "rune_nef",
+    "rune_ral"
+   ],
+   "slots": [
+    "offhand"
+   ],
+   "desc": "副手：+8 法术强度 · +30 法力上限 · +5% 抗性穿透",
+   "mods": {
+    "spellPower": 8,
+    "maxMp": 30,
+    "penetration": 5
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_wealth",
+   "name": "财富",
+   "runes": [
+    "rune_sol",
+    "rune_el"
+   ],
+   "slots": [
+    "armor"
+   ],
+   "desc": "护甲：+15% 寻宝 · +0.5 生命回复",
+   "mods": {
+    "magicFind": 15,
+    "hpRegen": 0.5
+   },
+   "specials": []
+  },
+  {
+   "id": "rw_shadow",
+   "name": "暗影",
+   "runes": [
+    "rune_nef",
+    "rune_tir"
+   ],
+   "slots": [
+    "weapon"
+   ],
+   "desc": "武器：+10% 攻速 · +15% 暴击伤害 · +2% 生命偷取",
+   "mods": {
+    "attackSpeed": 10,
+    "critDamage": 15,
+    "lifeLeech": 2
+   },
+   "specials": []
+  }
+ ]
+}

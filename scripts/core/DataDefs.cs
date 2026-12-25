@@ -118,6 +118,19 @@ public class GemsFile
     public List<GemDef> Gems;
 }
 
+public class RunewordDef
+{
+    public string Id;
+    public string Name;
+    public List<string> Runes = new();
+    public List<string> Slots = new();
+    public string Desc;
+    public Dictionary<string, float> Mods;
+    public List<SpecialEffectDef> Specials = new();
+}
+
+public class RunewordsFile { public List<RunewordDef> Runewords; }
+
 public class MonsterDef
 {
     public string Id;
@@ -545,6 +558,8 @@ public static class DataRegistry
     public static Dictionary<string, GemDef> GemMap = new();
     public static List<GemDef> GemList = new();
     public static GemDropDef GemDrop = new();
+    public static List<RunewordDef> Runewords = new();
+    public static Dictionary<string, RunewordDef> RunewordMap = new();
     public static Dictionary<string, MonsterDef> Monsters = new();
     public static List<SkillDef> Skills = new();
     public static Dictionary<string, SkillDef> SkillMap = new();
@@ -581,6 +596,31 @@ public static class DataRegistry
 
     public static GemDef Gem(string id)
         => id != null && GemMap.TryGetValue(id, out var g) ? g : null;
+
+    public static RunewordDef Runeword(string id)
+        => id != null && RunewordMap.TryGetValue(id, out var rw) ? rw : null;
+
+    /// <summary>Returns the runeword whose rune sequence exactly matches the item's socketed runes and slot, or null.</summary>
+    public static RunewordDef MatchRuneword(ItemInstance item)
+    {
+        if (item == null || item.Socketed == null || item.Socketed.Count == 0) return null;
+        string slot = item.Slot;
+        foreach (var rw in Runewords)
+        {
+            if (rw == null || rw.Runes == null || rw.Runes.Count != item.Socketed.Count) continue;
+            if (rw.Slots != null && rw.Slots.Count > 0)
+            {
+                bool slotOk = false;
+                foreach (var sl in rw.Slots) if (sl == slot) { slotOk = true; break; }
+                if (!slotOk) continue;
+            }
+            bool match = true;
+            for (int i = 0; i < rw.Runes.Count; i++)
+                if (rw.Runes[i] != item.Socketed[i]) { match = false; break; }
+            if (match) return rw;
+        }
+        return null;
+    }
 
     public static SetDef SetFor(string id)
         => id != null && SetMap.TryGetValue(id, out var st) ? st : null;
@@ -620,6 +660,9 @@ public static class DataRegistry
         GemMap.Clear();
         foreach (var g in GemList) GemMap[g.Id] = g;
         GemDrop = gf.Drop ?? new GemDropDef();
+        Runewords = LoadJson<RunewordsFile>("res://data/runewords.json").Runewords ?? new List<RunewordDef>();
+        RunewordMap.Clear();
+        foreach (var rw in Runewords) RunewordMap[rw.Id] = rw;
         foreach (var m in LoadJson<MonstersFile>("res://data/monsters.json").Monsters)
             Monsters[m.Id] = m;
         Classes = LoadJson<ClassesFile>("res://data/classes.json").Classes;

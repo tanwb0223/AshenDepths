@@ -1,17 +1,121 @@
 {
-  "drop": {
-    "normal": 0.04,
-    "elite": 0.25,
-    "depthPerLevel": 0.004,
-    "bossMin": 2,
-    "bossMax": 3
+ "drop": {
+  "normal": 0.04,
+  "elite": 0.25,
+  "depthPerLevel": 0.004,
+  "bossMin": 2,
+  "bossMax": 3
+ },
+ "gems": [
+  {
+   "id": "ruby",
+   "name": "红宝石",
+   "color": "#ff5a4a",
+   "weight": 100,
+   "desc": "+20 生命 · +5% 火伤",
+   "mods": {
+    "maxHp": 20,
+    "fireDmgPct": 5
+   }
   },
-  "gems": [
-    {"id": "ruby", "name": "红宝石", "color": "#ff5a4a", "weight": 100, "desc": "+20 生命 · +5% 火伤", "mods": {"maxHp": 20, "fireDmgPct": 5}},
-    {"id": "sapphire", "name": "蓝宝石", "color": "#5a9aff", "weight": 100, "desc": "+15 法力 · +5% 冰伤", "mods": {"maxMp": 15, "coldDmgPct": 5}},
-    {"id": "topaz", "name": "黄宝石", "color": "#ffd84a", "weight": 100, "desc": "+5% 寻宝 · +5% 电伤", "mods": {"magicFind": 5, "lightningDmgPct": 5}},
-    {"id": "emerald", "name": "绿宝石", "color": "#6ad06a", "weight": 100, "desc": "+3% 物抗 · +5% 毒伤", "mods": {"physicalRes": 3, "poisonDmgPct": 5}},
-    {"id": "rune_el", "name": "艾尔符文", "color": "#e8a060", "weight": 75, "desc": "+2 伤害 · +20 准确", "mods": {"damageFlat": 2, "attackRating": 20}},
-    {"id": "rune_sol", "name": "索尔符文", "color": "#a0c8ff", "weight": 75, "desc": "+10 防御 · +15 生命", "mods": {"armor": 10, "maxHp": 15}}
-  ]
+  {
+   "id": "sapphire",
+   "name": "蓝宝石",
+   "color": "#5a9aff",
+   "weight": 100,
+   "desc": "+15 法力 · +5% 冰伤",
+   "mods": {
+    "maxMp": 15,
+    "coldDmgPct": 5
+   }
+  },
+  {
+   "id": "topaz",
+   "name": "黄宝石",
+   "color": "#ffd84a",
+   "weight": 100,
+   "desc": "+5% 寻宝 · +5% 电伤",
+   "mods": {
+    "magicFind": 5,
+    "lightningDmgPct": 5
+   }
+  },
+  {
+   "id": "emerald",
+   "name": "绿宝石",
+   "color": "#6ad06a",
+   "weight": 100,
+   "desc": "+3% 物抗 · +5% 毒伤",
+   "mods": {
+    "physicalRes": 3,
+    "poisonDmgPct": 5
+   }
+  },
+  {
+   "id": "rune_el",
+   "name": "艾尔符文",
+   "color": "#e8a060",
+   "weight": 75,
+   "desc": "+2 伤害 · +20 准确",
+   "mods": {
+    "damageFlat": 2,
+    "attackRating": 20
+   }
+  },
+  {
+   "id": "rune_sol",
+   "name": "索尔符文",
+   "color": "#a0c8ff",
+   "weight": 75,
+   "desc": "+10 防御 · +15 生命",
+   "mods": {
+    "armor": 10,
+    "maxHp": 15
+   }
+  },
+  {
+   "id": "rune_tir",
+   "name": "提尔符文",
+   "color": "#a0e8c0",
+   "weight": 70,
+   "desc": "+15 法力 · +0.5 法力回复",
+   "mods": {
+    "maxMp": 15,
+    "mpRegen": 0.5
+   }
+  },
+  {
+   "id": "rune_nef",
+   "name": "奈夫符文",
+   "color": "#c8a0ff",
+   "weight": 60,
+   "desc": "+8 防御 · +2% 物理抗性",
+   "mods": {
+    "armor": 8,
+    "physicalRes": 2
+   }
+  },
+  {
+   "id": "rune_ort",
+   "name": "欧特符文",
+   "color": "#ffe066",
+   "weight": 55,
+   "desc": "+10 法力 · +5% 电伤",
+   "mods": {
+    "maxMp": 10,
+    "lightningDmgPct": 5
+   }
+  },
+  {
+   "id": "rune_ral",
+   "name": "拉尔符文",
+   "color": "#ff8a5a",
+   "weight": 55,
+   "desc": "+10 生命 · +5% 火伤",
+   "mods": {
+    "maxHp": 10,
+    "fireDmgPct": 5
+   }
+  }
+ ]
 }

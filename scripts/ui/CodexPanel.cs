@@ -14,8 +14,8 @@ public partial class CodexPanel : Control
     private const int RowH = 17, VisibleRows = 14;
     private static readonly Rect2 ListRect = new(30, 72, 196, 270);
     private static readonly Rect2 DetailRect = new(234, 72, 376, 270);
-    private static readonly string[] Tabs = { "monster", "base", "unique", "skill", "gem", "drop" };
-    private static readonly string[] TabNames = { "怪物", "装备底材", "独特/套装", "技能", "宝石符文", "掉落百科" };
+    private static readonly string[] Tabs = { "monster", "base", "unique", "skill", "gem", "runeword", "drop" };
+    private static readonly string[] TabNames = { "怪物", "装备底材", "独特/套装", "技能", "宝石符文", "符文之语", "掉落百科" };
     private static readonly Rect2[] TabRects = BuildTabs();
 
     private int _tab;
@@ -26,8 +26,8 @@ public partial class CodexPanel : Control
 
     private static Rect2[] BuildTabs()
     {
-        var arr = new Rect2[6];
-        for (int i = 0; i < 6; i++) arr[i] = new Rect2(30 + i * 98, 44, 96, 20);
+        var arr = new Rect2[7];
+        for (int i = 0; i < 7; i++) arr[i] = new Rect2(30 + i * 84, 44, 82, 20);
         return arr;
     }
 
@@ -85,6 +85,9 @@ public partial class CodexPanel : Control
             case "gem":
                 foreach (var g in DataRegistry.GemList) if (g != null) _ids.Add(g.Id);
                 break;
+            case "runeword":
+                foreach (var rw in DataRegistry.Runewords) if (rw != null) _ids.Add(rw.Id);
+                break;
             case "drop":
                 for (int i = 0; i < DropStats.Sources.Length; i++) _ids.Add(DropStats.Sources[i].id);
                 break;
@@ -102,6 +105,7 @@ public partial class CodexPanel : Control
             case "unique": return DataRegistry.UniqueMap.TryGetValue(id, out var u) ? u.Name : id;
             case "skill": return DataRegistry.SkillMap.TryGetValue(id, out var s) ? s.Name : id;
             case "gem": return DataRegistry.Gem(id)?.Name ?? id;
+            case "runeword": return DataRegistry.Runeword(id)?.Name ?? id;
             case "drop": return id switch { "monster" => "普通怪物", "elite" => "精英怪", "boss" => "守层 Boss", "chest" => "宝箱", "altar" => "供奉祭坛", "shop" => "皮普货摊", _ => id };
         }
         return id;
@@ -116,6 +120,7 @@ public partial class CodexPanel : Control
             case "unique": return Codex.IsUniqueSeen(id);
             case "skill": return Codex.IsSkillSeen(id);
             case "gem": return Codex.IsGemSeen(id);
+            case "runeword": return Codex.IsRunewordSeen(id);
             default: return true;
         }
     }
@@ -152,6 +157,7 @@ public partial class CodexPanel : Control
             "unique" => $"独特 {Codex.UniqueProgress().seen}/{Codex.UniqueProgress().total}",
             "skill" => $"技能 {Codex.SkillProgress().seen}/{Codex.SkillProgress().total}",
             "gem" => $"宝石 {Codex.GemProgress().seen}/{Codex.GemProgress().total}",
+            "runeword" => $"符文之语 {Codex.RunewordProgress().seen}/{Codex.RunewordProgress().total}",
             _ => $"当前难度 {Difficulty.Current.Name} · 第 {Game.I?.Data?.Depth ?? 1} 层",
         };
         UiKit.DrawText(this, header, Win.End.X - 40, 14, UiKit.Gold, 12, false, 2);
@@ -219,6 +225,7 @@ public partial class CodexPanel : Control
             case "unique": DrawUniqueDetail(id, x, y, w); break;
             case "skill": DrawSkillDetail(id, x, y, w); break;
             case "gem": DrawGemDetail(id, x, y, w); break;
+            case "runeword": DrawRunewordDetail(id, x, y, w); break;
             case "drop": DrawDropDetail(id, x, y, w); break;
         }
     }
@@ -462,6 +469,38 @@ public partial class CodexPanel : Control
         var gd = Game.I?.Data;
         int held = gd != null && gd.Gems.TryGetValue(id, out int c) ? c : 0;
         UiKit.DrawText(this, $"持有数量：{held}", x, y + 4, UiKit.TextCol, 12);
+    }
+
+    private void DrawRunewordDetail(string id, float x, float y, float w)
+    {
+        var rw = DataRegistry.Runeword(id);
+        if (rw == null) return;
+        if (!Codex.IsRunewordSeen(id)) { DrawLocked("在带孔装备中按顺序镶入对应符文后解锁", x, y, w); return; }
+        UiKit.DrawText(this, rw.Name, x, y, UiKit.Gold, 14); y += 18;
+        string runes = "";
+        foreach (var rid in rw.Runes ?? new List<string>())
+        {
+            var g = DataRegistry.Gem(rid);
+            runes += (g != null ? g.Name : rid) + " + ";
+        }
+        if (runes.EndsWith(" + ")) runes = runes.Substring(0, runes.Length - 3);
+        string slots = "";
+        foreach (var sl in rw.Slots ?? new List<string>())
+        {
+            string sn = sl switch { "weapon" => "武器", "armor" => "护甲", "helm" => "头盔", "offhand" => "副手", _ => sl };
+            slots += (slots.Length > 0 ? " / " : "") + sn;
+        }
+        UiKit.DrawText(this, $"符文顺序：{runes}", x, y, UiKit.TextCol, 12); y += 14;
+        UiKit.DrawText(this, $"适用部位：{slots}", x, y, UiKit.Muted, 12); y += 15;
+        var dl = UiKit.WrapText(rw.Desc ?? "", w, 12);
+        for (int i = 0; i < dl.Count && i < 4; i++) { UiKit.DrawText(this, dl[i], x, y, new Color("#d8a0ff"), 12); y += 13; }
+        y += 4;
+        UiKit.DrawText(this, "属性加成：", x, y, UiKit.Gold, 12); y += 14;
+        foreach (var kv in ItemGenerator.OrderedMods(rw.Mods))
+        {
+            if (y > DetailRect.End.Y - 14) break;
+            UiKit.DrawText(this, ItemGenerator.FormatMod(kv.Key, kv.Value), x, y, new Color("#8ab0ff"), 12); y += 13;
+        }
     }
 
     private void DrawDropDetail(string sourceId, float x, float y, float w)

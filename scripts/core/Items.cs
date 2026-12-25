@@ -30,6 +30,8 @@ public class ItemInstance
     public int SocketCount;
     /// <summary>Gem/rune ids socketed into this item (length &lt;= SocketCount).</summary>
     public List<string> Socketed = new();
+    /// <summary>Active runeword id when the socketed runes match a runeword (see data/runewords.json).</summary>
+    public string RunewordId;
 
     [JsonIgnore] public ItemBaseDef Base => DataRegistry.Bases[BaseId];
     [JsonIgnore] public string Slot => Base.Slot;
@@ -47,7 +49,20 @@ public class ItemInstance
     [JsonIgnore] public UniqueDef UniqueDef => !string.IsNullOrEmpty(UniqueId) && DataRegistry.UniqueMap.TryGetValue(UniqueId, out var u) ? u : null;
     [JsonIgnore] public string ClassReq => UniqueDef?.ClassReq ?? "";
     [JsonIgnore] public string SetId => UniqueDef?.SetId ?? "";
-    [JsonIgnore] public List<SpecialEffectDef> Specials => UniqueDef?.Specials ?? EmptySpecials;
+    [JsonIgnore] public RunewordDef Runeword => !string.IsNullOrEmpty(RunewordId) && DataRegistry.RunewordMap.TryGetValue(RunewordId, out var rw) ? rw : null;
+    [JsonIgnore] public List<SpecialEffectDef> Specials
+    {
+        get
+        {
+            var u = UniqueDef?.Specials;
+            var rw = Runeword?.Specials;
+            if ((u == null || u.Count == 0) && (rw == null || rw.Count == 0)) return EmptySpecials;
+            var list = new List<SpecialEffectDef>();
+            if (u != null) list.AddRange(u);
+            if (rw != null) list.AddRange(rw);
+            return list;
+        }
+    }
     private static readonly List<SpecialEffectDef> EmptySpecials = new();
 
     [JsonIgnore] public Color RarityColor => RarityEnum switch
@@ -71,6 +86,7 @@ public class ItemInstance
                 _ => 1f,
             };
             float socketMul = 1f + 0.08f * SocketCount + 0.15f * (Socketed?.Count ?? 0);
+            if (!string.IsNullOrEmpty(RunewordId)) socketMul *= 1.5f;
             return Mathf.Max(1, Mathf.RoundToInt(Base.Value * mul * (1f + Mathf.Max(0, Ilvl - 1) * 0.04f) * socketMul));
         }
     }
