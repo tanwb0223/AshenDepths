@@ -639,6 +639,18 @@ public partial class DevHarness : Node
         Check(charmEquipped && charmD.Equipment.TryGetValue("charm", out var charmEq) && charmEq == charmItem && charmChanged && statsDiff,
             "charm equips into dedicated slot and applies its mods");
 
+        // relic codex tab
+        var rcx = SaveData.CreateNew("warrior");
+        Story.Override = rcx;
+        rcx.SeenRelics.Clear();
+        Check(Codex.RelicProgress().total == 12 && Codex.RelicProgress().seen == 0, "relic codex starts empty with 12 entries");
+        Check(Relics.Grant(rcx, "flame_heart") && Codex.IsRelicSeen("flame_heart") && Codex.RelicProgress().seen == 1,
+            "granting a relic unlocks it in the relic codex");
+        ui.OpenCodex("relic");
+        Check(ui.Codex.Visible && ui.Codex.CurrentTab == "relic", "codex relic tab opens");
+        ui.CloseAllPanels();
+        Story.Override = null;
+
         // appearance (幻化): unlock rules, cache key changes sprite, sanitize cleans
         Check(HeroSprite.Appearances.Length == 8, "8 appearance themes configured");
         var appD = SaveData.CreateNew("warrior");

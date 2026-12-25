@@ -27,6 +27,17 @@ public static class Codex
     public static bool IsSkillSeen(string id) => Data?.SeenSkills != null && Data.SeenSkills.Contains(id);
     public static bool IsGemSeen(string id) => Data?.SeenGems != null && Data.SeenGems.Contains(id);
     public static bool IsRunewordSeen(string id) => Data?.SeenRunewords != null && Data.SeenRunewords.Contains(id);
+    public static bool IsRelicSeen(string id) => Data?.SeenRelics != null && Data.SeenRelics.Contains(id);
+
+    /// <summary>Relic obtained (in any run) -> recorded in the relic codex tab.</summary>
+    public static void OnRelicObtained(string relicId)
+    {
+        var d = Data;
+        if (d == null || string.IsNullOrEmpty(relicId)) return;
+        d.SeenRelics ??= new List<string>();
+        if (Mark(d.SeenRelics, relicId))
+            Achievements.RefreshCodex();
+    }
 
     /// <summary>Monster encountered (spawned / aggroed / killed).</summary>
     public static void OnMonsterEncountered(string monsterId)
@@ -87,6 +98,7 @@ public static class Codex
     public static (int seen, int total) SkillProgress() => ((Data?.SeenSkills?.Count ?? 0), DataRegistry.Skills.Count);
     public static (int seen, int total) GemProgress() => ((Data?.SeenGems?.Count ?? 0), DataRegistry.GemList.Count);
     public static (int seen, int total) RunewordProgress() => ((Data?.SeenRunewords?.Count ?? 0), DataRegistry.Runewords.Count);
+    public static (int seen, int total) RelicProgress() => ((Data?.SeenRelics?.Count ?? 0), DataRegistry.Relics.Count);
 
     /// <summary>Unlock hint for a locked entry (no spoilers).</summary>
     public static string MonsterHint() => "在冒险中遭遇该怪物后解锁";
@@ -94,4 +106,5 @@ public static class Codex
     public static string UniqueHint() => "获得该独特装备后解锁";
     public static string SkillHint() => "学习该技能后解锁";
     public static string GemHint() => "获得该宝石或符文后解锁";
+    public static string RelicHint() => "在试炼神龛 / 首领 / 试炼塔中选择该遗物后解锁";
 }

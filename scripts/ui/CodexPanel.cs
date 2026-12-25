@@ -14,8 +14,8 @@ public partial class CodexPanel : Control
     private const int RowH = 17, VisibleRows = 14;
     private static readonly Rect2 ListRect = new(30, 72, 196, 270);
     private static readonly Rect2 DetailRect = new(234, 72, 376, 270);
-    private static readonly string[] Tabs = { "monster", "base", "unique", "skill", "gem", "runeword", "drop" };
-    private static readonly string[] TabNames = { "怪物", "装备底材", "独特/套装", "技能", "宝石符文", "符文之语", "掉落百科" };
+    private static readonly string[] Tabs = { "monster", "base", "unique", "skill", "gem", "runeword", "relic", "drop" };
+    private static readonly string[] TabNames = { "怪物", "装备底材", "独特/套装", "技能", "宝石符文", "符文之语", "遗物", "掉落百科" };
     private static readonly Rect2[] TabRects = BuildTabs();
 
     private int _tab;
@@ -26,8 +26,8 @@ public partial class CodexPanel : Control
 
     private static Rect2[] BuildTabs()
     {
-        var arr = new Rect2[7];
-        for (int i = 0; i < 7; i++) arr[i] = new Rect2(30 + i * 84, 44, 82, 20);
+        var arr = new Rect2[8];
+        for (int i = 0; i < 8; i++) arr[i] = new Rect2(30 + i * 73, 44, 71, 20);
         return arr;
     }
 
@@ -88,6 +88,9 @@ public partial class CodexPanel : Control
             case "runeword":
                 foreach (var rw in DataRegistry.Runewords) if (rw != null) _ids.Add(rw.Id);
                 break;
+            case "relic":
+                foreach (var rl in DataRegistry.Relics) if (rl != null) _ids.Add(rl.Id);
+                break;
             case "drop":
                 for (int i = 0; i < DropStats.Sources.Length; i++) _ids.Add(DropStats.Sources[i].id);
                 break;
@@ -106,6 +109,7 @@ public partial class CodexPanel : Control
             case "skill": return DataRegistry.SkillMap.TryGetValue(id, out var s) ? s.Name : id;
             case "gem": return DataRegistry.Gem(id)?.Name ?? id;
             case "runeword": return DataRegistry.Runeword(id)?.Name ?? id;
+            case "relic": return DataRegistry.Relic(id)?.Name ?? id;
             case "drop": return id switch { "monster" => "普通怪物", "elite" => "精英怪", "boss" => "守层 Boss", "chest" => "宝箱", "altar" => "供奉祭坛", "shop" => "皮普货摊", _ => id };
         }
         return id;
@@ -121,6 +125,7 @@ public partial class CodexPanel : Control
             case "skill": return Codex.IsSkillSeen(id);
             case "gem": return Codex.IsGemSeen(id);
             case "runeword": return Codex.IsRunewordSeen(id);
+            case "relic": return Codex.IsRelicSeen(id);
             default: return true;
         }
     }
@@ -158,6 +163,7 @@ public partial class CodexPanel : Control
             "skill" => $"技能 {Codex.SkillProgress().seen}/{Codex.SkillProgress().total}",
             "gem" => $"宝石 {Codex.GemProgress().seen}/{Codex.GemProgress().total}",
             "runeword" => $"符文之语 {Codex.RunewordProgress().seen}/{Codex.RunewordProgress().total}",
+            "relic" => $"遗物 {Codex.RelicProgress().seen}/{Codex.RelicProgress().total}",
             _ => $"当前难度 {Difficulty.Current.Name} · 第 {Game.I?.Data?.Depth ?? 1} 层",
         };
         UiKit.DrawText(this, header, Win.End.X - 40, 14, UiKit.Gold, 12, false, 2);
@@ -226,8 +232,28 @@ public partial class CodexPanel : Control
             case "skill": DrawSkillDetail(id, x, y, w); break;
             case "gem": DrawGemDetail(id, x, y, w); break;
             case "runeword": DrawRunewordDetail(id, x, y, w); break;
+            case "relic": DrawRelicDetail(id, x, y, w); break;
             case "drop": DrawDropDetail(id, x, y, w); break;
         }
+    }
+
+    private void DrawRelicDetail(string id, float x, float y, float w)
+    {
+        var rd = DataRegistry.Relic(id);
+        if (rd == null) return;
+        if (!Codex.IsRelicSeen(id)) { DrawLocked(Codex.RelicHint(), x, y, w); return; }
+        Color accent = Color.FromHtml(string.IsNullOrEmpty(rd.Color) ? "#c8a860" : rd.Color);
+        UiKit.DrawText(this, rd.Name, x, y, accent, 14); y += 18;
+        UiKit.DrawText(this, "单局遗物 · 单次冒险最多持有 6 件", x, y, UiKit.Muted, 12); y += 15;
+        var lines = UiKit.WrapText(rd.Desc ?? "", w, 12);
+        foreach (var l in lines) { UiKit.DrawText(this, l, x, y, UiKit.TextCol, 12); y += 14; }
+        y += 4;
+        UiKit.DrawText(this, "获取途径：", x, y, UiKit.Gold, 12); y += 14;
+        UiKit.DrawText(this, "· 试炼神龛清场（二选一）", x, y, UiKit.TextCol, 12); y += 13;
+        UiKit.DrawText(this, "· 击败每层首领（二选一）", x, y, UiKit.TextCol, 12); y += 13;
+        UiKit.DrawText(this, "· 试炼塔每波首领（二选一）", x, y, UiKit.TextCol, 12); y += 15;
+        bool held = Relics.IsHeld(Game.I?.Data, id);
+        UiKit.DrawText(this, held ? "当前冒险：已持有" : "当前冒险：未持有", x, y, held ? UiKit.Green : UiKit.Muted, 12);
     }
 
     private void DrawLocked(string hint, float x, float y, float w)

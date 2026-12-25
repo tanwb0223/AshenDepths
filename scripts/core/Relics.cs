@@ -42,7 +42,11 @@ public static class Relics
         if (data.Relics.Contains(id) || data.Relics.Count >= MaxHeld) return false;
         data.Relics.Add(id);
         data.SeenRelics ??= new List<string>();
-        if (!data.SeenRelics.Contains(id)) data.SeenRelics.Add(id);
+        if (!data.SeenRelics.Contains(id))
+        {
+            data.SeenRelics.Add(id);
+            Achievements.RefreshCodex();
+        }
         Achievements.OnEvent("relic_get");
         if (data.Relics.Count >= MaxHeld) Achievements.OnFlag("relic_full");
         return true;
