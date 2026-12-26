@@ -2206,6 +2206,90 @@ public partial class DevHarness : Node
         g.EnterFloor(1);
         g.Data.Difficulty = "normal";
 
+        // ---- every stat key used by data files is known to StatNames / OrderedMods / FormatMod ----
+        // Sanitize drops item mods whose key is missing from StatNames, and tooltips only render keys
+        // listed in OrderedMods; data-driven keys like goldFind / maxHpPct used to be invisible or wiped.
+        Check(ItemGenerator.StatNames.ContainsKey("goldFind") && ItemGenerator.StatNames.ContainsKey("maxHpPct")
+              && ItemGenerator.StatNames.ContainsKey("maxMpPct") && ItemGenerator.StatNames.ContainsKey("moveSpeedPct")
+              && ItemGenerator.StatNames.ContainsKey("mpRegenPct") && ItemGenerator.StatNames.ContainsKey("manaCostPct")
+              && ItemGenerator.StatNames.ContainsKey("lifeOnKill") && ItemGenerator.StatNames.ContainsKey("potionFindPct")
+              && ItemGenerator.StatNames.ContainsKey("defensePct") && ItemGenerator.StatNames.ContainsKey("projectileSlowPct"),
+            "StatNames covers every stat key used by data files");
+        var allDataStats = new HashSet<string> { "goldFind", "maxHpPct", "maxMpPct", "moveSpeedPct", "mpRegenPct", "manaCostPct", "lifeOnKill", "potionFindPct", "defensePct", "projectileSlowPct" };
+        bool orderedCoversAll = true;
+        foreach (var st in allDataStats)
+        {
+            var probe = new Dictionary<string, float> { [st] = 1f };
+            if (ItemGenerator.OrderedMods(probe).Count != 1) orderedCoversAll = false;
+            string txt = ItemGenerator.FormatMod(st, 10f);
+            if (txt.Contains(st) || !txt.Contains("+")) orderedCoversAll = false;
+        }
+        Check(orderedCoversAll, "OrderedMods & FormatMod render every data stat key");
+        // a goldFind affix on an item must survive Sanitize (it used to be silently stripped)
+        var goldAffixItem = ItemGenerator.Create("ring_bronze", 8, ItemRarity.Magic, new Rng(31));
+        goldAffixItem.Mods["goldFind"] = 25f;
+        var goldSave = SaveData.CreateNew("warrior");
+        goldSave.Inventory.Add(goldAffixItem);
+        sanitize?.Invoke(null, new object[] { goldSave });
+        Check(goldSave.Inventory.Count == 1 && goldSave.Inventory[0].Mods.TryGetValue("goldFind", out float gf) && Mathf.Abs(gf - 25f) < 0.01f,
+            "sanitize keeps the goldFind stat on items");
+
+        // ---- codex achievement targets match the real data counts ----
+        var allMonAch = DataRegistry.Achievement("ach_codex_all_monsters");
+        var codexSetAch = DataRegistry.Achievement("ach_codex_set_3");
+        Check(allMonAch != null && allMonAch.Target == DataRegistry.Monsters.Count && DataRegistry.Monsters.Count == 21
+              && codexSetAch != null && codexSetAch.Target == DataRegistry.Sets.Count && DataRegistry.Sets.Count == 4,
+            "codex achievement targets match monster (21) and set (4) counts");
+        var codexAchD = SaveData.CreateNew("warrior");
+        Story.Override = codexAchD;
+        foreach (var mid in DataRegistry.Monsters.Keys) Codex.OnMonsterEncountered(mid);
+        Check(Achievements.IsUnlocked("ach_codex_all_monsters"), "unlocking all 21 monsters completes the codex monster achievement");
+        foreach (var st in DataRegistry.Sets)
+            foreach (var pieceId in st.Pieces)
+                if (DataRegistry.UniqueMap.TryGetValue(pieceId, out var ud))
+                    Codex.OnItemObtained(ItemGenerator.MakeUnique(ud, new Rng(3)));
+        Check(Achievements.IsUnlocked("ach_codex_set_3"), "collecting all 4 sets completes the codex set achievement");
+        Story.Override = null;
+
+        // ---- Boss Rush merges codex / drop stats / relic collection back into the main save ----
+        var rushMain = SaveData.CreateNew("warrior");
+        rushMain.SeenMonsters.Clear(); rushMain.SeenBases.Clear(); rushMain.SeenUniques.Clear();
+        rushMain.SeenGems.Clear(); rushMain.SeenRelics.Clear();
+        rushMain.DropCounts.Clear(); rushMain.DropFirstDepth.Clear(); rushMain.RarityCounts.Clear();
+        rushMain.RushBestWave = 0; rushMain.RushBestTime = 0f;
+        g.Data = rushMain;
+        g.InGame = true;
+        g.StartBossRush();
+        // simulate tower progress: new monster seen, gem obtained, relic collected, item drop recorded
+        Codex.OnMonsterEncountered("void_herald");
+        Codex.OnGemObtained("diamond");
+        var rushDrop = ItemGenerator.Create("sword_long", 12, ItemRarity.Rare, new Rng(41));
+        Codex.OnItemObtained(rushDrop);
+        DropStats.OnItemObtained(rushDrop, "boss_rush");
+        Relics.Grant(g.Data, "flame_heart");
+        Check(g.Data.Relics.Count == 1 && g.Data.SeenRelics.Contains("flame_heart"), "tower run records relic collection on the snapshot");
+        g.EndBossRush();
+        Check(g.Data != rushMain && g.Data.SeenMonsters.Contains("void_herald") && g.Data.SeenGems.Contains("diamond")
+              && g.Data.SeenBases.Contains("sword_long") && g.Data.SeenRelics.Contains("flame_heart")
+              && g.Data.DropCounts.TryGetValue("sword_long", out int rdc) && rdc >= 1
+              && g.Data.RarityCounts.TryGetValue("rare", out int rrc) && rrc >= 1
+              && g.Data.DropFirstDepth.TryGetValue("sword_long", out int rfd) && rfd >= 1,
+            "EndBossRush merges codex, drop stats and relic collection into the main save");
+        Check(g.Data.Relics.Count == 0 && g.Data.RushBestWave >= 1, "EndBossRush clears held relics and keeps the wave record");
+        // merging must not double-count stats already present in the main save snapshot
+        int baseDropCount = g.Data.DropCounts["sword_long"];
+        g.StartBossRush();
+        var extraDrop = ItemGenerator.Create("sword_long", 12, ItemRarity.Rare, new Rng(42));
+        Codex.OnItemObtained(extraDrop);
+        DropStats.OnItemObtained(extraDrop, "boss_rush");
+        g.EndBossRush();
+        Check(g.Data.DropCounts["sword_long"] == baseDropCount + 1,
+            "EndBossRush adds only the tower's extra drops (no double count)");
+        g.Data = SaveData.CreateNew("warrior");
+        g.EnterFloor(1);
+        g.Data.Difficulty = "normal";
+        ui.CloseAllPanels();
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

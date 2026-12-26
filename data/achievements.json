@@ -423,10 +423,10 @@
    "id": "ach_codex_all_monsters",
    "category": "explore",
    "name": "怪物图鉴大师",
-   "desc": "解锁全部 15 种怪物",
+   "desc": "解锁全部 21 种怪物",
    "kind": "counter",
    "event": "codex_monster",
-   "target": 15,
+   "target": 21,
    "reward": {
     "gold": 250,
     "embers": 60
@@ -501,10 +501,10 @@
    "id": "ach_codex_set_3",
    "category": "collect",
    "name": "套装收集者",
-   "desc": "在图鉴中解锁全部 3 个套装",
+   "desc": "在图鉴中解锁全部 4 个套装",
    "kind": "counter",
    "event": "codex_set",
-   "target": 3,
+   "target": 4,
    "reward": {
     "gold": 200
    }

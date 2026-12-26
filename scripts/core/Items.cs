@@ -413,27 +413,31 @@ public static class ItemGenerator
     {
         ["strength"] = "力量", ["dexterity"] = "敏捷", ["vitality"] = "体能", ["energy"] = "精力",
         ["maxHp"] = "生命上限", ["maxMp"] = "法力上限",
+        ["maxHpPct"] = "生命上限", ["maxMpPct"] = "法力上限",
         ["damageFlat"] = "伤害", ["damagePct"] = "伤害加成", ["damageMore"] = "独立增伤", ["spellPower"] = "法术强度",
         ["attackSpeed"] = "攻击速度", ["critChance"] = "暴击几率", ["critDamage"] = "暴击伤害",
         ["deadlyStrike"] = "致命打击", ["crushingBlow"] = "压碎打击", ["penetration"] = "抗性穿透",
         ["attackRating"] = "攻击准确", ["physicalRes"] = "物理抗性", ["resMagic"] = "魔法抗性",
         ["lifeLeech"] = "生命偷取", ["manaLeech"] = "法力偷取",
         ["resFire"] = "火焰抗性", ["resCold"] = "冰霜抗性", ["resLightning"] = "闪电抗性", ["resPoison"] = "毒素抗性",
-        ["armor"] = "防御", ["moveSpeed"] = "移动速度", ["magicFind"] = "寻宝",
-        ["hpRegen"] = "生命回复", ["mpRegen"] = "法力回复",
+        ["armor"] = "防御", ["defensePct"] = "防御", ["moveSpeed"] = "移动速度", ["moveSpeedPct"] = "移动速度", ["magicFind"] = "寻宝",
+        ["goldFind"] = "金币寻找", ["potionFindPct"] = "药水寻找", ["lifeOnKill"] = "击杀回复",
+        ["hpRegen"] = "生命回复", ["mpRegen"] = "法力回复", ["mpRegenPct"] = "法力回复",
+        ["manaCostPct"] = "法力消耗", ["projectileSlowPct"] = "减速投射物",
         ["fireDmgPct"] = "火焰伤害", ["coldDmgPct"] = "冰霜伤害", ["lightningDmgPct"] = "闪电伤害", ["poisonDmgPct"] = "毒素伤害",
         ["pierceChance"] = "穿刺几率", ["dodgeChance"] = "闪避", ["avoidChance"] = "躲避", ["evadeChance"] = "回避",
         ["stunChance"] = "眩晕几率", ["manaAbsorbPct"] = "法力护盾", ["resAll"] = "全抗",
     };
 
-    private static readonly HashSet<string> PctStats = new() { "damagePct", "damageMore", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "physicalRes", "resMagic", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "magicFind",
+    private static readonly HashSet<string> PctStats = new() { "damagePct", "damageMore", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "physicalRes", "resMagic", "lifeLeech", "manaLeech", "resFire", "resCold", "resLightning", "resPoison", "moveSpeed", "moveSpeedPct", "magicFind", "goldFind", "maxHpPct", "maxMpPct", "mpRegenPct", "defensePct", "manaCostPct", "projectileSlowPct", "potionFindPct",
         "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "pierceChance", "dodgeChance", "avoidChance", "evadeChance", "stunChance", "manaAbsorbPct", "resAll" };
 
     public static string FormatMod(string stat, float value)
     {
         string name = StatNames.TryGetValue(stat, out string n) ? n : stat;
-        string sign = value >= 0 ? "+" : "";
-        string val = MathF.Abs(value - MathF.Round(value)) < 0.001f ? ((int)MathF.Round(value)).ToString() : value.ToString("0.0");
+        string sign = value >= 0 ? "+" : "-";
+        float abs = MathF.Abs(value);
+        string val = MathF.Abs(abs - MathF.Round(abs)) < 0.001f ? ((int)MathF.Round(abs)).ToString() : abs.ToString("0.0");
         if (stat == "hpRegen" || stat == "mpRegen") return $"每秒{sign}{val} {name}";
         if (PctStats.Contains(stat)) return $"{sign}{val}% {name}";
         return $"{sign}{val} {name}";
@@ -508,7 +512,7 @@ public static class ItemGenerator
 
     public static List<KeyValuePair<string, float>> OrderedMods(Dictionary<string, float> mods)
     {
-        var order = new List<string> { "damageFlat", "damagePct", "damageMore", "spellPower", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "attackRating", "pierceChance", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "armor", "physicalRes", "resFire", "resCold", "resLightning", "resPoison", "resMagic", "resAll", "moveSpeed", "hpRegen", "mpRegen", "magicFind", "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "dodgeChance", "avoidChance", "evadeChance", "stunChance", "manaAbsorbPct" };
+        var order = new List<string> { "damageFlat", "damagePct", "damageMore", "spellPower", "attackSpeed", "critChance", "critDamage", "deadlyStrike", "crushingBlow", "penetration", "attackRating", "pierceChance", "lifeLeech", "manaLeech", "strength", "dexterity", "vitality", "energy", "maxHp", "maxMp", "maxHpPct", "maxMpPct", "armor", "defensePct", "physicalRes", "resFire", "resCold", "resLightning", "resPoison", "resMagic", "resAll", "moveSpeed", "moveSpeedPct", "hpRegen", "mpRegen", "mpRegenPct", "magicFind", "goldFind", "potionFindPct", "lifeOnKill", "manaCostPct", "projectileSlowPct", "fireDmgPct", "coldDmgPct", "lightningDmgPct", "poisonDmgPct", "dodgeChance", "avoidChance", "evadeChance", "stunChance", "manaAbsorbPct" };
         var list = new List<KeyValuePair<string, float>>();
         foreach (var key in order)
             if (mods.TryGetValue(key, out float v) && MathF.Abs(v) > 0.0001f) list.Add(new KeyValuePair<string, float>(key, v));

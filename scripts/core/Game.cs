@@ -467,6 +467,40 @@ public partial class Game : Node
                 foreach (var id in rushData.Achievements)
                     if (DataRegistry.AchievementMap.ContainsKey(id) && !Data.Achievements.Contains(id))
                         Achievements.Unlock(id);
+            // codex / drop statistics / relic collection earned in the tower are permanent:
+            // merge them back into the restored main save (the run itself stays snapshot-isolated).
+            Data.SeenMonsters ??= new List<string>();
+            Data.SeenBases ??= new List<string>();
+            Data.SeenUniques ??= new List<string>();
+            Data.SeenSkills ??= new List<string>();
+            Data.SeenGems ??= new List<string>();
+            Data.SeenRunewords ??= new List<string>();
+            Data.SeenRelics ??= new List<string>();
+            Data.DropCounts ??= new Dictionary<string, int>();
+            Data.RarityCounts ??= new Dictionary<string, int>();
+            MergeStringSet(Data.SeenMonsters, rushData.SeenMonsters);
+            MergeStringSet(Data.SeenBases, rushData.SeenBases);
+            MergeStringSet(Data.SeenUniques, rushData.SeenUniques);
+            MergeStringSet(Data.SeenSkills, rushData.SeenSkills);
+            MergeStringSet(Data.SeenGems, rushData.SeenGems);
+            MergeStringSet(Data.SeenRunewords, rushData.SeenRunewords);
+            MergeStringSet(Data.SeenRelics, rushData.SeenRelics);
+            // rush counts start from the same snapshot, so taking the max keeps the tower's extra drops
+            // without double-counting what was already in the main save.
+            MergeCountMap(Data.DropCounts, rushData.DropCounts, 999999);
+            MergeCountMap(Data.RarityCounts, rushData.RarityCounts, 999999);
+            if (rushData.DropFirstDepth != null)
+            {
+                Data.DropFirstDepth ??= new Dictionary<string, int>();
+                foreach (var kv in rushData.DropFirstDepth)
+                {
+                    if (string.IsNullOrEmpty(kv.Key) || kv.Value <= 0) continue;
+                    if (!Data.DropFirstDepth.TryGetValue(kv.Key, out int cur) || cur <= 0 || kv.Value < cur)
+                        Data.DropFirstDepth[kv.Key] = Math.Min(kv.Value, 9999);
+                }
+            }
+            // codex counters (monster/base/unique/set) may now be complete -> re-evaluate achievements
+            Achievements.RefreshCodex();
         }
         bool newRecord = wave > Data.RushBestWave;
         if (newRecord) Data.RushBestWave = wave;
@@ -479,6 +513,25 @@ public partial class Game : Node
         if (InGame) Save();
         if (wave > 0)
             Notify($"试炼塔结束：第 {wave} 波 · 用时 {time:0.0} 秒{(newRecord ? "（新纪录！）" : "")} · 余烬 +{rewardEmbers}", new Color("#c58cff"));
+    }
+
+    private static void MergeStringSet(List<string> target, List<string> source)
+    {
+        if (source == null) return;
+        target ??= new List<string>();
+        foreach (var id in source)
+            if (!string.IsNullOrEmpty(id) && !target.Contains(id)) target.Add(id);
+    }
+
+    private static void MergeCountMap(Dictionary<string, int> target, Dictionary<string, int> source, int cap)
+    {
+        if (target == null || source == null) return;
+        foreach (var kv in source)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || kv.Value <= 0) continue;
+            int cur = target.TryGetValue(kv.Key, out int v) ? v : 0;
+            target[kv.Key] = Math.Min(cap, Math.Max(cur, kv.Value));
+        }
     }
 
     /// <summary>
