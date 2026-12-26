@@ -224,11 +224,11 @@ public partial class GameUi : CanvasLayer
         if (Codex != null) Codex.Visible = false;
     }
 
-    public void BeginAutoDialogue(string nodeId, string speakerNpcId, System.Action onClose)
+    public void BeginAutoDialogue(string nodeId, string speakerNpcId, System.Action onClose, bool lockClose = false)
     {
         if (Dialogue == null) return;
         CloseAllPanels();
-        Dialogue.BeginNode(nodeId, speakerNpcId, onClose);
+        Dialogue.BeginNode(nodeId, speakerNpcId, onClose, lockClose);
         if (Dialogue.Visible)
         {
             Dialogue.Visible = true;

@@ -2362,6 +2362,76 @@ public partial class DevHarness : Node
             "socketing every runeword through Crafting unlocks the all-runewords achievement");
         liveRw.Inventory.Clear();
 
+        // ---- prestige keeps the story clear markers (Story.OnNewGame used to wipe them) ----
+        var presClearD = SaveData.CreateNew("warrior");
+        presClearD.Level = 20; presClearD.Chapter = 6; presClearD.EndingSeen = true; presClearD.UnlockedEndless = true;
+        presClearD.LifetimeMaxDepth = 20;
+        var savedDataForPresClear = g.Data;
+        g.Data = presClearD;
+        g.PrestigeReset();
+        Check(g.Data.Prestige == 1 && g.Data.EndingSeen && g.Data.UnlockedEndless && g.Data.Chapter == 1,
+            "prestige keeps EndingSeen / UnlockedEndless while restarting at chapter 1");
+        g.Data = savedDataForPresClear;
+
+        // ---- the ending dialogue cannot be dismissed with Esc, and is re-offered if missed ----
+        var endDialogueD = SaveData.CreateNew("warrior");
+        endDialogueD.Chapter = 5; endDialogueD.Depth = 15; endDialogueD.EndingSeen = false;
+        endDialogueD.Quests["mq5"] = new QuestState { State = "active" };
+        var savedDataForEnding = g.Data;
+        g.Data = endDialogueD;
+        g.EnterFloor(15);
+        Story.Override = null;
+        ui.BeginAutoDialogue("ending_intro_1", "moen", null, lockClose: true);
+        Check(ui.Dialogue.Visible && ui.Dialogue.LockClose, "ending dialogue opens locked");
+        bool escClosed = ui.Dialogue.DebugEscape();
+        Check(!escClosed && ui.Dialogue.Visible, "Esc cannot dismiss the locked ending dialogue");
+        // walk the whole ending dialogue (pages -> options -> ending screen)
+        for (int i = 0; i < 40 && ui.Dialogue.Visible; i++)
+        {
+            ui.Dialogue.DebugChoose(0);
+            if (!ui.Dialogue.Visible) break;
+            ui.Dialogue.DebugAdvance();
+        }
+        Check(!ui.Dialogue.Visible && g.Data.EndingSeen && g.Data.UnlockedEndless,
+            "ending dialogue can still be completed normally");
+        if (ui.Ending != null) ui.HideEnding();
+        ui.CloseAllPanels();
+        // simulate the ending being lost (boss dead, mq5 ready, EndingSeen still false) -> re-offered on floor 15
+        endDialogueD.EndingSeen = false;
+        endDialogueD.Quests["mq5"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        g.EnterFloor(15);
+        bool resumed = g.TryResumeEnding();
+        Check(resumed && ui.Dialogue.Visible && ui.Dialogue.LockClose, "lost ending dialogue is re-offered on floor 15");
+        ui.Dialogue.Close();
+        ui.CloseAllPanels();
+        g.Data = savedDataForEnding;
+        g.EnterFloor(1);
+        ui.CloseAllPanels();
+
+        // ---- endless boss reward drops at the boss position, not at the map origin ----
+        var bossRewardD = SaveData.CreateNew("warrior");
+        g.Data = bossRewardD;
+        g.EnterFloor(21);
+        var rewardLv = g.Level;
+        Check(rewardLv != null && rewardLv.Boss != null && rewardLv.Boss.IsBoss, "depth 21 spawns an endless sovereign");
+        if (rewardLv != null && rewardLv.Boss != null)
+        {
+            for (int k = 0; k < SaveData.InventorySize; k++) bossRewardD.Inventory.Add(ItemGenerator.Create("sword_short", 1, ItemRarity.Normal, new Rng(5 + k)));
+            int pickupsBefore = rewardLv.Pickups.Count;
+            Vector2 bossPos = rewardLv.Boss.Position;
+            rewardLv.Boss.TakeDamage(99999999f, DamageType.Physical, rewardLv.Player, false, false);
+            Pickup rewardPickup = null;
+            for (int i = 0; i < rewardLv.Pickups.Count; i++)
+                if (rewardLv.Pickups[i] != null && rewardLv.Pickups[i].Type == Pickup.Kind.Item) rewardPickup = rewardLv.Pickups[i];
+            Check(rewardLv.Pickups.Count > pickupsBefore && rewardPickup != null
+                  && rewardPickup.Position.DistanceTo(bossPos) < 120f,
+                "endless boss unique drops near the boss (not at map origin)");
+        }
+        ui.CloseAllPanels();
+        g.Data = savedDataForEnding;
+        g.EnterFloor(1);
+        ui.CloseAllPanels();
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

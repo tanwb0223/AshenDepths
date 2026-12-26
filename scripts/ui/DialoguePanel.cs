@@ -20,6 +20,8 @@ public partial class DialoguePanel : Control
     public string CurrentNpcId { get; private set; } = "";
     private System.Action _onAutoClose;
     public bool IsAuto { get; private set; }
+    /// <summary>Story-critical auto dialogue (the ending choice): Esc cannot dismiss it.</summary>
+    public bool LockClose { get; private set; }
     private Npc _npc;
     private NpcDef _def;
     private DialogueNodeDef _node;
@@ -41,10 +43,11 @@ public partial class DialoguePanel : Control
     // ------------------------------------------------------------------ flow
 
     /// <summary>Starts an automatic (non-NPC) dialogue, e.g. boss death lines or the ending intro.</summary>
-    public void BeginNode(string nodeId, string speakerNpcId, System.Action onClose = null)
+    public void BeginNode(string nodeId, string speakerNpcId, System.Action onClose = null, bool lockClose = false)
     {
         _npc = null;
         IsAuto = true;
+        LockClose = lockClose;
         _def = DataRegistry.Npc(speakerNpcId);
         CurrentNpcId = "";
         _onAutoClose = onClose;
@@ -62,6 +65,7 @@ public partial class DialoguePanel : Control
         _npc = npc;
         _def = npc.Def;
         IsAuto = false;
+        LockClose = false;
         _onAutoClose = null;
         CurrentNpcId = _def.Id;
         string entry = Story.ResolveGreeting(_def);
@@ -191,6 +195,13 @@ public partial class DialoguePanel : Control
     public void DebugChoose(int index) { if (Visible) Choose(index); }
     /// <summary>Development/test helper: advance dialogue one step.</summary>
     public void DebugAdvance() { if (Visible) Advance(); }
+    /// <summary>Development/test helper: mirrors the Esc key path (locked ending dialogue ignores it).</summary>
+    public bool DebugEscape()
+    {
+        if (!Visible || LockClose) return false;
+        Close();
+        return true;
+    }
 
     public void Close()
     {
@@ -216,6 +227,7 @@ public partial class DialoguePanel : Control
         _onAutoClose = null;
         bool wasAuto = IsAuto;
         IsAuto = false;
+        LockClose = false;
         QueueRedraw();
         if (wasAuto && cb != null && IsInsideTree()) cb();
     }
@@ -348,7 +360,7 @@ public partial class DialoguePanel : Control
         if (@event is InputEventKey k && k.Pressed && !k.Echo)
         {
             Key key = k.PhysicalKeycode != Key.None ? k.PhysicalKeycode : k.Keycode;
-            if (key == Key.Escape) { Close(); GetViewport().SetInputAsHandled(); return; }
+            if (key == Key.Escape) { if (!LockClose) Close(); GetViewport().SetInputAsHandled(); return; }
             if (key == Key.Space || key == Key.Enter || key == Key.KpEnter)
             {
                 Advance();

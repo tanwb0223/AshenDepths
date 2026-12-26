@@ -260,6 +260,29 @@ public partial class Game : Node
         if (level.Modifier != null)
             Ui.Hud.AddMessage($"环境词缀：{level.Modifier.Name} — {level.Modifier.Desc}", Color.FromHtml(string.IsNullOrEmpty(level.Modifier.Color) ? "#c8a860" : level.Modifier.Color));
         Achievements.RefreshDerived();
+        MaybeResumeEnding(level);
+    }
+
+    /// <summary>
+    /// Safety net for the final ending: if the depth-15 boss is dead (mq5 ready) but the ending
+    /// choice never completed (e.g. the player left before the 1.2s timer fired, or reloaded a save
+    /// from that moment), offer the ending dialogue again on entering floor 15+.
+    /// </summary>
+    public bool TryResumeEnding()
+    {
+        if (Data == null || Data.EndingSeen) return false;
+        if (Level == null || !IsInstanceValid(Level) || Level.Depth < 15) return false;
+        if (Story.QuestState("mq5") != "ready") return false;
+        if (Ui == null || (Ui.Dialogue != null && Ui.Dialogue.Visible)) return false;
+        Ui.BeginAutoDialogue("ending_intro_1", "moen", null, lockClose: true);
+        return Ui.Dialogue != null && Ui.Dialogue.Visible;
+    }
+
+    private void MaybeResumeEnding(Level level)
+    {
+        if (Data == null || Data.EndingSeen || level == null || level.Depth < 15) return;
+        if (Story.QuestState("mq5") != "ready") return;
+        GetTree().CreateTimer(0.6f, true, false, true).Timeout += () => { TryResumeEnding(); };
     }
 
     public static int EndlessMilestoneTier(int depth)
@@ -563,6 +586,9 @@ public partial class Game : Node
         fresh.RushBestTime = Data.RushBestTime;
         fresh.EndingSeen = Data.EndingSeen;
         fresh.UnlockedEndless = Data.UnlockedEndless;
+        // capture before OnNewGame mutates the same instance
+        bool keptEndingSeen = fresh.EndingSeen;
+        bool keptUnlockedEndless = fresh.UnlockedEndless;
         // appearance (幻化) is permanent meta-progression: keep unlocked themes and the selected one
         fresh.UnlockedAppearances = Data.UnlockedAppearances;
         fresh.Appearance = Data.Appearance;
@@ -573,6 +599,11 @@ public partial class Game : Node
         fresh.Potions = 3;
         Data = fresh;
         Story.OnNewGame();
+        // Story.OnNewGame resets the story flags for a fresh run; prestige keeps the clear markers
+        // (ending seen / endless unlocked), otherwise the ending would replay and the next
+        // prestige requirement would be lost.
+        Data.EndingSeen = keptEndingSeen;
+        Data.UnlockedEndless = keptUnlockedEndless;
         SyncCodexFromSave();
         Data.FloorSeed = new Random().Next(1, 999999);
         InGame = true;

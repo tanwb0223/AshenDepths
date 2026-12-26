@@ -938,7 +938,7 @@ public partial class Level : Node2D
             Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
             Stairs?.Refresh();
             if (Depth >= 21 && e.Def != null)
-                GrantEndlessBossReward(e.Def.Id);
+                GrantEndlessBossReward(e.Def.Id, e.Position);
             // boss death lines / ending / chapter-1 victory
             bool firstWardenCh1 = Depth == 3 && !Game.I.Data.DefeatedWarden;
             if (firstWardenCh1)
@@ -965,15 +965,15 @@ public partial class Level : Node2D
         _ => "weapon",
     };
 
-    private void GrantEndlessBossReward(string bossId)
+    private void GrantEndlessBossReward(string bossId, Vector2 at)
     {
         var data = Game.I.Data;
         int tier = Mathf.Max(1, (Depth - 21) / 3 + 1);
         int embers = 20 + tier * 10;
         data.Embers += embers;
         data.SkillPoints += 1;
-        DropGem(Position);
-        DropGem(Position);
+        DropGem(at);
+        DropGem(at);
         string slot = EndlessBossRewardSlot(bossId);
         var unique = ItemGenerator.RandomUniqueForSlot(slot, Depth + 2, Rng, data.ClassId);
         if (unique == null)
@@ -989,7 +989,7 @@ public partial class Level : Node2D
             }
             else
             {
-                DropItem(Position + new Vector2(18, 0), unique);
+                DropItem(at + new Vector2(18, 0), unique);
             }
         }
         AudioManager.I?.PlaySfx("levelup", -3f, 0.04f);
@@ -1022,7 +1022,7 @@ public partial class Level : Node2D
             GetTree().CreateTimer(1.2f, true, false, true).Timeout += () =>
             {
                 if (Game.I == null || !IsInstanceValid(Game.I.Level)) return;
-                ui.BeginAutoDialogue("ending_intro_1", "moen", null);
+                ui.BeginAutoDialogue("ending_intro_1", "moen", null, lockClose: true);
             };
         }
         else
