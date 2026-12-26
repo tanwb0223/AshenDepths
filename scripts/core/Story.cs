@@ -746,7 +746,17 @@ public static class Story
         if (Data.Chapter < 6) Data.Chapter = 6;
         // achievement: 灰烬已冷 (达成真结局) — was never fired, so the reward was unreachable
         Achievements.OnFlag("ending");
-        // difficulty: clearing the final boss on the current difficulty unlocks the next one
+        OnFinalBossCleared();
+    }
+
+    /// <summary>
+    /// Final boss cleared on the current difficulty: fires the difficulty_clear achievement hook
+    /// and unlocks the next difficulty tier. Also used when re-clearing depth 15 on a higher
+    /// difficulty (the ending itself already played, but the unlock must still happen).
+    /// </summary>
+    public static void OnFinalBossCleared()
+    {
+        if (Data == null) return;
         string curDiff = string.IsNullOrEmpty(Data.Difficulty) ? "normal" : Data.Difficulty;
         Achievements.OnEvent("difficulty_clear", curDiff);
         Difficulty.MarkCleared();

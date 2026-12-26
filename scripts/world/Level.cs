@@ -1025,6 +1025,14 @@ public partial class Level : Node2D
                 ui.BeginAutoDialogue("ending_intro_1", "moen", null, lockClose: true);
             };
         }
+        else if (Depth == 15)
+        {
+            // Final boss defeated again on a higher difficulty (the ending already played):
+            // the ending dialogue is skipped, but the difficulty clear must still fire so the
+            // next difficulty unlocks and the difficulty achievements can be earned.
+            Story.OnFinalBossCleared();
+            Story.Tick();
+        }
         else
         {
             Story.Tick();

@@ -414,8 +414,9 @@ public class SaveData
         s.HpRegen = 0.5f + M("hpRegen");
         s.MpRegen = (1.0f + M("mpRegen")) * (1f + M("mpRegenPct") / 100f);
         // block: shield base + dex modifier (simplified D2 block formula), cap 75%
+        // uses the effective equipment view so an offhand override (item comparison) is reflected
         float shieldBlock = 0f;
-        if (Equipment.TryGetValue("offhand", out var off) && off != null) shieldBlock = off.Base.Block;
+        if (eqView.TryGetValue("offhand", out var off) && off != null) shieldBlock = off.Base.Block;
         s.BlockChance = shieldBlock > 0f ? Math.Clamp(shieldBlock + (s.Dexterity - 10f) * 0.5f, 5f, 75f) : 0f;
 
         if (weapon != null)

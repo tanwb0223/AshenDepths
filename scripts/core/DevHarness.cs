@@ -2432,6 +2432,44 @@ public partial class DevHarness : Node
         g.EnterFloor(1);
         ui.CloseAllPanels();
 
+        // ---- higher-difficulty final boss clears must fire difficulty_clear even after the ending played ----
+        var diffClearD = SaveData.CreateNew("warrior");
+        diffClearD.Difficulty = "normal";
+        diffClearD.UnlockedDifficulties = new List<string> { "normal" };
+        diffClearD.EndingSeen = true; diffClearD.UnlockedEndless = true; diffClearD.Chapter = 6;
+        diffClearD.Quests["mq5"] = new QuestState { State = "done" };
+        Story.Override = diffClearD;
+        diffClearD.Difficulty = "nightmare";
+        Story.OnFinalBossCleared();
+        Check(diffClearD.UnlockedDifficulties.Contains("hell")
+              && Achievements.IsUnlocked("ach_diff_nightmare"),
+            "clearing depth 15 on nightmare unlocks hell and fires the difficulty achievement");
+        Story.Override = null;
+
+        // ---- block chance comparison honours the offhand override ----
+        var blockD = SaveData.CreateNew("warrior");
+        var woodShield = ItemGenerator.Create("shield_wood", 3, ItemRarity.Normal, new Rng(61));
+        var ironShield = ItemGenerator.Create("shield_iron", 7, ItemRarity.Normal, new Rng(62));
+        blockD.Equipment["offhand"] = woodShield;
+        var blockBase = blockD.ComputeStats();
+        var blockNext = blockD.ComputeStatsWith(ironShield);
+        Check(blockBase.BlockChance > 0f && blockNext.BlockChance > blockBase.BlockChance + 5f,
+            "block chance comparison reflects the offhand override (shield upgrade visible)");
+
+        // ---- prestige confirmation disarms when the character panel is closed ----
+        var presArmD = SaveData.CreateNew("warrior");
+        presArmD.Level = 20; presArmD.Chapter = 6; presArmD.UnlockedEndless = true; presArmD.LifetimeMaxDepth = 20;
+        var savedDataForPresArm = g.Data;
+        g.Data = presArmD;
+        ui.Character.Visible = true;
+        ui.Character.DebugPressPrestige();
+        Check(ui.Character.PrestigeArmed && g.Data.Prestige == 0, "first prestige press only arms the confirmation");
+        ui.Character.Visible = false;
+        ui.Character._Process(0.016); // closed panels process one frame before hiding state
+        Check(!ui.Character.PrestigeArmed, "closing the character panel disarms the prestige confirmation");
+        g.Data = savedDataForPresArm;
+        ui.CloseAllPanels();
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

@@ -27,9 +27,28 @@ public partial class CharacterPanel : Control
 
     public void Bind(Level level) { Level = level; }
 
-    public override void _Process(double delta)
+    /// <summary>Dev/test hook: whether the prestige confirmation is armed.</summary>
+    public bool PrestigeArmed => _prestigeArmed;
+    /// <summary>Dev/test hook: presses the prestige button the same way a click does.</summary>
+    public void DebugPressPrestige()
     {
         if (!Visible) return;
+        var data = Game.I.Data;
+        if (!data.CanPrestige) return;
+        if (!_prestigeArmed) { _prestigeArmed = true; return; }
+        _prestigeArmed = false;
+        Game.I.PrestigeReset();
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!Visible)
+        {
+            // disarm the prestige confirmation when the panel is closed so reopening it
+            // cannot turn a single click into a destructive prestige reset
+            if (_prestigeArmed) _prestigeArmed = false;
+            return;
+        }
         Vector2 m = GetLocalMousePosition();
         int hp = -1;
         for (int i = 0; i < 4; i++)
