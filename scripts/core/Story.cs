@@ -744,6 +744,8 @@ public static class Story
         }
         SetFlag("ending_seen");
         if (Data.Chapter < 6) Data.Chapter = 6;
+        // achievement: 灰烬已冷 (达成真结局) — was never fired, so the reward was unreachable
+        Achievements.OnFlag("ending");
         // difficulty: clearing the final boss on the current difficulty unlocks the next one
         string curDiff = string.IsNullOrEmpty(Data.Difficulty) ? "normal" : Data.Difficulty;
         Achievements.OnEvent("difficulty_clear", curDiff);

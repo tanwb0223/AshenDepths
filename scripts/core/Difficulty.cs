@@ -56,6 +56,9 @@ public static class Difficulty
         if (data == null || !DataRegistry.DifficultyMap.ContainsKey(id)) return false;
         if (!IsUnlocked(id, data)) return false;
         if (data.Difficulty == id) return false;
+        // Boss Rush uses an isolated snapshot and its own arena levels; rebuilding the floor
+        // here would replace the rush arena with a normal level mid-run.
+        if (Game.I != null && Game.I.InBossRush) return false;
         data.Difficulty = id;
         var def = DataRegistry.DifficultyFor(id);
         Game.I?.Notify($"难度已切换：{def.Name}", Color.FromHtml(string.IsNullOrEmpty(def.Color) ? "#ffd84a" : def.Color));

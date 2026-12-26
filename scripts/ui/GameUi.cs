@@ -306,8 +306,23 @@ public partial class GameUi : CanvasLayer
         if (DiffPanel == null) return;
         if (fromPause)
         {
+            if (Game.I != null && Game.I.InBossRush)
+            {
+                Game.I.Notify("试炼塔中无法切换难度", UiKit.Red);
+                AudioManager.I?.PlaySfx("error", -8f);
+                return;
+            }
             string cur = Game.I?.Data?.Difficulty ?? "normal";
-            DiffPanel.Open(cur, (id) => { Difficulty.SwitchTo(id, rebuildFloor: true); }, true);
+            DiffPanel.Open(cur, (id) =>
+            {
+                if (Difficulty.SwitchTo(id, rebuildFloor: true))
+                {
+                    // Rebuilding the floor unpauses the tree; hide the pause overlay too, otherwise
+                    // a pause menu is left covering a running game (modal input block + live enemies).
+                    if (Pause != null) Pause.Visible = false;
+                    GetTree().Paused = false;
+                }
+            }, true);
             return;
         }
         // Main-menu selection applies to the next new game; unlock state comes from the active

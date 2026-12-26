@@ -47,6 +47,16 @@ public partial class DifficultyPanel : Control
     /// <summary>Dev/test hook: exposes the unlock state the panel is currently displaying.</summary>
     public bool DebugIsUnlocked(string id) => IsUnlocked(id);
 
+    /// <summary>Dev/test hook: picks a difficulty the same way a card click does.</summary>
+    public void DebugChoose(string id)
+    {
+        if (!Visible || string.IsNullOrEmpty(id) || !IsUnlocked(id)) return;
+        var cb = _onChosen;
+        _selected = id;
+        Close();
+        cb?.Invoke(id);
+    }
+
     public void Close()
     {
         Visible = false;

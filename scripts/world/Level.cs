@@ -933,10 +933,6 @@ public partial class Level : Node2D
                 }
                 else DropItem(e.Position, charm);
             }
-            // relic choice after defeating a floor boss
-            var relicChoices = Relics.PickChoices(Game.I.Data, 2, Seed * 13 + Depth * 71);
-            if (relicChoices.Count > 0)
-                Game.I.Ui?.OpenRelicChoice(relicChoices, null);
             // D2-style quest reward: bosses grant extra skill points
             Game.I.Data.SkillPoints += 2;
             Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
@@ -950,7 +946,13 @@ public partial class Level : Node2D
                 Game.I.Data.DefeatedWarden = true;
                 Game.I.Save();
             }
-            HandleBossStory(e, firstWardenCh1);
+            // Relic choice must run BEFORE the death dialogue: BeginAutoDialogue calls CloseAllPanels(),
+            // which used to silently close the relic picker and swallow the reward.
+            var relicChoices = Relics.PickChoices(Game.I.Data, 2, Seed * 13 + Depth * 71);
+            if (relicChoices.Count > 0 && Game.I.Ui != null)
+                Game.I.Ui.OpenRelicChoice(relicChoices, () => HandleBossStory(e, firstWardenCh1));
+            else
+                HandleBossStory(e, firstWardenCh1);
         }
     }
 

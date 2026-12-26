@@ -971,6 +971,11 @@ public partial class DevHarness : Node
         Story.StartEnding();
         Check(Story.IsQuestDone("mq5") && bossD.Chapter == 6 && bossD.EndingSeen && bossD.UnlockedEndless && bossD.DefeatedWarden || bossD.Chapter == 6 && bossD.EndingSeen && bossD.UnlockedEndless,
             "ending sets chapter 6 / ending seen / endless unlocked");
+        // the true-ending achievement (灰烬已冷) must actually unlock when the ending is reached
+        Check(bossD.Achievements.Contains("ach_ending"), "true ending unlocks the 灰烬已冷 achievement");
+        var endingGold = bossD.Gold;
+        Story.StartEnding();
+        Check(bossD.Gold == endingGold, "ending achievement reward is granted only once");
         Story.Override = null;
 
         // side quests: kill any 25 -> sq_pip_1 ready; craft 3 -> sq_greta_1; shop_buy 3 -> sq_pip_4; equip 3 rare -> sq_pip_3
@@ -2150,6 +2155,56 @@ public partial class DevHarness : Node
               && Level.EndlessBossRewardSlot("void_herald") == "ring1"
               && ItemGenerator.RandomUniqueForSlot("weapon", 25, new Rng(7), "warrior") != null,
             "endless boss guaranteed unique reward slots");
+
+        // ---- boss relic choice must survive the boss death dialogue ----
+        // OnEnemyKilled opens the relic picker, then HandleBossStory used to call BeginAutoDialogue ->
+        // CloseAllPanels and silently swallow the reward. The picker must stay open until picked,
+        // and the death dialogue must only start after the pick.
+        g.Data.Relics.Clear();
+        g.EnterFloor(3);
+        var bossLv = g.Level;
+        Check(bossLv != null && bossLv.Boss != null, "depth 3 floor spawns a boss");
+        if (bossLv != null && bossLv.Boss != null)
+        {
+            bossLv.Boss.TakeDamage(99999999f, DamageType.Physical, bossLv.Player, false, false);
+            bool pickerOpen = ui.RelicChoice != null && ui.RelicChoice.Visible && ui.RelicChoice.ChoiceCount > 0;
+            bool dialogueNotYet = !ui.Dialogue.Visible;
+            Check(pickerOpen && dialogueNotYet, "boss kill opens relic picker and waits before the death dialogue");
+            if (pickerOpen)
+            {
+                ui.RelicChoice.DebugChoose(0);
+                Check(Relics.HeldCount(g.Data) == 1, "picking the boss relic grants it");
+                Check(ui.Dialogue.Visible, "boss death dialogue starts after the relic pick");
+                ui.Dialogue.Close();
+            }
+            ui.CloseAllPanels();
+        }
+        g.Data.Relics.Clear();
+
+        // ---- pause menu difficulty switch must not leave a stale pause overlay ----
+        // Rebuilding the floor unpauses the tree; the pause menu must be hidden as well.
+        g.Data.Difficulty = "normal";
+        g.Data.UnlockedDifficulties = new List<string> { "normal", "nightmare" };
+        g.EnterFloor(2);
+        ui.OpenPause();
+        Check(ui.Pause.Visible && g.GetTree().Paused, "pause menu pauses the tree");
+        ui.OpenDifficulty(true);
+        Check(ui.DiffPanel.Visible, "difficulty panel opens from the pause menu");
+        ui.DiffPanel.DebugChoose("nightmare");
+        Check(g.Data.Difficulty == "nightmare" && !ui.Pause.Visible && !ui.DiffPanel.Visible && !g.GetTree().Paused,
+            "switching difficulty from pause hides the pause menu and resumes the game");
+        Check(g.Level != null && IsInstanceValid(g.Level) && g.Level.Depth == 2,
+            "difficulty switch rebuilds the current floor");
+        g.Data.Difficulty = "normal";
+        g.Data.UnlockedDifficulties = new List<string> { "normal" };
+        // switching difficulty is refused during Boss Rush (would replace the arena with a normal floor)
+        g.StartBossRush();
+        bool rushSwitch = Difficulty.SwitchTo("nightmare", rebuildFloor: true);
+        Check(!rushSwitch && g.InBossRush && g.Level != null && g.Level.BossRushMode, "difficulty switch is refused during Boss Rush");
+        g.EndBossRush();
+        ui.CloseAllPanels();
+        g.EnterFloor(1);
+        g.Data.Difficulty = "normal";
 
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
