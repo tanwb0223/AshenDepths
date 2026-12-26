@@ -357,10 +357,17 @@ public partial class Enemy : Node2D
         UpdateVisual(dt);
     }
 
-    /// <summary>Damage over time & chill. Returns true if the enemy died.</summary>
+    /// <summary>Damage over time &amp; chill. Returns true if the enemy died.</summary>
     private bool UpdateStatus(float dt)
     {
         if (_chillTime > 0f) _chillTime -= dt;
+        // slow / weaken timers must tick down too, otherwise a single ApplySlow/ApplyWeaken lasts forever
+        if (_slowTime > 0f) _slowTime = Mathf.Max(0f, _slowTime - dt);
+        if (_weakenTime > 0f)
+        {
+            _weakenTime = Mathf.Max(0f, _weakenTime - dt);
+            if (_weakenTime <= 0f) _weakenPct = 0f;
+        }
         if (_burnTime > 0f)
         {
             _burnTime -= dt;
@@ -896,7 +903,11 @@ public partial class Enemy : Node2D
     public float ChillTimeLeft => _chillTime;
     public float PoisonTimeLeft => _poisonTime;
     public float WeakenedTimeLeft => _weakenTime;
-    public void StunTimeLeftResetForTest() { _stunTime = 0f; _chillTime = 0f; _burnTime = 0f; _burnDps = 0f; _poisonTime = 0f; _poisonDps = 0f; _weakenTime = 0f; }
+    public float SlowTimeLeft => _slowTime;
+    public float SpeedForTest => CurSpeed;
+    public float WeakenedForTest(float amount) => Weakened(amount);
+    public void AdvanceStatusForTest(float dt) { UpdateStatus(dt); }
+    public void StunTimeLeftResetForTest() { _stunTime = 0f; _chillTime = 0f; _burnTime = 0f; _burnDps = 0f; _poisonTime = 0f; _poisonDps = 0f; _weakenTime = 0f; _weakenPct = 0f; _slowTime = 0f; }
 
     public float TakeDamage(float amount, DamageType type, Player source, bool crit, bool isSkill, float penetration = 0f, float crushingChance = 0f)
     {

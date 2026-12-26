@@ -266,7 +266,12 @@ public static class HeroSprite
     {
         if (data == null) return "none";
         string Slot(string s) => data.Equipment.TryGetValue(s, out var it) && it != null ? it.BaseId + ":" + it.Rarity : "-";
-        return (data.ClassId ?? "warrior") + "|app=" + (data.Appearance ?? "") + "|" + Slot("weapon") + "|" + Slot("offhand") + "|" + Slot("armor") + "|" + Slot("helm") + "|" + Slot("boots") + "|" + Slot("gloves") + "|" + Slot("belt");
+        // Every equipped slot participates in the rarity accent (rings / amulet / charm included),
+        // so they must be part of the cache key or the generated sprite would go stale.
+        var sb = new System.Text.StringBuilder();
+        sb.Append(data.ClassId ?? "warrior").Append("|app=").Append(data.Appearance ?? "");
+        foreach (var slot in SaveData.EquipSlots) sb.Append('|').Append(Slot(slot));
+        return sb.ToString();
     }
 
     private static ImageTexture Build(SaveData data)

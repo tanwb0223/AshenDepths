@@ -346,12 +346,15 @@ public static class Crafting
         if (rw != null)
         {
             message += $" 触发符文之语「{rw.Name}」！";
-            Story.OnRunewordCrafted(rw.Id);
+            // record the runeword in the collection BEFORE firing the achievement event:
+            // runeword_all counts SeenRunewords, so the last distinct runeword used to see a stale count
+            // and the "all runewords" achievement could never unlock.
             if (data != null)
             {
                 data.SeenRunewords ??= new List<string>();
                 if (!data.SeenRunewords.Contains(rw.Id)) data.SeenRunewords.Add(rw.Id);
             }
+            Story.OnRunewordCrafted(rw.Id);
         }
         else if (!string.IsNullOrEmpty(oldRw))
         {

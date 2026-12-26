@@ -33,6 +33,7 @@ public partial class Projectile : Node2D
     private float _cellW, _cellH;
     private float _trailTimer;
     private readonly HashSet<Enemy> _hitEnemies = new();
+    private bool _hitPlayer;
 
     public override void _Ready()
     {
@@ -166,6 +167,7 @@ public partial class Projectile : Node2D
                     QueueFree();
                     return;
                 }
+                _hitPlayer = true;
                 Impact(null);
                 return;
             }
@@ -225,8 +227,10 @@ public partial class Projectile : Node2D
         }
         else
         {
+            // Only a projectile that actually reached the player may hurt them: a wall/terrain
+            // impact also calls Impact(null), which used to damage the player from across the floor.
             var p = Level.Player;
-            if (p != null && IsInstanceValid(p) && !p.Dead && !p.TryBlock())
+            if (_hitPlayer && p != null && IsInstanceValid(p) && !p.Dead && !p.TryBlock())
             {
                 p.TakeDamage(Damage, Type, Level.Depth);
                 Color hitTint = Combat.TypeColor(Type).Lerp(Colors.White, 0.45f);

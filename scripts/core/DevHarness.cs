@@ -695,6 +695,15 @@ public partial class DevHarness : Node
         var sprEmber = HeroSprite.Get(appD);
         Check(System.Convert.ToBase64String(sprDefault.GetImage().GetData()) != System.Convert.ToBase64String(sprEmber.GetImage().GetData()),
             "appearance theme changes generated hero sprite");
+        // ring / amulet / charm rarity affects the sprite accent, so it must be in the cache key
+        var appRingA = SaveData.CreateNew("warrior");
+        appRingA.Equipment["ring1"] = ItemGenerator.Create("ring_bronze", 5, ItemRarity.Normal, new Rng(11));
+        var appRingB = SaveData.CreateNew("warrior");
+        appRingB.Equipment["ring1"] = ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], new Rng(11));
+        var sprRingA = HeroSprite.Get(appRingA);
+        var sprRingB = HeroSprite.Get(appRingB);
+        Check(System.Convert.ToBase64String(sprRingA.GetImage().GetData()) != System.Convert.ToBase64String(sprRingB.GetImage().GetData()),
+            "ring rarity change rebuilds the hero sprite (cache key includes all equip slots)");
         var appBad = SaveData.CreateNew("warrior");
         appBad.Appearance = "hacked"; appBad.UnlockedAppearances = new List<string> { "ember", "bad_app", "ember" };
         sanitize?.Invoke(null, new object[] { appBad });
@@ -1596,8 +1605,36 @@ public partial class DevHarness : Node
             rx.TakeDamage(12f, DamageType.Cold, p2, false, true);
             Check(rx.StunTimeLeft > 1.9f, "freezing arrow passive extends freeze duration");
             g.Data.Skills.Remove("h_freezing_arrow");
+
+            // slow / weaken timers must actually expire (used to stay applied forever)
+            rx.StunTimeLeftResetForTest();
+            rx.Hp = 5000f;
+            rx.ApplySlow(2f);
+            float slowSpeed = rx.SpeedForTest;
+            rx.AdvanceStatusForTest(2.1f);
+            Check(rx.SlowTimeLeft <= 0f && rx.SpeedForTest > slowSpeed + 1f,
+                "enemy slow expires after its duration");
+            rx.ApplyWeaken(2f, 40f);
+            float weakDmg = rx.WeakenedForTest(100f);
+            rx.AdvanceStatusForTest(2.1f);
+            Check(rx.WeakenedTimeLeft <= 0f && rx.WeakenedForTest(100f) > weakDmg + 1f,
+                "enemy weaken expires after its duration");
+
             lv2.Enemies.Remove(rx);
             rx.QueueFree();
+
+            // an enemy projectile stopped by terrain must not hurt the player across the floor
+            Vector2 wallPos = Vector2.Zero;
+            bool wallFound = false;
+            for (int wy = 0; wy < lv2.Map.H && !wallFound; wy++)
+                for (int wx = 0; wx < lv2.Map.W && !wallFound; wx++)
+                    if (lv2.Map.Tiles[wx, wy] == 2) { wallPos = lv2.Map.CellCenter(new Vector2I(wx, wy)); wallFound = true; }
+            float hpBeforeWallShot = p2.Hp;
+            var wallShot = lv2.SpawnProjectile(wallPos, Vector2.Zero, false, 999f, DamageType.Fire, false, 0f, 5f, "fx/fireball.png", 2, 2, 10f, 2f);
+            wallShot._Process(0.016f);
+            Check(wallFound && Mathf.Abs(p2.Hp - hpBeforeWallShot) < 0.01f,
+                "enemy projectile blocked by terrain does not damage the player");
+            if (IsInstanceValid(wallShot)) wallShot.QueueFree();
 
             // trial shrine: spawns guards, clears and grants reward
             int embersBeforeTrial = g.Data.Embers;
@@ -1926,6 +1963,20 @@ public partial class DevHarness : Node
         Check(rwTest.Inventory[0].RunewordId == "rw_steel" && DataRegistry.MatchRuneword(rwTest.Inventory[0])?.Id == "rw_steel"
               && rwMsg.Contains("钢铁") && rwTest.SeenRunewords.Contains("rw_steel") && Achievements.IsUnlocked("ach_runeword_1"),
             "socketing runes in order activates runeword + achievement");
+        // the "all runewords" achievement counts SeenRunewords: the last distinct runeword must be
+        // recorded before the event fires, otherwise 14/14 can never be reached
+        var rwAllD = SaveData.CreateNew("warrior");
+        Story.Override = rwAllD;
+        rwAllD.SeenRunewords.Clear(); rwAllD.Achievements.Clear(); rwAllD.AchievementProgress.Clear();
+        for (int ri = 0; ri < DataRegistry.Runewords.Count; ri++)
+        {
+            var def = DataRegistry.Runewords[ri];
+            if (!rwAllD.SeenRunewords.Contains(def.Id)) rwAllD.SeenRunewords.Add(def.Id);
+            Story.OnRunewordCrafted(def.Id);
+        }
+        Check(Achievements.IsUnlocked("ach_runeword_all"), "crafting all 14 runewords completes the 符文之语全典 achievement");
+        Story.Override = null;
+        Story.Override = null;
         var rwAfter = rwTest.ComputeStatsWith(rwTest.Inventory[0]);
         Check(Mathf.Abs((rwAfter.DamagePct - rwBefore.DamagePct) - (10f + 0f)) < 0.6f || rwAfter.DamagePct > rwBefore.DamagePct + 8f,
             "runeword mods applied to item stats");
@@ -2289,6 +2340,27 @@ public partial class DevHarness : Node
         g.EnterFloor(1);
         g.Data.Difficulty = "normal";
         ui.CloseAllPanels();
+
+        // ---- real socketing path: the last distinct runeword must be recorded before the event fires ----
+        // (Crafting reads Game.I.Data; drive the live save with no Story.Override)
+        Story.Override = null;
+        var liveRw = g.Data;
+        liveRw.SeenRunewords.Clear(); liveRw.Achievements.Clear(); liveRw.AchievementProgress.Clear();
+        liveRw.Inventory.Clear(); liveRw.Gold = 99999; liveRw.Embers = 9999; liveRw.Gems.Clear();
+        foreach (var def in DataRegistry.Runewords)
+        {
+            foreach (var r in def.Runes) liveRw.Gems[r] = (liveRw.Gems.TryGetValue(r, out int c) ? c : 0) + 1;
+            string baseId = def.Slots.Contains("weapon") ? "sword_long"
+                : def.Slots.Contains("armor") ? "armor_chain"
+                : def.Slots.Contains("helm") ? "helm_iron" : "shield_iron";
+            liveRw.Inventory.Clear();
+            liveRw.Inventory.Add(ItemGenerator.Create(baseId, 8, ItemRarity.Rare, new Rng(31 + def.Runes.Count)));
+            for (int sIdx = 0; sIdx < def.Runes.Count; sIdx++) Crafting.AddSocket(0, out _);
+            foreach (var r in def.Runes) Crafting.SocketGem(0, r, out _);
+        }
+        Check(liveRw.SeenRunewords.Count == DataRegistry.Runewords.Count && Achievements.IsUnlocked("ach_runeword_all"),
+            "socketing every runeword through Crafting unlocks the all-runewords achievement");
+        liveRw.Inventory.Clear();
 
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
