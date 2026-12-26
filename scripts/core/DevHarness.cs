@@ -1072,6 +1072,46 @@ public partial class DevHarness : Node
         var shop = DataRegistry.StoryData.Shops["pip"];
         Check(shop != null && shop.Items.Count == 4 && shop.Items[0].Price == 30 && shop.Items[1].Price == 120 && shop.Items[2].Price == 90 && shop.Items[3].Price == 220,
             "pip shop data: 4 items with expected prices");
+        // shop refresh must actually re-roll the random gear offers and cost gold
+        gs.Gold = 500;
+        ui.OpenShop("pip");
+        var shopPanel = ui.Shop;
+        string OfferSig(int row) { var o = shopPanel.DebugOffer(row); return o == null ? "null" : o.DisplayName + "|" + o.BaseId + "|" + o.Mods.Count; }
+        string offerBefore = OfferSig(2) + ";" + OfferSig(3);
+        int goldBeforeRefresh = gs.Gold;
+        shopPanel.DebugRefresh();
+        Check(gs.Gold == goldBeforeRefresh - 25 && shopPanel.RefreshCount == 1, "shop refresh charges gold");
+        bool shopChanged = false;
+        for (int k = 0; k < 4 && !shopChanged; k++)
+        {
+            if (OfferSig(2) + ";" + OfferSig(3) != offerBefore) shopChanged = true;
+            else shopPanel.DebugRefresh();
+        }
+        Check(shopChanged, "shop refresh re-rolls the random gear offers");
+        // buying a random-gear row delivers the displayed offer and restocks that row
+        int invBeforeShop = gs.Inventory.Count;
+        var offerBuy = shopPanel.DebugOffer(2);
+        shopPanel.DebugBuy(2);
+        Check(gs.Inventory.Count == invBeforeShop + 1 && gs.Inventory[gs.Inventory.Count - 1] == offerBuy
+              && shopPanel.DebugOffer(2) != offerBuy, "shop buy delivers the displayed offer and restocks the row");
+        ui.CloseShop();
+        // elite drop rarity bonus must actually match the real drop rule (DropStats.RarityWeights)
+        var eliteCheckSave = SaveData.CreateNew("warrior");
+        Story.Override = eliteCheckSave;
+        var ew = DropStats.RarityWeights(0f, false, false);
+        var ewe = DropStats.RarityWeights(0f, false, true);
+        Check(Mathf.Abs(ewe.rare - ew.rare * 1.25f) < 0.01f && Mathf.Abs(ewe.normal - ew.normal) < 0.01f,
+            "elite rarity weight +25% rare matches the drop formula");
+        int eliteRare = 0, normalRare = 0;
+        var erng = new Rng(4242);
+        for (int i = 0; i < 4000; i++)
+        {
+            if (ItemGenerator.RandomDrop(10, erng, 0f, false, "warrior", true).RarityEnum >= ItemRarity.Rare) eliteRare++;
+            if (ItemGenerator.RandomDrop(10, erng, 0f, false, "warrior", false).RarityEnum >= ItemRarity.Rare) normalRare++;
+        }
+        Check(eliteRare > normalRare * 1.15f, "elite drops roll rare+ more often than normal monsters (real RandomDrop path)");
+        Story.Override = null;
+
         // restore live state for the remaining regression checks
         gs.Depth = 1; gs.Chapter = 1; gs.ClassId = "warrior";
         gs.Quests.Clear(); gs.StoryFlags.Clear();
@@ -1298,6 +1338,49 @@ public partial class DevHarness : Node
         cd.Inventory.Add(ItemGenerator.Create("sword_short", 6, ItemRarity.Rare, crng));
         int fi = cd.Inventory.Count - 1;
         Check(Crafting.Apply(CraftAction.ForgeUnique, fi, crng, out _) && cd.Inventory[fi].RarityEnum == ItemRarity.Unique, "craft: forge unique from base");
+        // crafting must never destroy socketed gems/runes: sockets & runes carry over (clamped to the new cap)
+        cd.Inventory.Clear();
+        cd.Gems.Clear();
+        var sockItem = ItemGenerator.Create("sword_short", 6, ItemRarity.Magic, crng);
+        sockItem.SocketCount = 2;
+        sockItem.Socketed.Add("ruby");
+        sockItem.Socketed.Add("sapphire");
+        cd.Inventory.Add(sockItem);
+        bool rerollSockOk = Crafting.Apply(CraftAction.Reroll, 0, crng, out _)
+              && cd.Inventory[0].Socketed.Count == 2 && cd.Inventory[0].Socketed[0] == "ruby" && cd.Inventory[0].Socketed[1] == "sapphire"
+              && cd.Inventory[0].SocketCount >= 2;
+        Check(rerollSockOk, "craft: reroll keeps socketed gems");
+        bool upgradeSockOk = Crafting.Apply(CraftAction.Upgrade, 0, crng, out _)
+              && cd.Inventory[0].RarityEnum == ItemRarity.Rare && cd.Inventory[0].Socketed.Count == 2;
+        Check(upgradeSockOk, "craft: rarity upgrade keeps socketed gems");
+        // runeword items keep their runeword through reroll (socketed runes + order preserved)
+        cd.Inventory.Clear();
+        cd.Gems.Clear();
+        var rwSock = ItemGenerator.Create("sword_long", 8, ItemRarity.Rare, crng);
+        rwSock.SocketCount = 3;
+        rwSock.Socketed.Add("rune_el"); rwSock.Socketed.Add("rune_sol"); rwSock.Socketed.Add("rune_tir");
+        rwSock.RunewordId = "rw_oath";
+        cd.Inventory.Add(rwSock);
+        bool rwKeep = Crafting.Apply(CraftAction.Reroll, 0, crng, out _) && cd.Inventory[0].RunewordId == "rw_oath" && cd.Inventory[0].Socketed.Count == 3;
+        Check(rwKeep, "craft: reroll keeps socketed runeword");
+        // gems that no longer fit the lower rarity socket cap are returned to the stash, never lost
+        cd.Inventory.Clear();
+        cd.Gems.Clear();
+        var overSock = ItemGenerator.Create("armor_leather", 6, ItemRarity.Rare, crng);
+        overSock.SocketCount = 3;
+        overSock.Socketed.Add("ruby"); overSock.Socketed.Add("sapphire"); overSock.Socketed.Add("topaz");
+        cd.Inventory.Add(overSock);
+        // unique cap is 2 sockets -> 3rd gem must be refunded to the stash
+        bool overOk = Crafting.Apply(CraftAction.ForgeUnique, 0, crng, out _)
+              && cd.Inventory[0].RarityEnum == ItemRarity.Unique
+              && cd.Inventory[0].Socketed.Count == 2 && cd.Gems.TryGetValue("topaz", out int refunded) && refunded == 1;
+        Check(overOk, "craft: overflow gems returned to stash on socket cap shrink");
+        // unique items can no longer be rerolled (it used to strip their unique mods)
+        cd.Inventory.Clear();
+        cd.Inventory.Add(ItemGenerator.MakeUnique(DataRegistry.UniqueMap["ember_ring"], crng));
+        Check(Crafting.CannotApply(CraftAction.Reroll, cd.Inventory[0], cd) != null
+              && !Crafting.Apply(CraftAction.Reroll, 0, crng, out _) && cd.Inventory[0].RarityEnum == ItemRarity.Unique,
+            "craft: unique items cannot be rerolled");
         // forge enhancement (+1..+5): stats, suffix, cost, cap, sanitize
         int prevGoldEnh = cd.Gold, prevEmbersEnh = cd.Embers;
         cd.Gold = 10000; cd.Embers = 1000;

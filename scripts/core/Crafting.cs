@@ -72,6 +72,7 @@ public static class Crafting
                 if (item.RarityEnum == ItemRarity.Rare) return "稀有装备已达最高稀有度";
                 break;
             case CraftAction.Reroll:
+                if (item.RarityEnum == ItemRarity.Unique) return "独特装备无法重铸";
                 if (item.RarityEnum < ItemRarity.Magic) return "需要魔法或稀有装备";
                 break;
             case CraftAction.ForgeUnique:
@@ -113,11 +114,13 @@ public static class Crafting
                 ItemRarity target = item.RarityEnum == ItemRarity.Normal ? ItemRarity.Magic : ItemRarity.Rare;
                 var upgraded = ItemGenerator.Create(item.BaseId, item.Ilvl, target, rng);
                 upgraded.Upgrade = item.Upgrade;
+                var overUp = PreserveSockets(item, upgraded);
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = upgraded;
                 Codex.OnItemObtained(upgraded);
                 message = $"稀有度提升：{upgraded.DisplayName}（{ItemGenerator.RarityName(target)}）";
+                message += ReturnOverflowGems(data, overUp);
                 Story.OnCraft("upgrade");
                 return true;
             }
@@ -126,11 +129,13 @@ public static class Crafting
                 var (gold, embers) = Cost(action, item);
                 var rerolled = ItemGenerator.Create(item.BaseId, item.Ilvl, item.RarityEnum, rng);
                 rerolled.Upgrade = item.Upgrade;
+                var overReroll = PreserveSockets(item, rerolled);
                 data.Gold -= gold;
                 data.Embers -= embers;
                 data.Inventory[invIndex] = rerolled;
                 Codex.OnItemObtained(rerolled);
                 message = $"重铸词缀：{rerolled.DisplayName}";
+                message += ReturnOverflowGems(data, overReroll);
                 Story.OnCraft("reroll");
                 return true;
             }
@@ -142,9 +147,11 @@ public static class Crafting
                 data.Gold -= gold;
                 data.Embers -= embers;
                 unique.Upgrade = item.Upgrade;
+                var overForge = PreserveSockets(item, unique);
                 data.Inventory[invIndex] = unique;
                 Codex.OnItemObtained(unique);
                 message = $"熔铸成功：{unique.DisplayName}！";
+                message += ReturnOverflowGems(data, overForge);
                 Story.OnCraft("forge");
                 return true;
             }
@@ -164,6 +171,39 @@ public static class Crafting
     }
 
     // ------------------------------------------------------------------ sockets / gems
+
+    /// <summary>
+    /// Carries sockets &amp; socketed gems/runes over to a re-created item (clamped to the new rarity's
+    /// socket cap) and re-evaluates the runeword. Gems that no longer fit are returned for the stash.
+    /// </summary>
+    private static List<string> PreserveSockets(ItemInstance from, ItemInstance to)
+    {
+        var overflow = new List<string>();
+        if (from == null || to == null) return overflow;
+        int max = SocketMaxFor(to.RarityEnum);
+        var kept = new List<string>();
+        if (from.Socketed != null)
+            foreach (var gid in from.Socketed)
+            {
+                if (string.IsNullOrEmpty(gid) || !DataRegistry.GemMap.ContainsKey(gid)) continue;
+                if (kept.Count < max) kept.Add(gid);
+                else overflow.Add(gid);
+            }
+        to.Socketed = kept;
+        to.SocketCount = Math.Clamp(Math.Max(from.SocketCount, kept.Count), 0, max);
+        var rw = DataRegistry.MatchRuneword(to);
+        to.RunewordId = rw != null ? rw.Id : null;
+        return overflow;
+    }
+
+    private static string ReturnOverflowGems(SaveData data, List<string> overflow)
+    {
+        if (data == null || overflow == null || overflow.Count == 0) return "";
+        data.Gems ??= new Dictionary<string, int>();
+        foreach (var gid in overflow)
+            data.Gems[gid] = (data.Gems.TryGetValue(gid, out int c) ? c : 0) + 1;
+        return $"（{overflow.Count} 颗宝石已退回库存）";
+    }
 
     public static int SocketMaxFor(ItemRarity rarity)
     {

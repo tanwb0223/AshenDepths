@@ -19,3 +19,4 @@ tools/shots/
 # OS
 Thumbs.db
 .DS_Store
+.workbuddy/

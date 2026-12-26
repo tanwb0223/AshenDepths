@@ -14,6 +14,13 @@ public partial class NpcShopPanel : Control
     private string _shopId = "";
     private int _hoverRow = -1;
     private bool _hoverRefresh;
+    private Rng _rng = new Rng(1);
+    private ItemInstance[] _offers = System.Array.Empty<ItemInstance>();
+    private int _refreshCount;
+
+    /// <summary>Item currently offered by a shop row (null for non-item rows).</summary>
+    public ItemInstance DebugOffer(int i) => i >= 0 && i < _offers.Length ? _offers[i] : null;
+    public int RefreshCount => _refreshCount;
 
     public void Build()
     {
@@ -33,7 +40,34 @@ public partial class NpcShopPanel : Control
         if (_shop == null) _shop = DataRegistry.StoryData.Shops != null && DataRegistry.StoryData.Shops.ContainsKey("pip") ? DataRegistry.StoryData.Shops["pip"] : null;
         _hoverRow = -1;
         _hoverRefresh = false;
+        _refreshCount = 0;
+        _rng = new Rng((int)(GD.Randi() & 0x7fffffff));
+        RollOffers();
         QueueRedraw();
+    }
+
+    private static bool IsItemRow(ShopItemDef it) => it != null && (string.IsNullOrEmpty(it.Kind) || it.Kind == "item");
+
+    /// <summary>Rolls the concrete item behind every random-gear shop row (shown to the player, re-rolled by refresh).</summary>
+    private void RollOffers()
+    {
+        int n = _shop?.Items?.Count ?? 0;
+        if (_offers.Length != n) _offers = new ItemInstance[n];
+        var data = Game.I?.Data;
+        int depth = Mathf.Max(1, data?.Depth ?? 1);
+        for (int i = 0; i < n; i++)
+        {
+            var it = _shop.Items[i];
+            if (!IsItemRow(it)) { _offers[i] = null; continue; }
+            _offers[i] = RollOffer(it, depth);
+        }
+    }
+
+    private ItemInstance RollOffer(ShopItemDef it, int depth)
+    {
+        int ilvl = Mathf.Max(1, depth + it.DepthOffset);
+        var rarity = it.Rarity == "rare" ? ItemRarity.Rare : it.Rarity == "magic" ? ItemRarity.Magic : ItemRarity.Magic;
+        return ItemGenerator.Create(ItemGenerator.RandomBase(ilvl, _rng), ilvl, rarity, _rng);
     }
 
     private Rect2 RowRect(int i) => new(RowArea.Position.X, RowArea.Position.Y + i * RowH, RowArea.Size.X, RowH - 4);
@@ -69,7 +103,11 @@ public partial class NpcShopPanel : Control
             DrawRect(new Rect2(r.Position.X, r.Position.Y, r.Size.X, 1), hov ? new Color(0.55f, 0.45f, 0.25f, 0.9f) : new Color(0.22f, 0.2f, 0.32f, 0.8f));
             DrawRect(new Rect2(r.Position.X, r.Position.Y + r.Size.Y - 1, r.Size.X, 1), new Color(0.1f, 0.09f, 0.15f, 0.9f));
             UiKit.DrawText(this, it.Name, r.Position.X + 8, r.Position.Y + 3, hov ? Colors.White : UiKit.Gold, 12);
-            UiKit.DrawText(this, it.Desc ?? "", r.Position.X + 8, r.Position.Y + 17, UiKit.Muted, 12);
+            var offer = i < _offers.Length ? _offers[i] : null;
+            if (offer != null)
+                UiKit.DrawText(this, Hud.FitText($"获得：{offer.BaseName}（{ItemGenerator.RarityName(offer.RarityEnum)}）", 12, 214), r.Position.X + 8, r.Position.Y + 17, offer.RarityColor, 12);
+            else
+                UiKit.DrawText(this, it.Desc ?? "", r.Position.X + 8, r.Position.Y + 17, UiKit.Muted, 12);
             Color pc = data.Gold >= it.Price ? UiKit.Gold : UiKit.Red;
             UiKit.DrawText(this, $"{it.Price} 金", r.Position.X + r.Size.X - 8, r.Position.Y + 3, pc, 12, false, 2);
             UiKit.DrawText(this, "点击购买", r.Position.X + r.Size.X - 8, r.Position.Y + 17, hov ? new Color("#e8e0cc") : new Color(0.45f, 0.42f, 0.52f), 12, false, 2);
@@ -112,16 +150,22 @@ public partial class NpcShopPanel : Control
             default:
             {
                 if (data.Inventory.Count >= SaveData.InventorySize) { Game.I.Notify("背包已满", UiKit.Red); AudioManager.I?.PlaySfx("error", -8f); return; }
-                int ilvl = Mathf.Max(1, data.Depth + it.DepthOffset);
-                var rarity = it.Rarity == "rare" ? ItemRarity.Rare : it.Rarity == "magic" ? ItemRarity.Magic : ItemRarity.Magic;
-                var rng = new Rng((int)(GD.Randi() & 0x7fffffff));
-                var item = ItemGenerator.Create(ItemGenerator.RandomBase(ilvl, rng), ilvl, rarity, rng);
+                int idx = _shop.Items.IndexOf(it);
+                ItemInstance item = idx >= 0 && idx < _offers.Length ? _offers[idx] : null;
+                if (item == null)
+                {
+                    int ilvl = Mathf.Max(1, data.Depth + it.DepthOffset);
+                    var rarity = it.Rarity == "rare" ? ItemRarity.Rare : it.Rarity == "magic" ? ItemRarity.Magic : ItemRarity.Magic;
+                    item = ItemGenerator.Create(ItemGenerator.RandomBase(ilvl, _rng), ilvl, rarity, _rng);
+                }
                 data.Gold -= it.Price;
                 data.Inventory.Add(item);
                 Codex.OnItemObtained(item);
                 DropStats.OnItemObtained(item, "shop");
                 Game.I.Notify($"购买：{item.DisplayName}（-{it.Price} 金）", item.RarityColor);
                 AudioManager.I?.PlaySfx("pickup", -7f, 0.05f);
+                // the bought row restocks with a fresh item so the shelf is never sold out
+                if (idx >= 0 && idx < _offers.Length && IsItemRow(it)) _offers[idx] = RollOffer(it, Mathf.Max(1, data.Depth));
                 break;
             }
         }
@@ -140,9 +184,21 @@ public partial class NpcShopPanel : Control
             return;
         }
         data.Gold -= cost;
+        _refreshCount++;
+        RollOffers();
         Game.I.Notify($"刷新了货摊（-{cost} 金）", UiKit.Muted);
         AudioManager.I?.PlaySfx("ui_click", -8f, 0.03f);
         QueueRedraw();
+    }
+
+    /// <summary>Dev/test hook: triggers the refresh button logic (same path as a click).</summary>
+    public void DebugRefresh() => Refresh();
+
+    /// <summary>Dev/test hook: buys the row at index i (same path as a click).</summary>
+    public void DebugBuy(int i)
+    {
+        if (_shop?.Items == null || i < 0 || i >= _shop.Items.Count) return;
+        Buy(_shop.Items[i]);
     }
 
     public override void _GuiInput(InputEvent @event)

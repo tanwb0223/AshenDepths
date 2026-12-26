@@ -46,7 +46,7 @@ public partial class AltarPanel : Control
         UiKit.DrawText(this, $"持有金币：{data.Gold}", 184, 86, UiKit.Gold, 12);
 
         string[] titles = { "恢复生命与法力", "补充生命药水", "祈求一件魔法装备" };
-        string[] descs = { "让祭坛的余火治愈你的伤口", "获得 1 瓶生命药水（上限 9）", "随机获得一件魔法或稀有装备" };
+        string[] descs = { "让祭坛的余火治愈你的伤口", $"获得 1 瓶生命药水（上限 {SaveData.MaxPotions}）", "随机获得一件魔法或稀有装备" };
         int[] costs = { CostHeal, CostPotion, CostItem };
         string[] costTexts = { $"{CostHeal} 金币", $"{CostPotion} 金币", $"{CostItem} 金币" };
 

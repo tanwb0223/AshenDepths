@@ -876,7 +876,7 @@ public partial class Level : Node2D
         for (int i = 0; i < rolls; i++)
         {
             if (!boss && !Rng.Chance(chance)) continue;
-            var item = ItemGenerator.RandomDrop(ilvl + (boss ? 2 : 0), Rng, magicFind, boss, classId);
+            var item = ItemGenerator.RandomDrop(ilvl + (boss ? 2 : 0), Rng, magicFind, boss, classId, elite);
             DropItem(pos, item);
         }
         // gems / runes for socketing (D2-style material drops)

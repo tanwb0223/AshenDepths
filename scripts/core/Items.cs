@@ -345,7 +345,7 @@ public static class ItemGenerator
     }
 
     /// <summary>Rolls a random item drop for a given item level.</summary>
-    public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false, string classId = null)
+    public static ItemInstance RandomDrop(int ilvl, Rng rng, float magicFind, bool bossBonus = false, string classId = null, bool elite = false)
     {
         var diff = Difficulty.Current;
         float mf = 1f + (magicFind + (diff?.MagicFindBonus ?? 0f)) / 100f;
@@ -353,6 +353,7 @@ public static class ItemGenerator
         float wMagic = 44f * mf * (diff?.DropChance ?? 1f);
         float wRare = 12f * mf * (bossBonus ? 2.0f : 1f) * (diff?.RareBonus ?? 1f);
         float wUnique = 1.6f * mf * (bossBonus ? 2.5f : 1f) * (diff?.UniqueBonus ?? 1f);
+        if (elite) wRare *= 1.25f;
         float roll = rng.Value * (wNormal + wMagic + wRare + wUnique);
         if (roll < wNormal) return Create(RandomBase(ilvl, rng), ilvl, ItemRarity.Normal, rng);
         roll -= wNormal;
