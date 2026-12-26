@@ -304,6 +304,9 @@ public static class ItemGenerator
 
     public static List<UniqueDef> UniquesForSlot(string slot, int ilvl = -1, string classId = null)
     {
+        // equipment slots use ring1/ring2 while bases (and uniques) use the base slot "ring";
+        // normalize so callers like EndlessBossRewardSlot("ring1") actually find ring uniques.
+        if (slot == "ring1" || slot == "ring2") slot = "ring";
         var list = new List<UniqueDef>();
         foreach (var u in DataRegistry.Uniques)
         {

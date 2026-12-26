@@ -2470,6 +2470,59 @@ public partial class DevHarness : Node
         g.Data = savedDataForPresArm;
         ui.CloseAllPanels();
 
+        // ---- ring1/ring2 equip slots resolve to the base slot "ring" for unique lookups ----
+        Check(ItemGenerator.UniquesForSlot("ring1", 25, "warrior").Count >= 4
+              && ItemGenerator.UniquesForSlot("ring2", 25, "warrior").Count >= 4
+              && ItemGenerator.RandomUniqueForSlot("ring1", 25, new Rng(13), "warrior") != null
+              && ItemGenerator.RandomUniqueForSlot("ring1", 25, new Rng(13), "warrior").Slot == "ring",
+            "ring1/ring2 slots resolve to ring uniques (endless void_herald ring reward works)");
+        Check(ItemGenerator.UniquesForSlot("ring", 25, "warrior").Count == ItemGenerator.UniquesForSlot("ring1", 25, "warrior").Count,
+            "ring1 lookup matches the canonical ring lookup");
+
+        // ---- rebinding a skill must release its previous key ----
+        GameSettings.ResetSkillKeys(false);
+        var hotA = DataRegistry.ActiveSkills("warrior")[0];
+        string oldKeyA = GameSettings.SkillKey(hotA);
+        string newKeyA = oldKeyA == "F1" ? "F2" : "F1";
+        int hotIdxA = DataRegistry.SkillIndexMap[hotA.Id];
+        GameSettings.BindSkillKey("warrior", hotA.Id, newKeyA, false);
+        Check(DataRegistry.ActiveIndexForKey("warrior", newKeyA) == hotIdxA,
+            "rebound skill casts on its new key");
+        Check(DataRegistry.ActiveIndexForKey("warrior", oldKeyA) != hotIdxA,
+            "rebound skill no longer casts on its old key");
+        GameSettings.ResetSkillKeys(false);
+        Check(DataRegistry.ActiveIndexForKey("warrior", oldKeyA) == hotIdxA,
+            "resetting hotkeys restores the default key");
+
+        // ---- weapon-scaled projectiles carry the crushing blow chance ----
+        g.Data = SaveData.CreateNew("warrior");
+        g.Data.Level = 10;
+        var cbWeapon = ItemGenerator.Create("sword_long", 8, ItemRarity.Rare, new Rng(71));
+        cbWeapon.Mods["crushingBlow"] = 25f;
+        g.Data.Equipment["weapon"] = cbWeapon;
+        g.EnterFloor(2);
+        var projLv = g.Level;
+        var projPlayer = projLv?.Player;
+        if (projLv != null && projPlayer != null)
+        {
+            projPlayer.RecalcStats(full: true);
+            Check(projPlayer.Stats.CrushingBlow >= 24.9f, "crushing blow gear raises the stat (test precondition)");
+            var multDef = DataRegistry.SkillMap["h_multiple_shot"];
+            projLv.Projectiles.Clear();
+            projPlayer.RunSkillEffectForTest(multDef, 1, projPlayer.Position + Vector2.Right * 120f);
+            var spawned = projLv.Projectiles.FindAll(pp => IsInstanceValid(pp));
+            Check(spawned.Count > 0 && spawned.TrueForAll(pp => Mathf.Abs(pp.CrushingChance - projPlayer.Stats.CrushingBlow) < 0.01f && pp.CrushingChance >= 24.9f),
+                "weapon-scaled projectiles carry the crushing blow chance");
+            projLv.Projectiles.Clear();
+            projPlayer.RunSkillEffectForTest(DataRegistry.SkillMap["m_fire_bolt"], 1, projPlayer.Position + Vector2.Right * 120f);
+            var fireBolt = projLv.Projectiles.Find(pp => IsInstanceValid(pp));
+            Check(fireBolt != null && Mathf.Abs(fireBolt.CrushingChance) < 0.01f,
+                "spell projectiles do not carry crushing blow");
+            projPlayer.ResetCastStateForTest();
+            projLv.Projectiles.Clear();
+        }
+        ui.CloseAllPanels();
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

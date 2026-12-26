@@ -828,12 +828,13 @@ public static class DataRegistry
     {
         if (string.IsNullOrEmpty(key)) return -1;
         string cid = string.IsNullOrEmpty(classId) ? "warrior" : classId;
+        // Effective key = user binding or data default. Do NOT fall back to the static data map:
+        // after a skill is rebound to another key, its old key must stop casting it.
         foreach (var def in ActiveSkills(cid))
         {
             if (def == null || GameSettings.SkillKey(def) != key) continue;
             if (SkillIndexMap.TryGetValue(def.Id, out int idx)) return idx;
         }
-        if (ActiveIndexByClassKey.TryGetValue(cid, out var map) && map.TryGetValue(key, out int defIdx)) return defIdx;
         return -1;
     }
 

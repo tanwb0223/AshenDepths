@@ -1043,6 +1043,7 @@ public partial class Player : Node2D
             if (pr != null)
             {
                 pr.Penetration = dmg.Penetration;
+                pr.CrushingChance = dmg.CrushingChance;
                 float pierceChance = Stats.PierceChance + SumSpecial("pierce_shots", "passive");
                 pr.Pierce = def.Pierce || (pierceChance > 0f && Level.Rng.Chance(Mathf.Clamp(pierceChance, 0f, 100f) / 100f));
                 pr.Homing = def.Homing;

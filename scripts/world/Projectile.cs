@@ -21,6 +21,8 @@ public partial class Projectile : Node2D
     public float Life = 3f;
     // skill-tree extensions
     public float Penetration;
+    /// <summary>Crushing blow chance carried from the weapon-scaled skill (weapon projectiles are physical).</summary>
+    public float CrushingChance;
     public bool Pierce;
     public bool Homing;
     public bool UsesAr;
@@ -186,6 +188,7 @@ public partial class Projectile : Node2D
             IsSkill = true,
             UsesAr = UsesAr,
             Penetration = Penetration,
+            CrushingChance = CrushingChance,
         }, true);
         if (SlowDuration > 0f && IsInstanceValid(e) && !e.Dead) e.ApplySlow(SlowDuration);
         if (StunDuration > 0f && IsInstanceValid(e) && !e.Dead) e.ApplyStun(StunDuration);
@@ -205,7 +208,7 @@ public partial class Projectile : Node2D
                     player?.ApplyPlayerDamage(e, new DamageInfo
                     {
                         Amount = Damage, Type = Type, IsCrit = Crit, IsSkill = true,
-                        UsesAr = UsesAr, Penetration = Penetration,
+                        UsesAr = UsesAr, Penetration = Penetration, CrushingChance = CrushingChance,
                     }, true);
                     if (IsInstanceValid(e) && !e.Dead)
                     {
