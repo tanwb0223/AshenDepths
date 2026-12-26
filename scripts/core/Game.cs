@@ -525,6 +525,9 @@ public partial class Game : Node
             // codex counters (monster/base/unique/set) may now be complete -> re-evaluate achievements
             Achievements.RefreshCodex();
         }
+        // Returning from the tower ends the run: held relics must be cleared in the restored
+        // save BEFORE persisting, otherwise continuing that character brings them back.
+        Relics.ClearHeld(Data);
         bool newRecord = wave > Data.RushBestWave;
         if (newRecord) Data.RushBestWave = wave;
         if (wave > 0 && (Data.RushBestTime <= 0f || time < Data.RushBestTime)) Data.RushBestTime = time;
@@ -610,8 +613,9 @@ public partial class Game : Node
         GetTree().Paused = false;
         Ui.CloseAllPanels();
         EnterFloor(1);
-        Save();
+        // unlock the prestige achievements before the post-reset save so they persist immediately
         Achievements.OnValue("prestige", Data.Prestige);
+        Save();
         Notify($"转生成功！第 {Data.Prestige} 次转生 · 获得 {gain} 点巅峰点（每点：伤害/生命/寻宝 +2%）", UiKit.Gold);
         Ui.Hud.AddMessage($"转生完成 · 巅峰点 {Data.ParagonPoints}（伤害/生命/寻宝 +{Data.ParagonPoints * 2}%）", UiKit.Gold);
     }
@@ -662,8 +666,10 @@ public partial class Game : Node
             ShowMenu();
             return;
         }
-        if (save && InGame) Save();
+        // Clear run-scoped relics BEFORE saving so returning to the menu really ends the run
+        // (saving first wrote the relics to disk and ContinueGame restored them).
         Relics.ClearHeld(Data);
+        if (save && InGame) Save();
         GetTree().Paused = false;
         Ui.HideDeath();
         Ui.CloseAllPanels();

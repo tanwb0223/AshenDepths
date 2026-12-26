@@ -895,7 +895,11 @@ public partial class Level : Node2D
     public void OnEnemyKilled(Enemy e)
     {
         Game.I.Data.Kills++;
-        var stats = Game.I.Data.ComputeStats();
+        // Use the live player's stats: they include the floor modifier's magic-find / gold-find /
+        // life-on-kill bonuses, which the base save stats alone do not (greed / arcane modifiers shot).
+        var stats = Player != null && IsInstanceValid(Player) && Player.Stats != null
+            ? Player.Stats
+            : Game.I.Data.ComputeStats();
         DropLoot(e.Position, e.Mlvl, stats.MagicFind + (e.IsGilded ? 40 : 0), e.IsBoss, e.Elite, stats.GoldFind + (e.IsGilded ? 50 : 0), stats.PotionFindPct);
         if (Player != null && IsInstanceValid(Player) && !Player.Dead)
         {

@@ -447,6 +447,8 @@ public static class Story
                 if (cdef != null && !string.IsNullOrEmpty(cdef.Intro))
                     Game.I?.Notify(cdef.Intro, new Color("#e8d8a8"));
                 if (ch == 6 && !Data.UnlockedEndless) Data.UnlockedEndless = true;
+                // chapter achievements (e.g. reach chapter 3) must unlock on the quest that advances the chapter
+                Achievements.OnValue("chapter", Data.Chapter);
             }
         }
         GrantReward(q.Rewards, q);
@@ -571,13 +573,15 @@ public static class Story
     {
         if (item == null || Data == null) return;
         Codex.OnItemObtained(item);
-        DropStats.OnItemObtained(item, "reward");
         Game.I?.Notify($"获得：{item.DisplayName}（{item.BaseName}）", item.RarityColor);
         if (Data.Inventory.Count < SaveData.InventorySize)
         {
             Data.Inventory.Add(item);
+            DropStats.OnItemObtained(item, "reward");
             return;
         }
+        // Inventory full: the reward drops on the ground. Pickup.Collect records its drop stats
+        // when it is actually collected, so do NOT count it here (would double-count).
         var level = Game.I?.Level;
         if (level != null && GodotObject.IsInstanceValid(level) && level.Player != null && GodotObject.IsInstanceValid(level.Player))
         {
@@ -736,11 +740,19 @@ public static class Story
         if (Data.Chapter < 6) Data.Chapter = 6;
         if (!IsQuestDone("mq5"))
         {
-            // complete mq5 (grant reward + chapter 6)
-            if (Data.Quests.ContainsKey("mq5")) Data.Quests["mq5"].State = "done";
-            else Data.Quests["mq5"] = new QuestState { State = "done" };
-            var q5 = DataRegistry.Quest("mq5");
-            if (q5 != null) GrantReward(q5.Rewards, q5);
+            // complete mq5 (grant reward + chapter 6). When mq5 was active & ready route through
+            // CompleteQuest so quest hooks / chapter achievements stay consistent; otherwise the
+            // ending itself completes it directly (but still fires the quest hooks).
+            bool completed = IsQuestActive("mq5") && CompleteQuest("mq5", quiet: true);
+            if (!completed)
+            {
+                if (Data.Quests.TryGetValue("mq5", out var st) && st != null) st.State = "done";
+                else Data.Quests["mq5"] = new QuestState { State = "done" };
+                var q5 = DataRegistry.Quest("mq5");
+                if (q5 != null) GrantReward(q5.Rewards, q5);
+                Achievements.OnEvent("quest_done");
+                Achievements.OnEvent("main_quest_done");
+            }
         }
         SetFlag("ending_seen");
         if (Data.Chapter < 6) Data.Chapter = 6;

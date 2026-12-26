@@ -166,7 +166,10 @@ public partial class Chest : Node2D
         _label.QueueRedraw();
         AudioManager.I?.PlaySfx("chest_open", -4f);
         var rng = Level.Rng;
-        float mf = Game.I.Data.ComputeStats().MagicFind;
+        // Player.Stats includes the floor modifier's magic find bonus (greed / arcane)
+        float mf = Level.Player != null && IsInstanceValid(Level.Player) && Level.Player.Stats != null
+            ? Level.Player.Stats.MagicFind
+            : Game.I.Data.ComputeStats().MagicFind;
         Level.DropGold(Position, rng.Range(15, 35) * LootIlvl);
         Level.DropPotion(Position);
         for (int i = 0; i < 2; i++)

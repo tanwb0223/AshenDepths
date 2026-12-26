@@ -534,22 +534,24 @@ public partial class CodexPanel : Control
         var d = Game.I?.Data;
         int depth = Mathf.Max(1, d?.Depth ?? 1);
         var diff = Difficulty.Current;
-        float mf = d?.ComputeStats().MagicFind ?? 0f;
+        var fm = Game.I?.Level != null && GodotObject.IsInstanceValid(Game.I.Level) ? Game.I.Level.Modifier : null;
+        string modNote = fm != null ? $"，环境词缀 {fm.Name}" : "";
+        float mf = (d?.ComputeStats().MagicFind ?? 0f) + (fm?.MagicFind ?? 0f);
         int itemIlvl = depth + 1;
         var lines = new List<(string text, Color col)>();
         switch (sourceId)
         {
             case "monster":
-                lines.Add(($"普通怪物掉落（当前第 {depth} 层，难度 {diff.Name}，MF {mf:0}）", UiKit.Gold));
-                lines.Add(($"装备掉落几率：{DropStats.ItemDropChance(false, false, mf, depth) * 100f:0.#}%（金币 72%，药水 10%）", UiKit.TextCol));
+                lines.Add(($"普通怪物掉落（当前第 {depth} 层，难度 {diff.Name}{modNote}，MF {mf:0}）", UiKit.Gold));
+                lines.Add(($"装备掉落几率：{DropStats.ItemDropChance(false, false, mf, depth, fm) * 100f:0.#}%（金币 72%，药水 10%）", UiKit.TextCol));
                 lines.Add(($"宝石/符文几率：{DropStats.GemDropChance(false, false, depth) * 100f:0.#}%", UiKit.TextCol));
                 AddRarityLines(lines, mf, false, false);
                 break;
             case "elite":
-                lines.Add(($"精英怪掉落（当前第 {depth} 层，难度 {diff.Name}）", UiKit.Gold));
-                lines.Add(($"装备掉落几率：{DropStats.ItemDropChance(false, true, mf, depth) * 100f:0.#}%（金币、药水 32%）", UiKit.TextCol));
+                lines.Add(($"精英怪掉落（当前第 {depth} 层，难度 {diff.Name}{modNote}）", UiKit.Gold));
+                lines.Add(($"装备掉落几率：{DropStats.ItemDropChance(false, true, mf, depth, fm) * 100f:0.#}%（金币、药水 32%）", UiKit.TextCol));
                 lines.Add(($"宝石/符文几率：{DropStats.GemDropChance(false, true, depth) * 100f:0.#}%", UiKit.TextCol));
-                lines.Add(("精英拥有 8 种词缀：狂暴/坚硬/剧毒/炽热/迅捷/古老/奥术/吸血", UiKit.Muted));
+                lines.Add(("精英拥有 12 种词缀：狂暴/坚硬/剧毒/炽热/迅捷/古老/奥术/吸血/霜缚/雷鸣/巨像/镀金", UiKit.Muted));
                 AddRarityLines(lines, mf, false, true);
                 break;
             case "boss":

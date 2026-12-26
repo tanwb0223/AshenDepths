@@ -2530,6 +2530,105 @@ public partial class DevHarness : Node
         Check(DataRegistry.ActiveIndexForKey("warrior", oldKeyA) == hotIdxA,
             "resetting hotkeys restores the default key");
 
+        // ---- chapter achievement unlocks immediately when a mainline quest advances the chapter ----
+        var chapAchD = SaveData.CreateNew("warrior");
+        Story.Override = chapAchD;
+        chapAchD.Chapter = 2;
+        chapAchD.Quests["mq2"] = new QuestState { State = "active", Progress = new Dictionary<string, int> { ["0"] = 1 } };
+        Story.CompleteQuest("mq2");
+        Check(chapAchD.Chapter == 3 && Achievements.IsUnlocked("ach_chapter_3"),
+            "completing mq2 reaches chapter 3 and unlocks the chapter-3 achievement immediately");
+        Story.Override = null;
+
+        // ---- drop encyclopedia matches the real drop rules ----
+        var poolAll = DropStats.BasePool(40);
+        Check(poolAll.Count == DataRegistry.BaseList.Count - 1 && !poolAll.Exists(b => b.Slot == "charm"),
+            "drop encyclopedia base pool excludes charm bases (RandomBase never rolls them)");
+        var greedModDef = DataRegistry.Modifier("greed");
+        float chancePlain = DropStats.ItemDropChance(false, false, 0f, 4);
+        float chanceGreed = DropStats.ItemDropChance(false, false, 0f, 4, greedModDef);
+        Check(greedModDef != null && Mathf.Abs(chanceGreed - chancePlain * (1f + greedModDef.DropBonusPct / 100f)) < 0.0001f,
+            "drop chance helper includes the floor modifier drop bonus");
+        bool variantTintsOk = true;
+        foreach (var m in DataRegistry.Monsters.Values)
+            if (m != null && !m.Boss && m.Id != m.Sprite && string.IsNullOrEmpty(m.Tint)) variantTintsOk = false;
+        Check(variantTintsOk, "every re-skinned monster variant has its own tint (霜语者 / 雷蝠 etc.)");
+
+        // ---- full-inventory reward drops on the ground are counted on pickup, not twice ----
+        var rewardDropD = SaveData.CreateNew("warrior");
+        g.Data = rewardDropD;
+        g.InGame = true;
+        g.EnterFloor(1);
+        for (int k = 0; k < SaveData.InventorySize; k++)
+            rewardDropD.Inventory.Add(ItemGenerator.Create("sword_short", 1, ItemRarity.Normal, new Rng(200 + k)));
+        rewardDropD.DropCounts.Clear(); rewardDropD.RarityCounts.Clear(); rewardDropD.DropFirstDepth.Clear();
+        var giftItem = ItemGenerator.Create("ring_bronze", 3, ItemRarity.Rare, new Rng(88));
+        Story.GiveItem(giftItem);
+        var giftPickup = g.Level?.Pickups.Find(pp => pp != null && pp.Item == giftItem);
+        Check(giftPickup != null && DropStats.CountOf("ring_bronze") == 0 && DropStats.TotalItemsObtained() == 0,
+            "a full-inventory reward dropped on the ground is not counted before pickup");
+        rewardDropD.Inventory.RemoveAt(0);
+        giftPickup?.Collect();
+        Check(rewardDropD.Inventory.Contains(giftItem) && DropStats.CountOf("ring_bronze") == 1 && DropStats.RarityCount("rare") == 1,
+            "picking up the dropped reward records its drop stats exactly once");
+
+        // ---- returning to the menu clears held relics BEFORE saving ----
+        var relicMenuD = SaveData.CreateNew("warrior");
+        g.Data = relicMenuD;
+        g.InGame = true;
+        g.EnterFloor(1);
+        Relics.Grant(g.Data, "flame_heart");
+        g.BackToMenu(true);
+        var relicReload = g.Load();
+        Check(Relics.HeldCount(g.Data) == 0 && relicReload != null && Relics.HeldCount(relicReload) == 0,
+            "BackToMenu clears held relics before saving so continuing does not restore them");
+        g.InGame = true;
+        ui.HideMenu();
+
+        // ---- tower end clears relics held in the restored main snapshot too ----
+        var rushRelicD = SaveData.CreateNew("warrior");
+        Relics.Grant(rushRelicD, "iron_heart");
+        g.Data = rushRelicD;
+        g.InGame = true;
+        g.StartBossRush();
+        g.EndBossRush();
+        var rushRelicReload = g.Load();
+        Check(Relics.HeldCount(g.Data) == 0 && rushRelicReload != null && Relics.HeldCount(rushRelicReload) == 0,
+            "EndBossRush clears held relics from the restored save before persisting it");
+
+        // ---- prestige unlocks its achievement BEFORE the reset save ----
+        var presPersistD = SaveData.CreateNew("warrior");
+        presPersistD.Level = 20; presPersistD.Chapter = 6; presPersistD.EndingSeen = true;
+        presPersistD.UnlockedEndless = true; presPersistD.LifetimeMaxDepth = 20;
+        g.Data = presPersistD;
+        g.InGame = true;
+        g.PrestigeReset();
+        var presReload = g.Load();
+        Check(g.Data.Prestige == 1 && presReload != null && presReload.Prestige == 1 && presReload.Achievements.Contains("ach_prestige_1"),
+            "prestige achievement is unlocked before the reset save (persisted on reload)");
+
+        // ---- floor modifier gold/magic find actually feeds the kill drop stats ----
+        int goldNoMod = -1, goldGreed = -1;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            g.Data = SaveData.CreateNew("warrior");
+            g.InGame = true;
+            g.EnterFloor(2);
+            var dropLv = g.Level;
+            dropLv.ModifierId = pass == 0 ? "" : "greed";
+            dropLv.Player.RecalcStats(false);
+            var victim = dropLv.SpawnEnemy("skeleton", dropLv.Player.Position + new Vector2(26, 0));
+            victim.Mlvl = 4;
+            dropLv.Rng = new Rng(777);
+            dropLv.OnEnemyKilled(victim);
+            int goldAmt = 0;
+            foreach (var pk in dropLv.Pickups)
+                if (IsInstanceValid(pk) && pk.Type == Pickup.Kind.Gold) { goldAmt = pk.GoldAmount; break; }
+            if (pass == 0) goldNoMod = goldAmt; else goldGreed = goldAmt;
+        }
+        Check(goldNoMod > 0 && goldGreed > goldNoMod,
+            "floor modifier gold-find applies to kill gold drops (greed)");
+
         // ---- weapon-scaled projectiles carry the crushing blow chance ----
         g.Data = SaveData.CreateNew("warrior");
         g.Data.Level = 10;

@@ -69,13 +69,14 @@ public static class DropStats
 
     // ------------------------------------------------------------------ drop pool calculations (reuse real rules)
 
-    /// <summary>Base drop roll chance for a non-boss monster (matches Level.DropLoot).</summary>
-    public static float ItemDropChance(bool boss, bool elite, float magicFind, int depth)
+    /// <summary>Base drop roll chance for a non-boss monster (matches Level.DropLoot, including the floor modifier).</summary>
+    public static float ItemDropChance(bool boss, bool elite, float magicFind, int depth, FloorModifierDef modifier = null)
     {
         var diff = Difficulty.Current;
         float depthBonus = 1f + Mathf.Max(0, depth - 1) * 0.02f;
         float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f) * depthBonus;
-        return Mathf.Clamp(chance * (diff?.DropChance ?? 1f), 0f, 1f);
+        chance *= (diff?.DropChance ?? 1f) * (1f + (modifier?.DropBonusPct ?? 0f) / 100f);
+        return Mathf.Clamp(chance, 0f, 1f);
     }
 
     public static float GemDropChance(bool boss, bool elite, int depth)
@@ -137,7 +138,8 @@ public static class DropStats
     {
         var list = new List<ItemBaseDef>();
         foreach (var b in DataRegistry.BaseList)
-            if (b.ReqLevel <= ilvl) list.Add(b);
+            // charms (护符匣) only come from bosses / trials / the tower, never from random base rolls
+            if (b.ReqLevel <= ilvl && b.Slot != "charm") list.Add(b);
         return list;
     }
 
