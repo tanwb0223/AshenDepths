@@ -797,6 +797,42 @@ public partial class DevHarness : Node
         g.SelectSlot(2); Check(g.DeleteSlot(2), "cleanup: test slot 2 removed");
         g.SelectSlot(savedSlot);
 
+        // ---- character-select cards: browsing a card must NOT switch the active slot ----
+        // Clicking a card used to call SelectSlot immediately, so Esc left ActiveSlot pointing
+        // at the viewed slot while Game.I.Data still held the previous character's progress.
+        var menuSlot = ui.Menu;
+        int originSlot = g.ActiveSlot;
+        int otherSlot = (originSlot + 1) % Game.SlotCount;
+        menuSlot.OpenSlotSelect();
+        menuSlot.DebugSelectSlotCard(otherSlot);
+        Check(menuSlot.SlotSelecting && menuSlot.SlotSelected == otherSlot && g.ActiveSlot == originSlot
+              && GameSettings.LastSlot == originSlot,
+            "clicking a character card selects it without switching the active slot");
+        menuSlot.DebugCloseSlotSelect();
+        Check(!menuSlot.SlotSelecting && g.ActiveSlot == originSlot,
+            "Esc / 返回 from the character-select panel keeps the previous active slot");
+        // committing via 继续角色 / 新的角色 does switch the slot
+        menuSlot.OpenSlotSelect();
+        menuSlot.DebugSelectSlotCard(otherSlot);
+        if (g.SlotHasSave(otherSlot))
+        {
+            int targetLevel = g.LoadSlot(otherSlot).Level;
+            menuSlot.DebugPressSlotPlay();
+            Check(g.ActiveSlot == otherSlot && g.Data.Level == targetLevel,
+                "继续角色 commits the slot switch and loads that slot's save");
+        }
+        else
+        {
+            menuSlot.DebugPressSlotPlay();
+            Check(g.ActiveSlot == otherSlot && menuSlot.ClassSelecting,
+                "新的角色 commits the slot switch before class selection");
+            menuSlot.CancelClassSelect();
+            Check(g.ActiveSlot == originSlot,
+                "cancelling 新的角色 restores the original active slot");
+        }
+        g.SelectSlot(originSlot);
+        ui.CloseAllPanels();
+
         // skill hotkey bindings: custom key routes to the skill, conflicts swap, validation + persistence
         GameSettings.ResetSkillKeys(false);
         var wActives = DataRegistry.ActiveSkills("warrior");

@@ -137,6 +137,26 @@ public partial class MainMenu : Control
         for (int i = 0; i < Game.SlotCount; i++) _slotPreview[i] = Game.I.PeekSlot(i);
     }
 
+    public int SlotSelected => _slotSelected;
+    public bool SlotSelecting => _slotSelecting;
+
+    /// <summary>Dev/test hook: simulates clicking a character card (selection only, no commit).</summary>
+    public void DebugSelectSlotCard(int slot)
+    {
+        if (slot < 0 || slot >= Game.SlotCount) return;
+        _slotSelected = slot;
+        _slotDeleteArmed = false;
+        _slotDelete.Text = "删除存档";
+        RefreshSlotButtons();
+        QueueRedraw();
+    }
+
+    /// <summary>Dev/test hook: clicks 继续角色 / 新的角色 for the selected card.</summary>
+    public void DebugPressSlotPlay() => SlotPlayPressed();
+
+    /// <summary>Dev/test hook: closes the slot panel like 返回 / Esc.</summary>
+    public void DebugCloseSlotSelect() => CloseSlotSelect();
+
     private void CloseSlotSelect()
     {
         _slotSelecting = false;
@@ -148,6 +168,8 @@ public partial class MainMenu : Control
     {
         int slot = Mathf.Clamp(_slotSelected, 0, Game.SlotCount - 1);
         int prev = Game.I.ActiveSlot;
+        // Selecting a card only changes _slotSelected; the active slot is committed here,
+        // when the player actually chooses to continue or start a character in that slot.
         Game.I.SelectSlot(slot);
         if (Game.I.SlotHasSave(slot))
         {
@@ -312,7 +334,8 @@ public partial class MainMenu : Control
             {
                 if (!SlotCardRect(i).HasPoint(lm)) continue;
                 _slotSelected = i;
-                Game.I.SelectSlot(i);
+                // Do NOT call Game.I.SelectSlot here: browsing cards must not switch the active
+                // slot until the player commits via 继续角色 / 新的角色.
                 _slotDeleteArmed = false;
                 _slotDelete.Text = "删除存档";
                 RefreshSlotButtons();
