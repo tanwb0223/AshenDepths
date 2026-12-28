@@ -34,6 +34,20 @@ public partial class Level : Node2D
         var r = Map.Region(depth);
         return r?.Local != null ? DataRegistry.Modifier(r.Local.ModifierId) : null;
     }
+
+    /// <summary>
+    /// True when moving from <paramref name="from"/> to <paramref name="to"/> would cross a boss
+    /// gate whose owner region has not been cleared yet (teleport / leap must not bypass sealed gates).
+    /// </summary>
+    public bool IsTransitionSealed(Vector2 from, Vector2 to)
+    {
+        if (Map == null) return false;
+        int a = Map.DepthAtWorld(from), b = Map.DepthAtWorld(to);
+        if (a <= 0 || b <= 0 || a == b) return false;
+        if (b == a + 1 && Map.IsExitLocked(a)) return true;
+        if (b == a - 1 && Map.IsExitLocked(b)) return true;
+        return false;
+    }
     public bool BossRushMode;
     public int RushWave;
     public string RushBossId = "";
@@ -101,6 +115,14 @@ public partial class Level : Node2D
                 for (int x = 0; x < arena.W; x++)
                     if (arena.Tiles[x, y] != 0) Map.Tiles[r.OriginX + x, r.OriginY + y] = arena.Tiles[x, y];
             Map.MarkDirty(r.OriginX - 2, r.OriginY - 2, r.OriginX + WorldMap.RegionSize + 2, r.OriginY + WorldMap.RegionSize + 2);
+            // EnsureRegion(3) recursively generated dummy regions 1/2 and carved a road into region 3;
+            // seal that boundary so the player cannot walk out of the arena into empty regions.
+            var dummyPrev = Map.Region(2);
+            if (dummyPrev != null)
+            {
+                dummyPrev.GateUnlocked = false;
+                Map.ApplyGateTiles(dummyPrev, false);
+            }
             Map.ProjectActiveRegion(3);
             RushBossId = Game.RushBossForWave(RushWave);
             Map.AltarCell = null; Map.CampfireCell = null; Map.NpcCell = null; Map.NpcCell2 = null;
@@ -899,7 +921,10 @@ public partial class Level : Node2D
             to = Map.CellCenter(tc);
         }
         if (!Map.IsFloor(fc.X, fc.Y)) fc = Map.StartCell;
-        var cells = _astar.GetIdPath(fc, tc, true);
+        // Do not allow partial paths: when the target is unreachable (e.g. behind a sealed boss
+        // gate or across void), a partial path ends at the closest reachable cell, which used to be
+        // overwritten with the unreachable destination below (pretending the target was reachable).
+        var cells = _astar.GetIdPath(fc, tc, false);
         if (cells == null || cells.Count == 0)
         {
             if (HasLineOfSight(from, to, radius * 0.8f)) result.Add(to);

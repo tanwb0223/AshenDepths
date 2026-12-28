@@ -147,6 +147,8 @@ public class WorldMap : DungeonMap
             r.GateUnlocked = true;
             ApplyGateTiles(r, true);
         }
+        // Keep the active Level's tile layers / pathfinding in sync for direct callers as well.
+        Game.I?.Level?.SyncDirtyTiles();
     }
 
     /// <summary>True when the exit gate of the given depth is still sealed by its boss.</summary>
@@ -213,27 +215,39 @@ public class WorldMap : DungeonMap
         Vector2I gate;
         if (prev.Col != next.Col)
         {
-            // horizontal neighbours: cross the shared vertical border
-            int borderX = next.Col > prev.Col ? next.OriginX : next.OriginX + RegionSize - 1;
+            // horizontal neighbours: cross the shared vertical border. Keep the vertical lanes one
+            // tile inside each region's own side so the border crossing exists ONLY across the gate
+            // corridor (otherwise the 3-tile vertical lane would leak around a sealed 3-tile gate).
+            int dir = next.Col > prev.Col ? 1 : -1;
+            int prevEdgeX = dir > 0 ? prev.OriginX + RegionSize - 1 : prev.OriginX;
+            int nextEdgeX = dir > 0 ? next.OriginX : next.OriginX + RegionSize - 1;
             int gy = Math.Clamp((a.Y + b.Y) / 2, Math.Max(prev.OriginY, next.OriginY) + 4,
                                 Math.Min(prev.OriginY, next.OriginY) + RegionSize - 5);
-            CarveH(a.X, borderX, a.Y);
-            CarveV(a.Y, gy, borderX);
-            CarveH(borderX, b.X, gy);
-            CarveV(gy, b.Y, b.X);
-            gate = new Vector2I(borderX, gy);
+            int prevLaneX = prevEdgeX - dir;
+            int nextLaneX = nextEdgeX + dir;
+            CarveH(a.X, prevLaneX, a.Y);
+            CarveV(a.Y, gy, prevLaneX);
+            CarveH(prevLaneX, nextLaneX, gy);
+            CarveV(gy, b.Y, nextLaneX);
+            CarveH(nextLaneX, b.X, b.Y);
+            gate = new Vector2I(nextEdgeX, gy);
         }
         else
         {
-            // vertical neighbours: cross the shared horizontal border
-            int borderY = next.Row > prev.Row ? next.OriginY : next.OriginY + RegionSize - 1;
+            // vertical neighbours: cross the shared horizontal border; same own-side lane rule.
+            int dir = next.Row > prev.Row ? 1 : -1;
+            int prevEdgeY = dir > 0 ? prev.OriginY + RegionSize - 1 : prev.OriginY;
+            int nextEdgeY = dir > 0 ? next.OriginY : next.OriginY + RegionSize - 1;
             int gx = Math.Clamp((a.X + b.X) / 2, Math.Max(prev.OriginX, next.OriginX) + 4,
                                 Math.Min(prev.OriginX, next.OriginX) + RegionSize - 5);
-            CarveV(a.Y, borderY, a.X);
-            CarveH(a.X, gx, borderY);
-            CarveV(borderY, b.Y, gx);
-            CarveH(gx, b.X, b.Y);
-            gate = new Vector2I(gx, borderY);
+            int prevLaneY = prevEdgeY - dir;
+            int nextLaneY = nextEdgeY + dir;
+            CarveV(a.Y, prevLaneY, a.X);
+            CarveH(a.X, gx, prevLaneY);
+            CarveV(prevLaneY, nextLaneY, gx);
+            CarveH(gx, b.X, nextLaneY);
+            CarveV(nextLaneY, b.Y, b.X);
+            gate = new Vector2I(gx, nextEdgeY);
         }
         prev.ExitGateCell = gate;
         next.EntranceCell = gate;

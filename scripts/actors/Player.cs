@@ -976,7 +976,7 @@ public partial class Player : Node2D
         for (float t = dist; t >= 12f; t -= 10f)
         {
             Vector2 cand = Position + aim * t;
-            if (!Level.Map.IsBlockedAt(cand, 8f)) { dest = cand; break; }
+            if (!Level.Map.IsBlockedAt(cand, 8f) && !Level.IsTransitionSealed(Position, cand)) { dest = cand; break; }
         }
         Position = dest;
         Facing = aim;
@@ -1120,7 +1120,7 @@ public partial class Player : Node2D
         for (float t = dist; t >= 12f; t -= 10f)
         {
             Vector2 cand = Position + aim * t;
-            if (!Level.Map.IsBlockedAt(cand, 8f)) { dest = cand; break; }
+            if (!Level.Map.IsBlockedAt(cand, 8f) && !Level.IsTransitionSealed(Position, cand)) { dest = cand; break; }
         }
         Level.SpawnNovaFx(DamageType.Magic, Position + new Vector2(0, -8), 26f);
         Position = dest;

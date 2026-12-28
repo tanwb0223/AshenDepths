@@ -265,6 +265,13 @@ public partial class Game : Node
         var level = new Level { Depth = depth, Seed = Data.FloorSeed, Name = "Level" };
         Root.AddChild(level);
         Level = level;
+        // The saved world position can resolve to a different region than the requested depth
+        // (e.g. a v8 save whose WorldX/WorldY were edited/desynced): reconcile the records and all
+        // depth-driven hooks (story, milestones, achievements) with the actual region entered.
+        depth = level.Depth;
+        Data.Depth = depth;
+        Data.MaxDepth = Math.Max(Data.MaxDepth, depth);
+        Data.LifetimeMaxDepth = Math.Max(Data.LifetimeMaxDepth, depth);
         // restore persisted vitals (<= 0 means "spawn at full")
         if (Data.Hp > 0f && level.Player != null && IsInstanceValid(level.Player))
             level.Player.Hp = Mathf.Clamp(Data.Hp, 1f, level.Player.MaxHp);
@@ -1054,9 +1061,10 @@ public partial class Game : Node
         }
         foreach (var k in badSkills) d.Skills.Remove(k);
 
+        var maxRegion = WorldMap.Cols * WorldMap.Rows;
         d.Level = Math.Max(1, d.Level);
-        d.Depth = Math.Max(1, d.Depth);
-        d.MaxDepth = Math.Max(d.Depth, d.MaxDepth);
+        d.Depth = Math.Clamp(d.Depth, 1, maxRegion);
+        d.MaxDepth = Math.Clamp(Math.Max(d.Depth, d.MaxDepth), d.Depth, maxRegion);
         d.Relics ??= new List<string>();
         d.SeenRelics ??= new List<string>();
         var validRelics = new List<string>();
@@ -1077,7 +1085,7 @@ public partial class Game : Node
         if (!string.IsNullOrEmpty(d.Appearance) && !d.UnlockedAppearances.Contains(d.Appearance)) d.Appearance = "";
         d.Prestige = Math.Clamp(d.Prestige, 0, 99);
         d.ParagonPoints = Math.Clamp(d.ParagonPoints, 0, 999);
-        d.LifetimeMaxDepth = Math.Max(d.LifetimeMaxDepth, d.MaxDepth);
+        d.LifetimeMaxDepth = Math.Clamp(Math.Max(d.LifetimeMaxDepth, d.MaxDepth), d.MaxDepth, maxRegion);
         d.RushBestWave = Math.Clamp(d.RushBestWave, 0, 999);
         if (float.IsNaN(d.RushBestTime) || float.IsInfinity(d.RushBestTime) || d.RushBestTime < 0f) d.RushBestTime = 0f;
         d.Xp = Math.Max(0, d.Xp);
@@ -1223,8 +1231,8 @@ public partial class Game : Node
         }
         if (!float.IsFinite(d.WorldX)) d.WorldX = 0f;
         if (!float.IsFinite(d.WorldY)) d.WorldY = 0f;
-        d.WorldX = Mathf.Clamp(d.WorldX, 0f, WorldMap.Cols * WorldMap.RegionSize * Level.Tile);
-        d.WorldY = Mathf.Clamp(d.WorldY, 0f, WorldMap.Rows * WorldMap.RegionSize * Level.Tile);
+        d.WorldX = Mathf.Clamp(d.WorldX, 0f, WorldMap.Cols * WorldMap.RegionSize * Level.Tile - 1f);
+        d.WorldY = Mathf.Clamp(d.WorldY, 0f, WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f);
         d.Version = SaveVersion;
     }
 

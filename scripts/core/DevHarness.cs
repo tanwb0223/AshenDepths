@@ -2905,6 +2905,98 @@ public partial class DevHarness : Node
                 "Level.Boss only tracks the current region's boss (neighbour bosses ignored)");
         }
 
+        // ---- sealed boss gates cannot be bypassed by teleport / leap; Boss Rush arena is sealed ----
+        var gateD = SaveData.CreateNew("warrior");
+        gateD.FloorSeed = 335577;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = gateD;
+        g.EnterFloor(3);
+        var gateLv = g.Level;
+        if (gateLv != null && gateLv.Map != null && gateLv.Player != null)
+        {
+            var gmap = gateLv.Map;
+            gmap.EnsureThrough(4);
+            gateLv.SyncDirtyTiles();
+            var gateCell3 = gmap.Region(3).ExitGateCell.Value;
+            var gatePos3 = gmap.CellCenter(gateCell3);
+            Vector2 approach = new Vector2(gatePos3.X - Level.Tile - 4f, gatePos3.Y);
+            gateLv.Player.Position = approach;
+            Vector2 farSide = gmap.CellCenter(new Vector2I(gateCell3.X + 3, gateCell3.Y));
+            Check(gmap.IsExitLocked(3) && gmap.DepthAtWorld(approach) == 3
+                  && gmap.DepthAtWorld(approach + Vector2.Right * 150f) == 4
+                  && gateLv.FindPath(approach, farSide, 8f).Count == 0,
+                "precondition: sealed gate 3/4 blocks walking with floor on the far side");
+            var tpSkill = DataRegistry.SkillMap["m_teleport"];
+            gateLv.Player.RunSkillEffectForTest(tpSkill, 1, approach + Vector2.Right * 150f);
+            bool tpStayed = gmap.DepthAtWorld(gateLv.Player.Position) == 3;
+            gateLv.Player.ResetCastStateForTest();
+            gateLv.Player.Position = approach;
+            var leapSkill = DataRegistry.SkillMap["w_leap"];
+            gateLv.Player.RunSkillEffectForTest(leapSkill, 1, approach + Vector2.Right * 150f);
+            bool leapStayed = gmap.DepthAtWorld(gateLv.Player.Position) == 3;
+            Check(tpStayed && leapStayed, "teleport and leap cannot bypass a sealed boss gate");
+            gmap.MarkBossDefeated(3);
+            Check(!gmap.IsExitLocked(3) && gateLv.FindPath(approach, farSide, 8f).Count > 0,
+                "defeating the boss opens a walkable path through the gate");
+        }
+        g.Data = SaveData.CreateNew("warrior");
+        g.Data.FloorSeed = 335577;
+        g.InGame = true;
+        g.StartBossRush();
+        var rushLv = g.Level;
+        if (rushLv != null && rushLv.Map != null && rushLv.Player != null)
+        {
+            var rmap = rushLv.Map;
+            var r2 = rmap.Region(2);
+            bool r2StartReachable = r2 != null && rushLv.FindPath(rushLv.Player.Position,
+                rmap.CellCenter(r2.LocalToWorld(r2.Local.StartCell)), 8f).Count > 0;
+            Check(rushLv.BossRushMode && rmap.IsExitLocked(2) && !r2StartReachable
+                  && rushLv.IsTransitionSealed(rushLv.Player.Position,
+                      rmap.CellCenter(r2.LocalToWorld(r2.Local.StartCell))),
+                "Boss Rush arena is sealed off from the dummy world regions");
+        }
+        g.EndBossRush();
+        ui.CloseAllPanels();
+
+        // ---- entering from saved world coordinates reconciles data depth/max-depth records ----
+        int mismatchSeed = 313131;
+        var probeWorld = new WorldMap(mismatchSeed);
+        var probeR5 = probeWorld.EnsureRegion(5);
+        Vector2 probePos5 = probeWorld.CellCenter(probeR5.LocalToWorld(probeR5.Local.StartCell));
+        var mismatchD = SaveData.CreateNew("warrior");
+        mismatchD.FloorSeed = mismatchSeed;
+        mismatchD.Depth = 1; mismatchD.MaxDepth = 1; mismatchD.LifetimeMaxDepth = 1;
+        mismatchD.WorldX = probePos5.X; mismatchD.WorldY = probePos5.Y;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = mismatchD;
+        g.EnterFloor(1);
+        Check(g.Level != null && g.Level.Depth == 5 && g.Data.Depth == 5
+              && g.Data.MaxDepth >= 5 && g.Data.LifetimeMaxDepth >= 5,
+            "entering from saved world coordinates reconciles data depth/max-depth with the actual region");
+
+        // ---- sanitize clamps v8 world fields and repairs RegionStates ----
+        var corruptD = SaveData.CreateNew("warrior");
+        corruptD.Depth = 999; corruptD.MaxDepth = 999; corruptD.LifetimeMaxDepth = 999;
+        corruptD.RegionStates = new Dictionary<int, WorldRegionSave>
+        {
+            [0] = new WorldRegionSave { BossDefeated = true },
+            [49] = new WorldRegionSave { BossDefeated = true },
+            [3] = new WorldRegionSave { BossDefeated = true, DeadSpawns = new List<int> { -1, 3, 257, 3, 0 } },
+            [4] = null,
+        };
+        corruptD.WorldX = float.NaN;
+        corruptD.WorldY = 1e9f;
+        sanitize?.Invoke(null, new object[] { corruptD });
+        Check(corruptD.Depth == 48 && corruptD.MaxDepth == 48 && corruptD.LifetimeMaxDepth == 48
+              && corruptD.RegionStates.Count == 1 && corruptD.RegionStates.ContainsKey(3)
+              && corruptD.RegionStates[3].DeadSpawns.Count == 2
+              && corruptD.RegionStates[3].DeadSpawns.Contains(3) && corruptD.RegionStates[3].DeadSpawns.Contains(0)
+              && corruptD.WorldX == 0f && corruptD.WorldY > 0f
+              && corruptD.WorldY <= WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f,
+            "sanitize clamps world depth records and repairs RegionStates / world coordinates");
+
         ui.CloseAllPanels();
         g.Data = savedDataForPresArm;
         g.EnterFloor(1);
