@@ -231,14 +231,32 @@ public partial class Game : Node
         {
             Data.Hp = Level.Player.Hp;
             Data.Mp = Level.Player.Mp;
+            if (!Level.BossRushMode)
+            {
+                Data.WorldX = Level.Player.Position.X;
+                Data.WorldY = Level.Player.Position.Y;
+            }
         }
     }
 
+    /// <summary>
+    /// Moves the hero to a region of the single persistent world. When a world Level already exists,
+    /// this reuses it (no reload, no tile rebuild); only the first entry creates the Level.
+    /// </summary>
     public void EnterFloor(int depth)
     {
         CaptureVitals();
-        FreeLevel();
         if (Data.FloorSeed == 0) Data.FloorSeed = new Random().Next(1, 999999);
+        depth = Mathf.Clamp(depth, 1, WorldMap.Cols * WorldMap.Rows);
+        var existing = Level != null && IsInstanceValid(Level) && !Level.BossRushMode ? Level : null;
+        if (existing != null)
+        {
+            if (existing.Player != null && IsInstanceValid(existing.Player) && existing.Player.Dead)
+                existing.Player.Revive();
+            existing.MoveToRegion(depth);
+            return;
+        }
+        FreeLevel();
         Data.Depth = depth;
         Data.MaxDepth = Math.Max(Data.MaxDepth, depth);
         Data.LifetimeMaxDepth = Math.Max(Data.LifetimeMaxDepth, depth);
@@ -278,7 +296,7 @@ public partial class Game : Node
         return Ui.Dialogue != null && Ui.Dialogue.Visible;
     }
 
-    private void MaybeResumeEnding(Level level)
+    public void MaybeResumeEnding(Level level)
     {
         if (Data == null || Data.EndingSeen || level == null || level.Depth < 15) return;
         if (Story.QuestState("mq5") != "ready") return;
@@ -350,15 +368,19 @@ public partial class Game : Node
         EnterFloor(_pendingDepth);
     }
 
+    /// <summary>Advances to the next region of the same world (dev/test helper; gameplay walks freely).</summary>
     public void Descend()
     {
-        Data.Depth++;
-        Data.FloorSeed = new Random().Next(1, 999999);
+        int cur = Level != null && IsInstanceValid(Level) && !Level.BossRushMode ? Level.Depth : Data.Depth;
+        int next = Mathf.Clamp(cur + 1, 1, WorldMap.Cols * WorldMap.Rows);
         CaptureVitals();
+        Data.Depth = next;
+        Data.MaxDepth = Math.Max(Data.MaxDepth, next);
+        Data.LifetimeMaxDepth = Math.Max(Data.LifetimeMaxDepth, next);
         Save();
-        DeferredEnterFloor(Data.Depth);
-        Ui.Hud.AddMessage($"你深入到了第 {Data.Depth} 层。", new Color("#ffd84a"));
-        if (Data.Depth % 3 == 0)
+        EnterFloor(next);
+        Ui.Hud.AddMessage($"你深入到了第 {next} 层 · {WorldMap.RegionName(next)}。", new Color("#ffd84a"));
+        if (next % 3 == 0)
             Ui.Hud.AddMessage("空气中弥漫着危险的气息……", new Color("#e85a4a"));
     }
 
@@ -609,6 +631,9 @@ public partial class Game : Node
         Data.UnlockedEndless = keptUnlockedEndless;
         SyncCodexFromSave();
         Data.FloorSeed = new Random().Next(1, 999999);
+        Data.WorldX = 0f;
+        Data.WorldY = 0f;
+        Data.RegionStates = new Dictionary<int, WorldRegionSave>();
         InGame = true;
         GetTree().Paused = false;
         Ui.CloseAllPanels();
@@ -634,7 +659,12 @@ public partial class Game : Node
             EnterRushWave();
             return;
         }
-        DeferredEnterFloor(Data.Depth);
+        if (Level != null && IsInstanceValid(Level) && !Level.BossRushMode)
+        {
+            if (Level.Player != null && IsInstanceValid(Level.Player)) Level.Player.Revive();
+            Level.ResetRegionForRetry(Mathf.Clamp(Data.Depth, 1, WorldMap.Cols * WorldMap.Rows));
+        }
+        EnterFloor(Data.Depth);
     }
 
     public void FreeLevel()
@@ -779,7 +809,7 @@ public partial class Game : Node
         }
     }
 
-    public const int SaveVersion = 7;
+    public const int SaveVersion = 8;
 
     public SaveData Load() => LoadSlot(ActiveSlot);
 
@@ -900,6 +930,15 @@ public partial class Game : Node
             // v6 -> v7: record granted endless milestones (additive; no existing field touched)
             d.EndlessMilestones ??= new List<int>();
             d.Version = 7;
+        }
+        if (d.Version < 8)
+        {
+            // v7 -> v8: open world (former per-floor geometry becomes one persistent world).
+            // Old saves have no world coordinates; Level places the hero at Depth's region entrance.
+            d.WorldX = 0f;
+            d.WorldY = 0f;
+            d.RegionStates ??= new Dictionary<int, WorldRegionSave>();
+            d.Version = 8;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;
         d.Version = SaveVersion;
@@ -1153,6 +1192,22 @@ public partial class Game : Node
             if (t >= 1 && t <= 9999 && !validTiers.Contains(t)) validTiers.Add(t);
         validTiers.Sort();
         d.EndlessMilestones = validTiers;
+        // open world region states: valid depths 1..48, bounded spawn indices, deduped
+        d.RegionStates ??= new Dictionary<int, WorldRegionSave>();
+        foreach (var k in new List<int>(d.RegionStates.Keys))
+        {
+            var s = d.RegionStates[k];
+            if (k < 1 || k > WorldMap.Cols * WorldMap.Rows || s == null) { d.RegionStates.Remove(k); continue; }
+            s.DeadSpawns ??= new List<int>();
+            var clean = new List<int>();
+            foreach (int idx in s.DeadSpawns)
+                if (idx >= 0 && idx <= 256 && !clean.Contains(idx)) clean.Add(idx);
+            s.DeadSpawns = clean;
+        }
+        if (!float.IsFinite(d.WorldX)) d.WorldX = 0f;
+        if (!float.IsFinite(d.WorldY)) d.WorldY = 0f;
+        d.WorldX = Mathf.Clamp(d.WorldX, 0f, WorldMap.Cols * WorldMap.RegionSize * Level.Tile);
+        d.WorldY = Mathf.Clamp(d.WorldY, 0f, WorldMap.Rows * WorldMap.RegionSize * Level.Tile);
         d.Version = SaveVersion;
     }
 

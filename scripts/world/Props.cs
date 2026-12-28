@@ -131,6 +131,7 @@ public partial class Chest : Node2D
 {
     public Level Level;
     public int LootIlvl = 1;
+    public int RegionDepth = -1;
     public bool Opened;
 
     private Sprite2D _sprite;
@@ -162,6 +163,7 @@ public partial class Chest : Node2D
     {
         if (Opened) return;
         Opened = true;
+        if (RegionDepth > 0 && Level?.Map != null) Level.Map.RegionSave(RegionDepth).ChestOpened = true;
         _sprite.RegionRect = new Rect2(48, 0, 48, 48);
         _label.QueueRedraw();
         AudioManager.I?.PlaySfx("chest_open", -4f);
@@ -182,6 +184,7 @@ public partial class Chest : Node2D
 public partial class Stairs : Node2D
 {
     public Level Level;
+    public int GateDepth = -1;
     private Sprite2D _sprite;
     private PointLight2D _light;
     private DrawNode _label;
@@ -204,10 +207,13 @@ public partial class Stairs : Node2D
         AddChild(_label);
     }
 
+    public bool IsLocked => GateDepth > 0 && Level?.Map != null ? Level.Map.IsExitLocked(GateDepth) : Level.BossLock;
+
     private void DrawLabel(DrawNode d)
     {
-        bool locked = Level.BossLock;
-        UiKit.DrawText(d, locked ? "被封印的阶梯" : "下层入口", 0, -38, locked ? UiKit.Red : UiKit.Gold, 12, outline: true, align: 1);
+        bool locked = IsLocked;
+        UiKit.DrawText(d, locked ? "被封印的关隘" : (GateDepth > 0 ? $"通往第 {GateDepth + 1} 区" : "下层入口"),
+            0, -38, locked ? UiKit.Red : UiKit.Gold, 12, outline: true, align: 1);
     }
 
     public void Refresh()
@@ -220,7 +226,7 @@ public partial class Stairs : Node2D
     {
         _t += (float)delta;
         _light.Energy = 0.62f + 0.14f * Mathf.Sin(_t * 3f);
-        if (Level.BossLock && (int)(_t * 2f) % 2 == 0) _label.QueueRedraw();
+        if (IsLocked && (int)(_t * 2f) % 2 == 0) _label.QueueRedraw();
     }
 }
 
@@ -326,6 +332,7 @@ public partial class Altar : Node2D
 public partial class Campfire : Node2D
 {
     public Level Level;
+    public int RegionDepth = -1;
     public bool Rested;
     private Sprite2D _sprite;
     private PointLight2D _light;
@@ -342,6 +349,7 @@ public partial class Campfire : Node2D
         var p = Level.Player;
         if (p == null || !IsInstanceValid(p) || p.Dead) return;
         Rested = true;
+        if (RegionDepth > 0 && Level?.Map != null) Level.Map.RegionSave(RegionDepth).CampfireRested = true;
         float heal = p.MaxHp * 0.5f;
         p.Hp = Mathf.Min(p.MaxHp, p.Hp + heal);
         p.Mp = Mathf.Min(p.MaxMp, p.Mp + p.MaxMp * 0.5f);
@@ -407,6 +415,7 @@ public partial class Campfire : Node2D
 public partial class Shrine : Node2D
 {
     public Level Level;
+    public int RegionDepth = -1;
     public int Kind; // 0 = life, 1 = wealth, 2 = ember
     public bool Used;
 
@@ -483,6 +492,7 @@ public partial class Shrine : Node2D
             return;
         }
         Used = true;
+        if (RegionDepth > 0 && Level?.Map != null) Level.Map.RegionSave(RegionDepth).ShrineUsed = true;
         var data = Game.I.Data;
         var p = Level.Player;
         if (Kind == 0)
@@ -552,6 +562,7 @@ public partial class Shrine : Node2D
         }
         TrialActive = _guards.Count > 0;
         Used = true;
+        if (RegionDepth > 0 && Level?.Map != null) Level.Map.RegionSave(RegionDepth).ShrineUsed = true;
         Achievements.OnEvent("shrine");
         Game.I.Notify(TrialActive ? $"试炼开始：击败 {_guards.Count} 名守卫以领取奖励！" : "试炼神龛的守卫未能出现……", new Color("#e07aff"));
         Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.25f, KindColor, loop: true, fadeOut: 0.45f, endScale: 1.0f);

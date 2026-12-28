@@ -4,7 +4,10 @@ using Godot;
 
 namespace AshenDepths;
 
-/// <summary>One dungeon floor: builds tiles, spawns entities, handles camera, input, fx and combat queries.</summary>
+/// <summary>
+/// The single persistent open-world level: one continuous map built from adjacent regions,
+/// with region-based entity streaming as the hero explores back and forth.
+/// </summary>
 public partial class Level : Node2D
 {
     public const int Tile = 32;
@@ -12,7 +15,7 @@ public partial class Level : Node2D
     public int Depth = 1;
     public int Seed = 1;
     public bool IsBossFloor;
-    public DungeonMap Map;
+    public WorldMap Map;
     public Rng Rng;
     public Player Player;
     public Enemy Boss;
@@ -35,7 +38,9 @@ public partial class Level : Node2D
     public readonly List<Chest> Chests = new();
     public readonly List<Torch> Torches = new();
 
-    public bool BossLock => IsBossFloor && Boss != null && IsInstanceValid(Boss) && !Boss.Dead;
+    public bool BossLock => BossRushMode
+        ? (IsBossFloor && Boss != null && IsInstanceValid(Boss) && !Boss.Dead)
+        : (Map != null && Map.IsExitLocked(Depth));
 
     private TileMapLayer _floorLayer, _wallLayer, _decorLayer;
     private Node2D _entities, _fxLayer;
@@ -56,6 +61,9 @@ public partial class Level : Node2D
     private float _holdTimer;
     private Vector2 _lastHoldPos;
     private float _exploreTimer;
+    private float _regionTimer;
+    private int _activeRegionDepth = 1;
+    private readonly Dictionary<int, RegionEntities> _activeRegions = new();
     private float _sfxClock;
     private readonly Dictionary<string, float> _sfxLast = new();
 
@@ -72,16 +80,41 @@ public partial class Level : Node2D
     public override void _Ready()
     {
         Rng = new Rng(Seed * 7 + Depth * 131 + 5);
-        int genDepth = BossRushMode ? 3 : Depth; // boss rush always uses a boss-arena layout
-        Map = DungeonGenerator.Generate(Seed, genDepth);
-        IsBossFloor = Map.BossFloor;
+        Map = new WorldMap(Seed);
         if (BossRushMode)
         {
+            // Boss Rush still runs in a single self-contained arena (snapshot-isolated from the world).
+            int genDepth = 3;
+            var arena = DungeonGenerator.Generate(Seed, genDepth);
+            var r = Map.EnsureRegion(3);
+            r.Local = arena;
+            for (int y = 0; y < arena.H; y++)
+                for (int x = 0; x < arena.W; x++)
+                    if (arena.Tiles[x, y] != 0) Map.Tiles[r.OriginX + x, r.OriginY + y] = arena.Tiles[x, y];
+            Map.MarkDirty(r.OriginX - 2, r.OriginY - 2, r.OriginX + WorldMap.RegionSize + 2, r.OriginY + WorldMap.RegionSize + 2);
+            Map.ProjectActiveRegion(3);
             RushBossId = Game.RushBossForWave(RushWave);
             Map.AltarCell = null; Map.CampfireCell = null; Map.NpcCell = null; Map.NpcCell2 = null;
             Map.ChestCell = null; Map.ShrineCell = null; Map.ModifierId = "";
             Vector2I bossCell = Map.BossCell ?? Map.StartCell;
             Map.Spawns = new List<MonsterSpawn> { new MonsterSpawn { Cell = bossCell, MonsterId = RushBossId, Elite = false } };
+            IsBossFloor = true;
+        }
+        else
+        {
+            var saved = Game.I?.Data;
+            Depth = Mathf.Clamp(Depth, 1, WorldMap.Cols * WorldMap.Rows);
+            if (saved != null && saved.WorldX > 0f && saved.WorldY > 0f)
+            {
+                int atPos = WorldMap.DepthAt((int)MathF.Floor(saved.WorldX / Tile),
+                                             (int)MathF.Floor(saved.WorldY / Tile));
+                if (atPos > 0) Depth = Mathf.Clamp(atPos, 1, WorldMap.Cols * WorldMap.Rows);
+            }
+            Map.EnsureThrough(Depth);
+            Map.ProjectActiveRegion(Depth);
+            IsBossFloor = Depth % 3 == 0;
+            _activeRegionDepth = Depth;
+            if (saved != null) saved.Depth = Depth;
         }
         ModifierId = Map.ModifierId ?? "";
 
@@ -142,14 +175,25 @@ public partial class Level : Node2D
         _wallLayer = new TileMapLayer { Name = "Wall", TileSet = MakeTileSet("tiles/wall.png", 4, 4), ZIndex = -10, Scale = Vector2.One * 0.5f };
         AddChild(_wallLayer);
 
-        for (int y = 0; y < Map.H; y++)
+        SyncTiles(0, 0, Map.W, Map.H);
+        Map.ClearDirty();
+    }
+
+    /// <summary>Syncs a tile rectangle of WorldMap into the three TileMapLayers (also used for gate toggles).</summary>
+    public void SyncTiles(int minX, int minY, int maxX, int maxY)
+    {
+        if (_floorLayer == null) return;
+        minX = Math.Max(0, minX); minY = Math.Max(0, minY);
+        maxX = Math.Min(Map.W - 1, maxX); maxY = Math.Min(Map.H - 1, maxY);
+        for (int y = minY; y <= maxY; y++)
         {
-            for (int x = 0; x < Map.W; x++)
+            for (int x = minX; x <= maxX; x++)
             {
                 byte t = Map.Tiles[x, y];
                 var cell = new Vector2I(x, y);
                 if (t == 1)
                 {
+                    _wallLayer.EraseCell(cell);
                     int v = Hash(x, y, Seed) % 8;
                     _floorLayer.SetCell(cell, 0, new Vector2I(v % 4, v / 4));
                     if (Hash(x, y, Seed + 77) % 100 < 11)
@@ -157,15 +201,37 @@ public partial class Level : Node2D
                         int dv = Hash(x, y, Seed + 31) % 4;
                         _decorLayer.SetCell(cell, 0, new Vector2I(dv, 0));
                     }
+                    else _decorLayer.EraseCell(cell);
                 }
                 else if (t == 2)
                 {
+                    _floorLayer.EraseCell(cell);
+                    _decorLayer.EraseCell(cell);
                     int mask = (Map.IsWall(x, y - 1) ? 1 : 0) | (Map.IsWall(x + 1, y) ? 2 : 0) |
                                (Map.IsWall(x, y + 1) ? 4 : 0) | (Map.IsWall(x - 1, y) ? 8 : 0);
                     _wallLayer.SetCell(cell, 0, new Vector2I(mask % 4, mask / 4));
                 }
+                else
+                {
+                    _floorLayer.EraseCell(cell);
+                    _decorLayer.EraseCell(cell);
+                    _wallLayer.EraseCell(cell);
+                }
             }
         }
+        // keep pathfinding in sync with newly generated regions / opened gates
+        if (_astar != null)
+            for (int y = minY; y <= maxY; y++)
+                for (int x = minX; x <= maxX; x++)
+                    _astar.SetPointSolid(new Vector2I(x, y), Map.Tiles[x, y] != 1);
+    }
+
+    public void SyncDirtyTiles()
+    {
+        if (Map == null || Map.DirtyBounds.Size.X <= 0) return;
+        var b = Map.DirtyBounds;
+        SyncTiles(b.Position.X, b.Position.Y, b.End.X - 1, b.End.Y - 1);
+        Map.ClearDirty();
     }
 
     private void BuildAStar()
@@ -184,73 +250,267 @@ public partial class Level : Node2D
                 if (Map.Tiles[x, y] != 1) _astar.SetPointSolid(new Vector2I(x, y), true);
     }
 
+    private class RegionEntities
+    {
+        public int Depth;
+        public readonly List<Node> Nodes = new();
+        public readonly List<Enemy> Spawned = new();
+        public readonly List<Npc> Npcs = new();
+        public readonly List<Chest> Chests = new();
+        public readonly List<Torch> Torches = new();
+        public Stairs Gate;
+        public Altar Altar;
+        public Campfire Campfire;
+        public Shrine Shrine;
+    }
+
     private void SpawnEntities()
     {
-        Player = new Player { Level = this, Position = Map.CellCenter(Map.StartCell), Name = "Player" };
+        Vector2 spawnPos = Map.CellCenter(Map.StartCell);
+        var data = Game.I?.Data;
+        if (!BossRushMode && data != null && data.WorldX > 0f && data.WorldY > 0f)
+        {
+            var c = Map.WorldToCell(new Vector2(data.WorldX, data.WorldY));
+            if (Map.InBounds(c.X, c.Y) && Map.IsFloor(c.X, c.Y))
+                spawnPos = new Vector2(data.WorldX, data.WorldY);
+        }
+        Player = new Player { Level = this, Position = spawnPos, Name = "Player" };
         _entities.AddChild(Player);
 
-        if (!BossRushMode)
+        if (BossRushMode)
         {
-            Stairs = new Stairs { Level = this, Position = Map.CellCenter(Map.StairsCell), Name = "Stairs" };
-            _entities.AddChild(Stairs);
+            SpawnRushArena();
+            return;
         }
+        UpdateWorldRegions(true);
+    }
 
-        if (Map.AltarCell.HasValue)
-        {
-            Altar = new Altar { Level = this, Position = Map.CellCenter(Map.AltarCell.Value), Name = "Altar" };
-            _entities.AddChild(Altar);
-        }
-
-        // ---- story hub: campfire + up to 2 NPCs in the start room ----
-        if (Map.CampfireCell.HasValue)
-        {
-            Campfire = new Campfire { Level = this, Position = Map.CellCenter(Map.CampfireCell.Value), Name = "Campfire" };
-            _entities.AddChild(Campfire);
-        }
-        var npcIds = Story.NpcsForFloor(Depth, Game.I?.Data?.ClassId ?? "warrior", Seed);
-        var npcCells = new List<Vector2I>();
-        if (Map.NpcCell.HasValue) npcCells.Add(Map.NpcCell.Value);
-        if (Map.NpcCell2.HasValue) npcCells.Add(Map.NpcCell2.Value);
-        for (int i = 0; i < npcIds.Count && i < npcCells.Count; i++)
-        {
-            var ndef = DataRegistry.Npc(npcIds[i]);
-            if (ndef == null) continue;
-            var npc = new Npc { Level = this, Def = ndef, Position = Map.CellCenter(npcCells[i]), Name = "Npc_" + ndef.Id };
-            _entities.AddChild(npc);
-            Npcs.Add(npc);
-        }
-
-        if (Map.ChestCell.HasValue)
-        {
-            var chest = new Chest { Level = this, Position = Map.CellCenter(Map.ChestCell.Value), LootIlvl = Depth + 1, Name = "Chest" };
-            _entities.AddChild(chest);
-            Chests.Add(chest);
-        }
-        if (Map.ShrineCell.HasValue)
-        {
-            Shrine = new Shrine { Level = this, Position = Map.CellCenter(Map.ShrineCell.Value), Name = "Shrine" };
-            _entities.AddChild(Shrine);
-        }
-
-        foreach (var tc in Map.Torches)
-        {
-            var torch = new Torch { Level = this, Position = Map.CellCenter(tc), Name = "Torch" };
-            _entities.AddChild(torch);
-            Torches.Add(torch);
-        }
-
+    /// <summary>Boss Rush keeps its isolated single-arena spawn rules.</summary>
+    private void SpawnRushArena()
+    {
         foreach (var sp in Map.Spawns)
         {
             var def = DataRegistry.Monsters[sp.MonsterId];
             Vector2 pos = Map.CellCenter(sp.Cell);
-            if (!def.Boss) pos += new Vector2(Rng.Range(-7f, 7f), Rng.Range(-5f, 5f));
-            if (Map.IsBlockedAt(pos, 8)) pos = Map.CellCenter(sp.Cell);
+            if (Map.IsBlockedAt(pos, 8)) pos = Map.CellCenter(Map.StartCell);
             var e = new Enemy { Level = this, Position = pos, Name = "Enemy_" + sp.MonsterId };
             e.Init(def, Depth, sp.Elite, Rng);
+            e.RegionDepth = Depth;
             _entities.AddChild(e);
             Enemies.Add(e);
             if (def.Boss) Boss = e;
         }
+    }
+
+    /// <summary>Activates a world region: spawns its unclaimed props, NPCs and surviving monsters.</summary>
+    public void ActivateRegion(int depth)
+    {
+        if (BossRushMode || _activeRegions.ContainsKey(depth)) return;
+        var r = Map.EnsureRegion(depth);
+        var l = r.Local;
+        var save = Map.RegionSave(depth);
+        var re = new RegionEntities { Depth = depth };
+        _activeRegions[depth] = re;
+        void Add(Node n) { _entities.AddChild(n); re.Nodes.Add(n); }
+        Vector2 Cell(Vector2I? local) => local.HasValue ? Map.CellCenter(r.LocalToWorld(local.Value)) : Vector2.Zero;
+
+        if (r.ExitGateCell.HasValue)
+        {
+            var gate = new Stairs { Level = this, GateDepth = depth, Position = Map.CellCenter(r.ExitGateCell.Value), Name = "Gate_" + depth };
+            Add(gate);
+            re.Gate = gate;
+        }
+        if (l.AltarCell.HasValue)
+        {
+            var altar = new Altar { Level = this, Position = Cell(l.AltarCell), Name = "Altar_" + depth };
+            Add(altar);
+            re.Altar = altar;
+        }
+        if (l.CampfireCell.HasValue && !save.CampfireRested)
+        {
+            var camp = new Campfire { Level = this, RegionDepth = depth, Position = Cell(l.CampfireCell), Name = "Campfire_" + depth };
+            Add(camp);
+            re.Campfire = camp;
+        }
+        string classId = Game.I?.Data?.ClassId ?? "warrior";
+        var npcIds = Story.NpcsForFloor(depth, classId, Seed);
+        var npcCells = new List<Vector2I>();
+        if (l.NpcCell.HasValue) npcCells.Add(l.NpcCell.Value);
+        if (l.NpcCell2.HasValue) npcCells.Add(l.NpcCell2.Value);
+        for (int i = 0; i < npcIds.Count && i < npcCells.Count; i++)
+        {
+            var ndef = DataRegistry.Npc(npcIds[i]);
+            if (ndef == null) continue;
+            var npc = new Npc { Level = this, Def = ndef, Position = Cell(npcCells[i]), Name = "Npc_" + ndef.Id + "_" + depth };
+            Add(npc);
+            re.Npcs.Add(npc);
+            Npcs.Add(npc);
+        }
+        if (l.ChestCell.HasValue && !save.ChestOpened)
+        {
+            var chest = new Chest { Level = this, RegionDepth = depth, Position = Cell(l.ChestCell), LootIlvl = depth + 1, Name = "Chest_" + depth };
+            Add(chest);
+            re.Chests.Add(chest);
+            Chests.Add(chest);
+        }
+        if (l.ShrineCell.HasValue && !save.ShrineUsed)
+        {
+            var shrine = new Shrine { Level = this, RegionDepth = depth, Position = Cell(l.ShrineCell), Name = "Shrine_" + depth };
+            Add(shrine);
+            re.Shrine = shrine;
+        }
+        foreach (var tc in l.Torches)
+        {
+            var torch = new Torch { Level = this, Position = Cell(tc), Name = "Torch_" + depth };
+            Add(torch);
+            re.Torches.Add(torch);
+            Torches.Add(torch);
+        }
+        for (int i = 0; i < l.Spawns.Count; i++)
+        {
+            if (save.IsDead(i)) continue;
+            var sp = l.Spawns[i];
+            if (!DataRegistry.Monsters.TryGetValue(sp.MonsterId, out var def)) continue;
+            Vector2 pos = Cell(sp.Cell);
+            if (!def.Boss) pos += new Vector2(Rng.Range(-7f, 7f), Rng.Range(-5f, 5f));
+            if (Map.IsBlockedAt(pos, 8)) pos = Cell(sp.Cell);
+            var e = new Enemy { Level = this, Position = pos, Name = "Enemy_" + sp.MonsterId };
+            e.Init(def, depth, sp.Elite, Rng);
+            e.RegionDepth = depth;
+            e.SpawnIndex = i;
+            Add(e);
+            Enemies.Add(e);
+            re.Spawned.Add(e);
+            if (def.Boss) Boss = e;
+        }
+        SyncDirtyTiles();
+    }
+
+    /// <summary>Unloads a distant region while keeping its consumed state in the save data.</summary>
+    private void DeactivateRegion(int depth)
+    {
+        if (!_activeRegions.Remove(depth, out var re)) return;
+        foreach (var n in re.Nodes)
+        {
+            if (!IsInstanceValid(n)) continue;
+            if (n is Enemy e) Enemies.Remove(e);
+            else if (n is Npc npc) Npcs.Remove(npc);
+            else if (n is Chest chest) Chests.Remove(chest);
+            else if (n is Torch torch) Torches.Remove(torch);
+            n.QueueFree();
+        }
+        if (Stairs == re.Gate) Stairs = null;
+        if (Altar == re.Altar) Altar = null;
+        if (Campfire == re.Campfire) Campfire = null;
+        if (Shrine == re.Shrine) Shrine = null;
+    }
+
+    /// <summary>Current number of streamed regions (for diagnostics / tests).</summary>
+    public int ActiveRegionCount => _activeRegions.Count;
+    public bool IsRegionActive(int depth) => _activeRegions.ContainsKey(depth);
+
+    private void OnEnterRegion(int depth)
+    {
+        _activeRegionDepth = depth;
+        Depth = depth;
+        Map.ProjectActiveRegion(depth);
+        IsBossFloor = depth % 3 == 0;
+        ModifierId = Map.ModifierId ?? "";
+        var data = Game.I?.Data;
+        if (data == null) return;
+        data.Depth = depth;
+        data.MaxDepth = Mathf.Max(data.MaxDepth, depth);
+        data.LifetimeMaxDepth = Mathf.Max(data.LifetimeMaxDepth, depth);
+        data.WorldX = Player.Position.X;
+        data.WorldY = Player.Position.Y;
+        Story.OnFloorEntered(depth);
+        Game.I.ApplyEndlessMilestone(depth);
+        HeroSprite.RefreshAppearances(data);
+        Achievements.RefreshDerived();
+        Game.I.Ui?.Hud?.AddMessage($"进入第 {depth} 层 · {WorldMap.RegionName(depth)}", UiKit.Gold);
+        if (!string.IsNullOrEmpty(ModifierId) && Modifier != null)
+            Game.I.Ui?.Hud?.AddMessage($"环境词缀：{Modifier.Name} — {Modifier.Desc}",
+                Color.FromHtml(string.IsNullOrEmpty(Modifier.Color) ? "#c8a860" : Modifier.Color));
+        AudioManager.I?.PlayMusic(depth % 3 == 0 ? "boss" : "dungeon");
+        Game.I.MaybeResumeEnding(this);
+        Game.I.Save();
+    }
+
+    /// <summary>Streams regions near the hero; crossing a border never reloads the level.</summary>
+    public void UpdateWorldRegions(bool force = false)
+    {
+        if (BossRushMode || Player == null || !IsInstanceValid(Player) || Map == null) return;
+        SyncDirtyTiles();
+        int cellDepth = Map.DepthAtWorld(Player.Position);
+        int d = cellDepth > 0 ? Mathf.Clamp(cellDepth, 1, WorldMap.Cols * WorldMap.Rows) : _activeRegionDepth;
+        if (d != _activeRegionDepth)
+            OnEnterRegion(d);
+        else if (force)
+        {
+            var data = Game.I?.Data;
+            if (data != null)
+            {
+                data.Depth = _activeRegionDepth;
+                data.WorldX = Player.Position.X;
+                data.WorldY = Player.Position.Y;
+            }
+        }
+        int lo = Math.Max(1, d - 1), hi = Math.Min(WorldMap.Cols * WorldMap.Rows, d + 2);
+        for (int k = lo; k <= hi; k++) ActivateRegion(k);
+        foreach (int k in new List<int>(_activeRegions.Keys))
+            if (k < lo || k > hi) DeactivateRegion(k);
+        if (_activeRegions.TryGetValue(d, out var cur))
+        {
+            Stairs = cur.Gate;
+            Altar = cur.Altar;
+            Campfire = cur.Campfire;
+            Shrine = cur.Shrine;
+        }
+        Boss = null;
+        foreach (var e in Enemies)
+            if (IsInstanceValid(e) && !e.Dead && e.IsBoss) { Boss = e; break; }
+    }
+
+    /// <summary>Moves the hero into another region of the same world (used by Descend / dev harness).</summary>
+    public void MoveToRegion(int depth)
+    {
+        if (BossRushMode || Map == null || Player == null || !IsInstanceValid(Player)) return;
+        depth = Mathf.Clamp(depth, 1, WorldMap.Cols * WorldMap.Rows);
+        Map.EnsureThrough(depth);
+        SyncDirtyTiles();
+        var r = Map.Region(depth);
+        Player.Position = Map.CellCenter(r.LocalToWorld(r.Local.StartCell));
+        UpdateWorldRegions(true);
+    }
+
+    /// <summary>Respawns nearby active regions from their persisted state (used after a difficulty switch).</summary>
+    public void RefreshActiveRegions()
+    {
+        if (BossRushMode || Map == null) return;
+        foreach (int d in new List<int>(_activeRegions.Keys)) DeactivateRegion(d);
+        UpdateWorldRegions(true);
+    }
+
+    /// <summary>Death retry restores this region's monsters, props and boss gate without touching other regions.</summary>
+    public void ResetRegionForRetry(int depth)
+    {
+        if (BossRushMode || Map == null) return;
+        var save = Map.RegionSave(depth);
+        save.DeadSpawns.Clear();
+        save.ChestOpened = false;
+        save.ShrineUsed = false;
+        save.CampfireRested = false;
+        save.BossDefeated = false;
+        var r = Map.Region(depth);
+        if (r != null && depth % 3 == 0)
+        {
+            r.GateUnlocked = false;
+            Map.ApplyGateTiles(r, false);
+            SyncDirtyTiles();
+        }
+        DeactivateRegion(depth);
+        ActivateRegion(depth);
+        UpdateWorldRegions(true);
     }
 
     private void SetupCamera()
@@ -289,6 +549,12 @@ public partial class Level : Node2D
         {
             _exploreTimer = 0.15f;
             MarkExplored(Player.Position, 6);
+        }
+        _regionTimer -= dt;
+        if (_regionTimer <= 0)
+        {
+            _regionTimer = 0.25f;
+            UpdateWorldRegions();
         }
 
         // hold-to-move
@@ -910,13 +1176,17 @@ public partial class Level : Node2D
         }
         // trial shrine guard tracking
         if (Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
+        int depth = e.RegionDepth > 0 && !BossRushMode ? e.RegionDepth : Depth;
+        if (!BossRushMode && e.SpawnIndex >= 0)
+            Map.RegionSave(depth).MarkDead(e.SpawnIndex);
         // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)
         if (!BossRushMode)
-            Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", Depth);
+            Story.OnEnemyKilled(e, e.Elite, e.IsBoss, e.Def != null ? e.Def.Id : "", depth);
 
         if (e.IsBoss)
         {
             BossDefeated = true;
+            if (!BossRushMode) Map.MarkBossDefeated(depth);
             Shake(6f, 0.5f);
             if (BossRushMode)
             {
@@ -924,7 +1194,7 @@ public partial class Level : Node2D
                 return;
             }
             // boss drop: guaranteed charm (护符) into inventory or on the ground
-            var charm = ItemGenerator.RandomCharm(Depth + 2, Rng, rare: Depth >= 9);
+            var charm = ItemGenerator.RandomCharm(depth + 2, Rng, rare: depth >= 9);
             if (charm != null)
             {
                 var bd = Game.I.Data;
@@ -939,12 +1209,14 @@ public partial class Level : Node2D
             }
             // D2-style quest reward: bosses grant extra skill points
             Game.I.Data.SkillPoints += 2;
-            Game.I.Notify($"{e.DisplayName}倒下了！通往下一层的阶梯已经开启（技能点 +2）。", new Color("#ffd84a"));
-            Stairs?.Refresh();
-            if (Depth >= 21 && e.Def != null)
-                GrantEndlessBossReward(e.Def.Id, e.Position);
+            Game.I.Notify($"{e.DisplayName}倒下了！通往第 {depth + 1} 区的关隘已经开启（技能点 +2）。", new Color("#ffd84a"));
+            SyncDirtyTiles();
+            foreach (var re in _activeRegions.Values)
+                re.Gate?.Refresh();
+            if (depth >= 21 && e.Def != null)
+                GrantEndlessBossReward(e.Def.Id, e.Position, depth);
             // boss death lines / ending / chapter-1 victory
-            bool firstWardenCh1 = Depth == 3 && !Game.I.Data.DefeatedWarden;
+            bool firstWardenCh1 = depth == 3 && !Game.I.Data.DefeatedWarden;
             if (firstWardenCh1)
             {
                 Game.I.Data.DefeatedWarden = true;
@@ -952,7 +1224,7 @@ public partial class Level : Node2D
             }
             // Relic choice must run BEFORE the death dialogue: BeginAutoDialogue calls CloseAllPanels(),
             // which used to silently close the relic picker and swallow the reward.
-            var relicChoices = Relics.PickChoices(Game.I.Data, 2, Seed * 13 + Depth * 71);
+            var relicChoices = Relics.PickChoices(Game.I.Data, 2, Seed * 13 + depth * 71);
             if (relicChoices.Count > 0 && Game.I.Ui != null)
                 Game.I.Ui.OpenRelicChoice(relicChoices, () => HandleBossStory(e, firstWardenCh1));
             else
@@ -969,19 +1241,19 @@ public partial class Level : Node2D
         _ => "weapon",
     };
 
-    private void GrantEndlessBossReward(string bossId, Vector2 at)
+    private void GrantEndlessBossReward(string bossId, Vector2 at, int depth)
     {
         var data = Game.I.Data;
-        int tier = Mathf.Max(1, (Depth - 21) / 3 + 1);
+        int tier = Mathf.Max(1, (depth - 21) / 3 + 1);
         int embers = 20 + tier * 10;
         data.Embers += embers;
         data.SkillPoints += 1;
         DropGem(at);
         DropGem(at);
         string slot = EndlessBossRewardSlot(bossId);
-        var unique = ItemGenerator.RandomUniqueForSlot(slot, Depth + 2, Rng, data.ClassId);
+        var unique = ItemGenerator.RandomUniqueForSlot(slot, depth + 2, Rng, data.ClassId);
         if (unique == null)
-            unique = ItemGenerator.RandomUniqueForSlot("weapon", Depth + 2, Rng, data.ClassId);
+            unique = ItemGenerator.RandomUniqueForSlot("weapon", depth + 2, Rng, data.ClassId);
         if (unique != null)
         {
             if (data.Inventory.Count < SaveData.InventorySize)
@@ -1004,13 +1276,14 @@ public partial class Level : Node2D
     {
         var ui = Game.I?.Ui;
         if (ui == null) return;
+        int depth = e != null && e.RegionDepth > 0 && !BossRushMode ? e.RegionDepth : Depth;
         string deathNode = null;
         bool ending = false;
-        if (Depth == 3) deathNode = "warden_death_1";
-        else if (Depth == 6) deathNode = "butcher_death_1";
-        else if (Depth == 9) deathNode = "overlord_death_1";
-        else if (Depth == 12) deathNode = "butcher2_death_1";
-        else if (Depth == 15 && !Game.I.Data.EndingSeen) { ending = true; }
+        if (depth == 3) deathNode = "warden_death_1";
+        else if (depth == 6) deathNode = "butcher_death_1";
+        else if (depth == 9) deathNode = "overlord_death_1";
+        else if (depth == 12) deathNode = "butcher2_death_1";
+        else if (depth == 15 && !Game.I.Data.EndingSeen) { ending = true; }
         if (deathNode != null)
         {
             bool wasCh1 = firstWardenCh1;
@@ -1029,7 +1302,7 @@ public partial class Level : Node2D
                 ui.BeginAutoDialogue("ending_intro_1", "moen", null, lockClose: true);
             };
         }
-        else if (Depth == 15)
+        else if (depth == 15)
         {
             // Final boss defeated again on a higher difficulty (the ending already played):
             // the ending dialogue is skipped, but the difficulty clear must still fire so the
@@ -1043,18 +1316,32 @@ public partial class Level : Node2D
         }
     }
 
+    /// <summary>
+    /// Open-world border crossing: no floor reload, no loading screen. Clicking the gate simply
+    /// steps the hero through the unlocked passage; continuous walking works just as well.
+    /// </summary>
     public void TryUseStairs()
     {
         if (BossRushMode) return;
-        if (BossLock)
+        int depth = _activeRegionDepth;
+        if (Map.IsExitLocked(depth))
         {
-            string bossName = Boss != null && IsInstanceValid(Boss) ? Boss.DisplayName : "守层首领";
-            Game.I.Notify($"击败{bossName}后才能继续深入！", UiKit.Red);
+            string bossName = Boss != null && IsInstanceValid(Boss) ? Boss.DisplayName : "守关首领";
+            Game.I.Notify($"击败{bossName}后才能打开通往第 {depth + 1} 区的关隘！", UiKit.Red);
             AudioManager.I?.PlaySfx("error", -4f);
             return;
         }
         AudioManager.I?.PlaySfx("stairs", -3f);
-        Game.I.Descend();
+        var r = Map.Region(depth);
+        var next = Map.Region(depth + 1);
+        if (r?.ExitGateCell.HasValue != true || next == null || Player == null || !IsInstanceValid(Player)) return;
+        Vector2 gate = Map.CellCenter(r.ExitGateCell.Value);
+        Vector2 toward = Map.CellCenter(next.LocalToWorld(next.Local.StartCell)) - gate;
+        if (toward.LengthSquared() > 1f)
+        {
+            Vector2 step = gate + toward.Normalized() * (Tile * 1.25f);
+            if (!Map.IsBlockedAt(step, 9f)) Player.Position = step;
+        }
     }
 
     public void TryOpenAltar()

@@ -26,6 +26,7 @@ public partial class GameUi : CanvasLayer
     public SettingsPanel Settings;
     public HotkeyPanel Hotkeys;
     public RelicChoicePanel RelicChoice;
+    public WorldMapPanel WorldMap;
 
     public bool MenuVisible => Menu != null && Menu.Visible;
 
@@ -49,6 +50,7 @@ public partial class GameUi : CanvasLayer
         (Settings != null && Settings.Visible) ||
         (Hotkeys != null && Hotkeys.Visible) ||
         (RelicChoice != null && RelicChoice.Visible) ||
+        (WorldMap != null && WorldMap.Visible) ||
         MenuVisible;
 
     public void Build()
@@ -141,6 +143,9 @@ public partial class GameUi : CanvasLayer
         RelicChoice = new RelicChoicePanel { Name = "RelicChoice", Visible = false };
         AddChild(RelicChoice);
         RelicChoice.Build();
+
+        WorldMap = new WorldMapPanel { Name = "WorldMapPanel", Visible = false };
+        AddChild(WorldMap);
     }
 
     public void OpenRelicChoice(System.Collections.Generic.List<string> relicIds, System.Action onDone, bool allowSkip = true)
@@ -168,6 +173,7 @@ public partial class GameUi : CanvasLayer
         if (Victory != null) Victory.Visible = false;
         if (Settings != null) Settings.Visible = false;
         if (Hotkeys != null) Hotkeys.Visible = false;
+        if (WorldMap != null) WorldMap.Visible = false;
         Hud.Visible = false;
         Menu.Visible = true;
         Menu.SetHasSave(hasSave);
@@ -222,6 +228,7 @@ public partial class GameUi : CanvasLayer
         if (Shop != null) Shop.Visible = false;
         if (Achievement != null) Achievement.Visible = false;
         if (Codex != null) Codex.Visible = false;
+        if (WorldMap != null) WorldMap.Visible = false;
     }
 
     public void BeginAutoDialogue(string nodeId, string speakerNpcId, System.Action onClose, bool lockClose = false)
@@ -436,7 +443,7 @@ public partial class GameUi : CanvasLayer
                 {
                     Resume();
                 }
-                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible || QuestLog.Visible || Achievement.Visible || Codex.Visible)
+                else if (Inventory.Visible || Character.Visible || Skills.Visible || Altar.Visible || Craft.Visible || Gem.Visible || QuestLog.Visible || Achievement.Visible || Codex.Visible || WorldMap.Visible)
                 {
                     CloseAllPanels();
                     AudioManager.I?.PlaySfx("ui_click", -8f);
@@ -456,6 +463,11 @@ public partial class GameUi : CanvasLayer
             else if (key == Key.J) Toggle(QuestLog);
             else if (key == Key.U) Toggle(Achievement);
             else if (key == Key.B) Toggle(Codex);
+            else if (key == Key.M)
+            {
+                if (WorldMap.Visible) { CloseAllPanels(); AudioManager.I?.PlaySfx("ui_click", -8f); }
+                else { CloseAllPanels(); WorldMap.Open(); AudioManager.I?.PlaySfx("ui_click", -8f); }
+            }
         }
     }
 }

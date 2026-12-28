@@ -51,7 +51,7 @@ public class SaveData
     /// <summary>Maximum stacked health potions.</summary>
     public const int MaxPotions = 99;
 
-    public int Version = 7;
+    public int Version = 8;
     public string ClassId = "warrior";
     public string Difficulty = "normal";
     public List<string> UnlockedDifficulties = new() { "normal" };
@@ -81,9 +81,16 @@ public class SaveData
     public int Embers = 0;
     public int Potions = 3;
     public int Depth = 1;
-    /// <summary>Deepest floor reached in this run (used for endless milestones and records).</summary>
+    /// <summary>Deepest region reached in this run (used for endless milestones and records).</summary>
     public int MaxDepth = 1;
+    /// <summary>Seed of the single persistent open world (formerly the per-floor seed).</summary>
     public int FloorSeed = 0;
+    // ---- v8 open world state ----
+    /// <summary>Player position inside the continuous world; &lt;=0 places the player at the region entrance.</summary>
+    public float WorldX = 0f;
+    public float WorldY = 0f;
+    /// <summary>Per-region consumed state (dead spawns, chests, shrines, campfires, bosses).</summary>
+    public Dictionary<int, WorldRegionSave> RegionStates = new();
     /// <summary>Persisted vitals; &lt;= 0 means "unspecified" (spawn at full).</summary>
     public float Hp = -1f;
     public float Mp = -1f;
