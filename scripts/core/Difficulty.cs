@@ -66,6 +66,9 @@ public static class Difficulty
         {
             Game.I.Save();
             Game.I.EnterFloor(data.Depth);
+            // In the open world EnterFloor reuses the same Level; respawn nearby monsters so
+            // the new difficulty scaling takes effect immediately.
+            Game.I.Level?.RefreshActiveRegions();
         }
         return true;
     }

@@ -321,6 +321,7 @@ public partial class DevHarness : Node
                 var rc = Relics.PickChoices(Game.I.Data, 3, 7);
                 ui.OpenRelicChoice(rc, null);
             }
+            else if (panel == "world") ui.WorldMap.Open();
             else if (panel == "pause") ui.OpenPause();
             else if (panel == "resume") ui.Resume();
         }
@@ -1476,8 +1477,8 @@ public partial class DevHarness : Node
         var skin = HeroSprite.Get(sd);
         Check(skin != null && skin.GetWidth() == HeroSprite.TexCell * HeroSprite.Cols && skin.GetHeight() == HeroSprite.TexCell * HeroSprite.Rows, "hero sprite generated for equipment variants");
 
-        // fresh floor, then exercise every active/summon skill effect for all three classes
-        g.EnterFloor(g.Data.Depth);
+        // fresh start in the persistent open world, then exercise every active/summon skill effect
+        g.RetryFloor();
         var lv2 = g.Level;
         var p2 = lv2?.Player;
         Check(lv2 != null && p2 != null, "fresh floor after retry");
@@ -2468,6 +2469,114 @@ public partial class DevHarness : Node
         ui.Character._Process(0.016); // closed panels process one frame before hiding state
         Check(!ui.Character.PrestigeArmed, "closing the character panel disarms the prestige confirmation");
         g.Data = savedDataForPresArm;
+        ui.CloseAllPanels();
+
+        // ---- OPEN WORLD: one continuous persistent map, region streaming, boss gates ----
+        g.ShowMenu(); // start a fresh world with a fixed seed
+        g.InGame = true;
+        var worldD = SaveData.CreateNew("warrior");
+        worldD.FloorSeed = 424242;
+        g.Data = worldD;
+        g.EnterFloor(1);
+        var wlv = g.Level;
+        var world = wlv?.Map;
+        Check(world != null && world.Regions.Count >= 2 && wlv.ActiveRegionCount > 0 && wlv.ActiveRegionCount <= 4,
+            "open world builds one continuous map with bounded region streaming");
+        if (world != null)
+        {
+            world.EnsureThrough(21);
+            wlv.SyncDirtyTiles();
+            // boss gate seals the passage until the boss falls
+            bool gateLocked = world.IsExitLocked(3);
+            var gate3 = world.Region(3).ExitGateCell.Value;
+            bool sealedTile = world.Tiles[gate3.X, gate3.Y] == 2;
+            world.MarkBossDefeated(3);
+            bool openedTile = world.Tiles[gate3.X, gate3.Y] == 1 && !world.IsExitLocked(3);
+            Check(gateLocked && sealedTile && openedTile, "boss gate seals the crossing until the boss is defeated");
+            for (int d = 6; d <= 18; d += 3) world.MarkBossDefeated(d);
+            bool adjacent = true, connected = true;
+            for (int d = 1; d <= 20; d++)
+            {
+                var (c1, r1) = WorldMap.GridOf(d);
+                var (c2, r2) = WorldMap.GridOf(d + 1);
+                if (Math.Abs(c1 - c2) + Math.Abs(r1 - r2) != 1) adjacent = false;
+                var a = world.Region(d);
+                var b = world.Region(d + 1);
+                if (wlv.FindPath(world.CellCenter(a.LocalToWorld(a.Local.StartCell)),
+                                 world.CellCenter(b.LocalToWorld(b.Local.StartCell)), 8f).Count == 0)
+                    connected = false;
+            }
+            Check(adjacent && connected, "consecutive regions are adjacent and reachable by walking");
+
+            // walking across a region border updates depth in place (no level reload)
+            var wr2 = world.Region(2);
+            Vector2 pos2 = world.CellCenter(wr2.LocalToWorld(wr2.Local.StartCell));
+            wlv.Player.Position = pos2;
+            wlv.UpdateWorldRegions();
+            Check(ReferenceEquals(g.Level, wlv) && wlv.Depth == 2 && worldD.Depth == 2 && worldD.MaxDepth >= 2
+                  && wlv.ActiveRegionCount <= 4,
+                "crossing into region 2 updates depth in place without reloading the level");
+            // backtracking is free and preserves deepest record / consumed state
+            var regSave2 = world.RegionSave(2);
+            regSave2.MarkDead(0);
+            regSave2.ChestOpened = true;
+            regSave2.CampfireRested = true;
+            var wr1 = world.Region(1);
+            wlv.Player.Position = world.CellCenter(wr1.LocalToWorld(wr1.Local.StartCell));
+            wlv.UpdateWorldRegions();
+            int maxBefore = worldD.MaxDepth;
+            Check(ReferenceEquals(g.Level, wlv) && wlv.Depth == 1 && worldD.Depth == 1 && worldD.MaxDepth == maxBefore
+                  && regSave2.IsDead(0) && regSave2.ChestOpened,
+                "backtracking keeps deepest record and per-region consumed state");
+            // saved world position & region states survive a save/load roundtrip
+            Vector2 savedWorldPos = world.CellCenter(wr2.LocalToWorld(wr2.Local.StartCell)) + new Vector2(4, 2);
+            wlv.Player.Position = savedWorldPos;
+            worldD.Depth = 2;
+            worldD.WorldX = savedWorldPos.X;
+            worldD.WorldY = savedWorldPos.Y;
+            g.Save();
+            var loadedWorld = g.Load();
+            Check(loadedWorld.Version == Game.SaveVersion && loadedWorld.RegionStates.TryGetValue(2, out var rs2)
+                  && rs2.IsDead(0) && rs2.ChestOpened && rs2.CampfireRested
+                  && Mathf.Abs(loadedWorld.WorldX - savedWorldPos.X) < 0.01f,
+                "v8 save persists hero world position and per-region state");
+            g.ShowMenu();
+            g.ContinueGame();
+            Check(g.Level != null && g.Level.Depth == 2
+                  && g.Level.Player.Position.DistanceTo(savedWorldPos) < 1f,
+                "ContinueGame restores the hero at the saved world position");
+            // consumed campfire/chest are not respawned on re-entry
+            g.Level.Player.Position = savedWorldPos;
+            g.Level.UpdateWorldRegions();
+            Check(g.Level.Campfire == null && !g.Level.Chests.Exists(c => c.RegionDepth == 2),
+                "rested campfire and opened chest stay consumed when revisiting a region");
+            // world map overview panel
+            ui.WorldMap.Open();
+            Check(ui.WorldMap.Visible && ui.IsModalOpen, "world map overview opens with M");
+            ui.CloseAllPanels();
+            // endless regions are part of the same world
+            var r21 = world.Region(21);
+            Check(r21 != null && wlv.FindPath(world.CellCenter(world.Region(20).LocalToWorld(world.Region(20).Local.StartCell)),
+                                             world.CellCenter(r21.LocalToWorld(r21.Local.StartCell)), 8f).Count > 0,
+                "endless regions extend the same contiguous world");
+
+            // death retry revives in place and resets only the current region
+            var retryD = SaveData.CreateNew("warrior");
+            retryD.FloorSeed = 12345;
+            g.Data = retryD;
+            g.EnterFloor(2);
+            var rlv = g.Level;
+            rlv.Map.RegionSave(1).MarkDead(2);
+            rlv.Map.RegionSave(2).MarkDead(0);
+            rlv.Player.TakeDamage(999999f, DamageType.Physical, 2);
+            g.RetryFloor();
+            Check(rlv == g.Level && rlv.Player != null && !rlv.Player.Dead
+                  && !rlv.Map.RegionSave(2).IsDead(0) && rlv.Map.RegionSave(1).IsDead(2),
+                "death retry revives in the same world and resets only the current region");
+        }
+        ui.CloseAllPanels();
+        g.Data = savedDataForPresArm;
+        g.EnterFloor(1);
         ui.CloseAllPanels();
 
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");

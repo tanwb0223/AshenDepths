@@ -1339,6 +1339,23 @@ public partial class Player : Node2D
         }
     }
 
+    /// <summary>Revives the hero in place in the persistent world (death retry, no level reload).</summary>
+    public void Revive()
+    {
+        Dead = false;
+        _deathTimer = 0f;
+        _deathReported = false;
+        _potionCd = 0f;
+        _invulnTimer = 0f;
+        Modulate = Colors.White;
+        Hp = MaxHp;
+        Mp = MaxMp;
+        ClearStatuses();
+        StopPath();
+        AttackTarget = null;
+        Interact = null;
+    }
+
     private void Die()
     {
         Dead = true;

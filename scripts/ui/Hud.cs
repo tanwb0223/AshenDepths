@@ -435,13 +435,16 @@ public partial class HudOverlay : Control
         DrawRect(new Rect2(mx, my + ms - 1, ms, 1), new Color("#4a4560"));
         DrawRect(new Rect2(mx, my, 1, ms), new Color("#4a4560"));
         DrawRect(new Rect2(mx + ms - 1, my, 1, ms), new Color("#4a4560"));
-        int ox = (int)(mx + (ms - map.W) / 2f);
-        int oy = (int)(my + (ms - map.H) / 2f);
+        // open world: 1px-per-tile window centred on the hero (no floor teleport)
+        var pc0 = player != null && IsInstanceValid(player) ? map.WorldToCell(player.Position) : map.StartCell;
+        int view = (int)ms;
+        int camX = pc0.X - view / 2, camY = pc0.Y - view / 2;
+        int ox = (int)mx - camX, oy = (int)my - camY;
         var floorCol = new Color(0.36f, 0.34f, 0.48f, 0.95f);
         var wallCol = new Color(0.16f, 0.14f, 0.24f, 0.9f);
-        for (int gy = 0; gy < map.H; gy++)
+        for (int gy = Mathf.Max(0, camY); gy < Mathf.Min(map.H, camY + view); gy++)
         {
-            for (int gx = 0; gx < map.W; gx++)
+            for (int gx = Mathf.Max(0, camX); gx < Mathf.Min(map.W, camX + view); gx++)
             {
                 if (!map.Explored[gx, gy]) continue;
                 byte t = map.Tiles[gx, gy];
@@ -449,26 +452,27 @@ public partial class HudOverlay : Control
                 else if (t == 2) DrawRect(new Rect2(ox + gx, oy + gy, 1, 1), wallCol);
             }
         }
-        // stairs
-        if (map.Explored[map.StairsCell.X, map.StairsCell.Y])
+        bool Seen(int x, int y) => map.InBounds(x, y) && map.Explored[x, y];
+        // gate to the next region
+        if (Seen(map.StairsCell.X, map.StairsCell.Y))
             DrawRect(new Rect2(ox + map.StairsCell.X - 1, oy + map.StairsCell.Y - 1, 3, 3), Level.BossLock ? new Color("#b04a4a") : new Color("#ffd84a"));
         // chest
-        if (map.ChestCell.HasValue && map.Explored[map.ChestCell.Value.X, map.ChestCell.Value.Y])
+        if (map.ChestCell.HasValue && Seen(map.ChestCell.Value.X, map.ChestCell.Value.Y))
             DrawRect(new Rect2(ox + map.ChestCell.Value.X, oy + map.ChestCell.Value.Y, 2, 2), new Color("#5ad8e0"));
         // shrine (purple)
-        if (map.ShrineCell.HasValue && map.Explored[map.ShrineCell.Value.X, map.ShrineCell.Value.Y])
+        if (map.ShrineCell.HasValue && Seen(map.ShrineCell.Value.X, map.ShrineCell.Value.Y))
             DrawRect(new Rect2(ox + map.ShrineCell.Value.X, oy + map.ShrineCell.Value.Y, 2, 2), new Color("#c58cff"));
         // offering altar (green) & campfire (orange)
-        if (map.AltarCell.HasValue && map.Explored[map.AltarCell.Value.X, map.AltarCell.Value.Y])
+        if (map.AltarCell.HasValue && Seen(map.AltarCell.Value.X, map.AltarCell.Value.Y))
             DrawRect(new Rect2(ox + map.AltarCell.Value.X, oy + map.AltarCell.Value.Y, 2, 2), new Color("#5ae06a"));
-        if (map.CampfireCell.HasValue && map.Explored[map.CampfireCell.Value.X, map.CampfireCell.Value.Y])
+        if (map.CampfireCell.HasValue && Seen(map.CampfireCell.Value.X, map.CampfireCell.Value.Y))
             DrawRect(new Rect2(ox + map.CampfireCell.Value.X, oy + map.CampfireCell.Value.Y, 2, 2), new Color("#ff9a3c"));
         // NPCs: cyan dots; pulsing gold marker when they offer or accept a quest
         foreach (var n in Level.Npcs)
         {
             if (!IsInstanceValid(n)) continue;
             var nc = map.WorldToCell(n.Position);
-            if (!map.InBounds(nc.X, nc.Y) || !map.Explored[nc.X, nc.Y]) continue;
+            if (!Seen(nc.X, nc.Y)) continue;
             if (Story.HasTurnin(n) || Story.HasOffer(n))
             {
                 DrawRect(new Rect2(ox + nc.X - 1, oy + nc.Y - 1, 3, 3), new Color("#ffd84a"));
@@ -484,7 +488,7 @@ public partial class HudOverlay : Control
         {
             if (!IsInstanceValid(e) || e.Dead) continue;
             var c = map.WorldToCell(e.Position);
-            if (!map.InBounds(c.X, c.Y) || !map.Explored[c.X, c.Y]) continue;
+            if (!Seen(c.X, c.Y)) continue;
             if (e.IsBoss) DrawRect(new Rect2(ox + c.X - 1, oy + c.Y - 1, 3, 3), new Color("#ff7a2c"));
             else if (e.Elite) DrawRect(new Rect2(ox + c.X, oy + c.Y, 2, 2), new Color("#ffb020"));
             else DrawRect(new Rect2(ox + c.X, oy + c.Y, 1, 1), new Color("#e05050"));
@@ -492,11 +496,10 @@ public partial class HudOverlay : Control
         // player
         if (player != null && IsInstanceValid(player))
         {
-            var pc = map.WorldToCell(player.Position);
-            DrawRect(new Rect2(ox + pc.X - 1, oy + pc.Y - 1, 3, 3), new Color("#0a0810"));
-            DrawRect(new Rect2(ox + pc.X, oy + pc.Y, 1, 1), new Color("#fff2a0"));
+            DrawRect(new Rect2(mx + view / 2f - 1, my + view / 2f - 1, 3, 3), new Color("#0a0810"));
+            DrawRect(new Rect2(mx + view / 2f, my + view / 2f, 1, 1), new Color("#fff2a0"));
         }
-        UiKit.DrawText(this, "灰烬深渊", mx + ms / 2, my + ms + 2, UiKit.Muted, 12, align: 1);
+        UiKit.DrawText(this, "开放世界 · M 总览", mx + ms / 2, my + ms + 2, UiKit.Muted, 10, align: 1);
 
         // ---------------- quest tracker (top-left, anchored near the top) ----------------
         float questBottom = DrawQuestTracker(data, 6f);

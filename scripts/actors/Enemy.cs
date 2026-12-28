@@ -11,6 +11,10 @@ public partial class Enemy : Node2D
     public MonsterDef Def;
     public int Mlvl;
     public bool Elite, IsBoss;
+    /// <summary>World region this monster belongs to (open world); equals its spawn depth.</summary>
+    public int RegionDepth;
+    /// <summary>Index into the generating region's spawn list, for persistent kill tracking (-1 for dynamic spawns).</summary>
+    public int SpawnIndex = -1;
     public float Hp, MaxHp;
     public float Radius;
     public bool Dead;
