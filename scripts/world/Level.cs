@@ -25,6 +25,15 @@ public partial class Level : Node2D
     public Shrine Shrine;
     public string ModifierId = "";
     public FloorModifierDef Modifier => DataRegistry.Modifier(ModifierId);
+
+    /// <summary>Environment modifier for a given region depth (Boss Rush arenas never carry one).</summary>
+    public FloorModifierDef ModifierForRegion(int depth)
+    {
+        if (BossRushMode || Map == null) return null;
+        if (depth == Depth || depth == _activeRegionDepth) return Modifier;
+        var r = Map.Region(depth);
+        return r?.Local != null ? DataRegistry.Modifier(r.Local.ModifierId) : null;
+    }
     public bool BossRushMode;
     public int RushWave;
     public string RushBossId = "";
@@ -371,6 +380,7 @@ public partial class Level : Node2D
             if (save.IsDead(i)) continue;
             var sp = l.Spawns[i];
             if (!DataRegistry.Monsters.TryGetValue(sp.MonsterId, out var def)) continue;
+            if (def.Boss && save.BossDefeated) continue;
             Vector2 pos = Cell(sp.Cell);
             if (!def.Boss) pos += new Vector2(Rng.Range(-7f, 7f), Rng.Range(-5f, 5f));
             if (Map.IsBlockedAt(pos, 8)) pos = Cell(sp.Cell);
@@ -381,7 +391,6 @@ public partial class Level : Node2D
             Add(e);
             Enemies.Add(e);
             re.Spawned.Add(e);
-            if (def.Boss) Boss = e;
         }
         SyncDirtyTiles();
     }
@@ -398,6 +407,14 @@ public partial class Level : Node2D
             else if (n is Chest chest) Chests.Remove(chest);
             else if (n is Torch torch) Torches.Remove(torch);
             n.QueueFree();
+        }
+        // Dynamic spawns (boss adds, trial-shrine guards) are not in re.Nodes; unload them too.
+        for (int i = Enemies.Count - 1; i >= 0; i--)
+        {
+            var e = Enemies[i];
+            if (!IsInstanceValid(e) || e.RegionDepth != depth) continue;
+            Enemies.RemoveAt(i);
+            e.QueueFree();
         }
         if (Stairs == re.Gate) Stairs = null;
         if (Altar == re.Altar) Altar = null;
@@ -416,6 +433,10 @@ public partial class Level : Node2D
         Map.ProjectActiveRegion(depth);
         IsBossFloor = depth % 3 == 0;
         ModifierId = Map.ModifierId ?? "";
+        // The environment modifier differs per region: refresh the hero's stats immediately so
+        // damage%, move speed, dodge, mana cost, magic find / gold find etc. take effect on entry.
+        if (Player != null && IsInstanceValid(Player) && !Player.Dead)
+            Player.RecalcStats(false);
         var data = Game.I?.Data;
         if (data == null) return;
         data.Depth = depth;
@@ -467,8 +488,9 @@ public partial class Level : Node2D
             Shrine = cur.Shrine;
         }
         Boss = null;
-        foreach (var e in Enemies)
-            if (IsInstanceValid(e) && !e.Dead && e.IsBoss) { Boss = e; break; }
+        if (_activeRegions.TryGetValue(d, out var curRegion))
+            foreach (var e in curRegion.Spawned)
+                if (IsInstanceValid(e) && !e.Dead && e.IsBoss) { Boss = e; break; }
     }
 
     /// <summary>Moves the hero into another region of the same world (used by Descend / dev harness).</summary>
@@ -511,6 +533,39 @@ public partial class Level : Node2D
         DeactivateRegion(depth);
         ActivateRegion(depth);
         UpdateWorldRegions(true);
+    }
+
+    /// <summary>
+    /// Difficulty switch resets the persistent world's consumed state (bosses / gates / chests /
+    /// shrines / campfires / dead spawns) so the new difficulty plays like a fresh world and
+    /// story bosses (including depth 15) can be fought again for the difficulty unlock chain.
+    /// </summary>
+    public void ResetWorldForNewDifficulty(int focusDepth)
+    {
+        if (BossRushMode || Map == null) return;
+        var data = Game.I?.Data;
+        if (data != null)
+        {
+            data.RegionStates = new Dictionary<int, WorldRegionSave>();
+            data.WorldX = 0f;
+            data.WorldY = 0f;
+        }
+        foreach (var r in Map.Regions.Values)
+        {
+            if (r == null) continue;
+            r.GateUnlocked = r.Depth % 3 != 0;
+            Map.ApplyGateTiles(r, r.GateUnlocked);
+        }
+        SyncDirtyTiles();
+        foreach (int d in new List<int>(_activeRegions.Keys)) DeactivateRegion(d);
+        foreach (var pr in Projectiles) if (IsInstanceValid(pr)) pr.QueueFree();
+        Projectiles.Clear();
+        foreach (var z in Zones) if (IsInstanceValid(z)) z.QueueFree();
+        Zones.Clear();
+        foreach (var sm in Summons) if (IsInstanceValid(sm)) sm.QueueFree();
+        Summons.Clear();
+        Boss = null;
+        SyncDirtyTiles();
     }
 
     private void SetupCamera()
@@ -980,11 +1035,14 @@ public partial class Level : Node2D
 
     // ------------------------------------------------------------------ spawning
 
-    public Enemy SpawnEnemy(string monsterId, Vector2 pos, bool elite = false)
+    public Enemy SpawnEnemy(string monsterId, Vector2 pos, bool elite = false, int regionDepth = -1)
     {
+        if (regionDepth <= 0) regionDepth = Depth;
         var def = DataRegistry.Monsters[monsterId];
         var e = new Enemy { Level = this, Position = pos, Name = "Enemy_" + monsterId };
-        e.Init(def, Depth, elite, Rng);
+        e.Init(def, regionDepth, elite, Rng);
+        e.RegionDepth = regionDepth;
+        e.SpawnIndex = -1;
         _entities.AddChild(e);
         Enemies.Add(e);
         return e;
@@ -1116,8 +1174,9 @@ public partial class Level : Node2D
         Game.I.Notify($"获得 {gem.Name}（宝石/符文）", Color.FromHtml(string.IsNullOrEmpty(gem.Color) ? "#ffffff" : gem.Color));
     }
 
-    public void DropLoot(Vector2 pos, int ilvl, float magicFind, bool boss, bool elite, float goldFind = 0f, float potionFind = 0f)
+    public void DropLoot(Vector2 pos, int ilvl, float magicFind, bool boss, bool elite, float goldFind = 0f, float potionFind = 0f, FloorModifierDef modifierOverride = null)
     {
+        var mod = modifierOverride ?? Modifier;
         if (boss || Rng.Chance(0.72f))
         {
             int amount = Rng.Range(3, 8) * Math.Max(1, ilvl) * (boss ? 14 : elite ? 4 : 1) + (boss ? 80 : 0);
@@ -1130,14 +1189,14 @@ public partial class Level : Node2D
             DropPotion(pos);
         }
         else if (Rng.Chance(elite ? 0.32f : 0.1f) || (potionFind > 0f && Rng.Chance(potionFind / 100f))
-                 || (Modifier != null && Modifier.PotionBonusPct > 0f && Rng.Chance(Modifier.PotionBonusPct / 100f)))
+                 || (mod != null && mod.PotionBonusPct > 0f && Rng.Chance(mod.PotionBonusPct / 100f)))
         {
             DropPotion(pos);
         }
         int rolls = boss ? 3 : 1;
         float depthBonus = 1f + Mathf.Max(0, ilvl - 1) * 0.02f; // deeper floors slightly better drop rolls
         float chance = boss ? 1f : elite ? 0.42f : 0.16f * (1f + magicFind / 300f) * depthBonus;
-        chance = Mathf.Clamp(chance * (Difficulty.Current?.DropChance ?? 1f) * (1f + (Modifier?.DropBonusPct ?? 0f) / 100f), 0f, 1f);
+        chance = Mathf.Clamp(chance * (Difficulty.Current?.DropChance ?? 1f) * (1f + (mod?.DropBonusPct ?? 0f) / 100f), 0f, 1f);
         string classId = Game.I?.Data?.ClassId;
         for (int i = 0; i < rolls; i++)
         {
@@ -1166,17 +1225,18 @@ public partial class Level : Node2D
         var stats = Player != null && IsInstanceValid(Player) && Player.Stats != null
             ? Player.Stats
             : Game.I.Data.ComputeStats();
-        DropLoot(e.Position, e.Mlvl, stats.MagicFind + (e.IsGilded ? 40 : 0), e.IsBoss, e.Elite, stats.GoldFind + (e.IsGilded ? 50 : 0), stats.PotionFindPct);
+        int depth = e.RegionDepth > 0 && !BossRushMode ? e.RegionDepth : Depth;
+        var regionMod = BossRushMode ? null : ModifierForRegion(depth);
+        DropLoot(e.Position, e.Mlvl, stats.MagicFind + (e.IsGilded ? 40 : 0), e.IsBoss, e.Elite, stats.GoldFind + (e.IsGilded ? 50 : 0), stats.PotionFindPct, regionMod);
         if (Player != null && IsInstanceValid(Player) && !Player.Dead)
         {
             float heal = stats.LifeOnKill + Player.SumSpecial("heal_onkill", "onkill");
-            if (Modifier != null && Modifier.HealOnKillPct > 0f) heal += Player.MaxHp * Modifier.HealOnKillPct / 100f;
+            if (regionMod != null && regionMod.HealOnKillPct > 0f) heal += Player.MaxHp * regionMod.HealOnKillPct / 100f;
             if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
             Player.TriggerSpecialProcs("onkill");
         }
         // trial shrine guard tracking
         if (Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
-        int depth = e.RegionDepth > 0 && !BossRushMode ? e.RegionDepth : Depth;
         if (!BossRushMode && e.SpawnIndex >= 0)
             Map.RegionSave(depth).MarkDead(e.SpawnIndex);
         // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)

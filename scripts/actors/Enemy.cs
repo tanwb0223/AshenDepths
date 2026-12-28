@@ -97,7 +97,9 @@ public partial class Enemy : Node2D
         Elite = elite;
         IsBoss = def.Boss;
         var diff = Difficulty.Current;
-        var fm = Level?.Modifier;
+        // In the open world each region has its own environment modifier; use the modifier of
+        // the region this monster belongs to (depth) instead of the player's active region.
+        var fm = Level?.ModifierForRegion(depth);
         float endlessHp = EndlessFactor(depth, 0.08f);
         float endlessDmg = EndlessFactor(depth, 0.055f);
         float endlessXp = EndlessFactor(depth, 0.05f);
@@ -680,7 +682,7 @@ public partial class Enemy : Node2D
             if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 26f;
             string id = !string.IsNullOrEmpty(Def.AddId) ? Def.AddId : (i % 2 == 0 ? "skeleton" : "ghoul");
             if (!DataRegistry.Monsters.ContainsKey(id)) id = "skeleton";
-            var e = Level.SpawnEnemy(id, pos, false);
+            var e = Level.SpawnEnemy(id, pos, false, RegionDepth > 0 ? RegionDepth : Level.Depth);
             e.Aggro = true;
             Level.SpawnNovaFx(DamageType.Magic, pos + new Vector2(0, -6), 22f);
         }

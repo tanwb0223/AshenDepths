@@ -2764,6 +2764,147 @@ public partial class DevHarness : Node
                   && !rlv.Map.RegionSave(2).IsDead(0) && rlv.Map.RegionSave(1).IsDead(2),
                 "death retry revives in the same world and resets only the current region");
         }
+
+        // ---- perimeter: environment modifiers are per-region (enemies and hero on entry) ----
+        var envModD = SaveData.CreateNew("warrior");
+        envModD.FloorSeed = 555111;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = envModD;
+        g.EnterFloor(1);
+        var envLv = g.Level;
+        var envMap = envLv?.Map;
+        if (envMap != null && envLv.Player != null)
+        {
+            envMap.EnsureThrough(3);
+            envLv.SyncDirtyTiles();
+            envMap.Region(2).Local.ModifierId = "greed";   // monster hp x1.2, monster drop/gold bonus
+            envMap.Region(3).Local.ModifierId = "frenzy";  // monster xp x1.25, armor x0.9, speed x1.12
+            var skelDef = DataRegistry.Monsters["skeleton"];
+            var envE2 = new Enemy { Level = envLv };
+            envE2.Init(skelDef, 2, false, new Rng(1));
+            var envE3 = new Enemy { Level = envLv };
+            envE3.Init(skelDef, 3, false, new Rng(2));
+            int expectedEnvHp = Mathf.RoundToInt(skelDef.Hp * (1f + 0.25f * 1f) * 1.2f);
+            int expectedEnvXp = Mathf.RoundToInt(skelDef.Xp * (1f + 0.28f * 2f) * 1.25f);
+            Check(envE2.MaxHp == expectedEnvHp
+                  && envE3.XpValue == expectedEnvXp
+                  && envE3.SpeedForTest > skelDef.Speed * 1.1f && envE2.SpeedForTest <= skelDef.Speed * 1.05f,
+                "region monsters use their own region's environment modifier (not the active region's)");
+            envE2.Free();
+            envE3.Free();
+            envMap.Region(2).Local.ModifierId = "winter"; // player: cold dmg +25%, move speed -8%
+            var envR2 = envMap.Region(2);
+            envLv.Player.Position = envMap.CellCenter(envR2.LocalToWorld(envR2.Local.StartCell));
+            envLv.UpdateWorldRegions();
+            Check(envLv.ModifierId == "winter"
+                  && Mathf.Abs(envLv.Player.Stats.ColdDmgPct - 25f) < 0.1f
+                  && envLv.Player.Stats.MoveSpeed > 91f && envLv.Player.Stats.MoveSpeed < 93f,
+                "crossing into a region immediately applies its environment modifier to the hero");
+        }
+
+        // ---- difficulty switch resets open-world state and respawns the gate boss ----
+        var diffWorldD = SaveData.CreateNew("warrior");
+        diffWorldD.FloorSeed = 24680;
+        diffWorldD.Difficulty = "normal";
+        diffWorldD.UnlockedDifficulties = new List<string> { "normal", "nightmare" };
+        diffWorldD.EndingSeen = true; diffWorldD.UnlockedEndless = true; diffWorldD.Chapter = 6;
+        diffWorldD.Depth = 15; diffWorldD.MaxDepth = 15;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = diffWorldD;
+        g.EnterFloor(15);
+        var diffLv = g.Level;
+        var diffMap = diffLv?.Map;
+        if (diffMap != null && diffLv.Player != null)
+        {
+            diffMap.RegionSave(15).ChestOpened = true;
+            diffMap.MarkBossDefeated(15);
+            var gate15 = diffMap.Region(15).ExitGateCell.Value;
+            bool gateWasOpen = diffMap.Tiles[gate15.X, gate15.Y] == 1 && !diffMap.IsExitLocked(15);
+            bool switched = Difficulty.SwitchTo("nightmare", true);
+            Check(switched && g.Data.Difficulty == "nightmare" && gateWasOpen,
+                "difficulty switch to nightmare succeeds on a cleared save");
+            Check(!diffMap.IsBossDefeated(15) && diffMap.IsExitLocked(15) && diffMap.Tiles[gate15.X, gate15.Y] == 2
+                  && !diffMap.RegionSave(15).ChestOpened,
+                "difficulty switch clears consumed region state and reseals boss gates");
+            Check(g.Level == diffLv && g.Level.Depth == 15 && g.Level.Boss != null && IsInstanceValid(g.Level.Boss)
+                  && !g.Level.Boss.Dead && g.Level.Boss.IsBoss && g.Level.Boss.RegionDepth == 15,
+                "depth-15 gate boss respawns after switching difficulty");
+            int expectedBossHp = Mathf.RoundToInt(DataRegistry.Monsters["warden"].Hp * (1f + 0.25f * 14f) * 1.8f * 1.4f
+                * (DataRegistry.Modifier(diffMap.Region(15).Local.ModifierId)?.MonsterHpMul ?? 1f));
+            Check(g.Level.Boss != null && Mathf.Abs(g.Level.Boss.MaxHp - expectedBossHp) <= 3f,
+                "respawned boss is scaled for the new difficulty");
+        }
+
+        // ---- prestige rebuilds a fresh open-world level (new seed, fresh hero stats) ----
+        var prestWorldD = SaveData.CreateNew("warrior");
+        prestWorldD.FloorSeed = 99991;
+        prestWorldD.Level = 20; prestWorldD.Chapter = 6; prestWorldD.EndingSeen = true;
+        prestWorldD.UnlockedEndless = true; prestWorldD.LifetimeMaxDepth = 20; prestWorldD.MaxDepth = 20;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = prestWorldD;
+        g.EnterFloor(1);
+        var oldPrestLv = g.Level;
+        g.PrestigeReset();
+        Check(g.Level != null && !ReferenceEquals(g.Level, oldPrestLv)
+              && g.Level.Map != null && g.Level.Map.Seed == g.Data.FloorSeed
+              && g.Level.Player != null && Mathf.Abs(g.Level.Player.MaxHp - g.Data.ComputeStats().MaxHp) < 1f
+              && g.Level.Depth == 1,
+            "prestige rebuilds a fresh world level with the new seed and level-1 hero stats");
+
+        // ---- v7 -> v8 migration opens boss gates behind the old save's depth ----
+        var legacyV7 = SaveData.CreateNew("warrior");
+        legacyV7.Version = 7;
+        legacyV7.Depth = 10; legacyV7.MaxDepth = 10;
+        legacyV7.WorldX = 100f; legacyV7.WorldY = 200f;
+        legacyV7.RegionStates.Clear();
+        migrate?.Invoke(null, new object[] { legacyV7 });
+        Check(legacyV7.Version == Game.SaveVersion && legacyV7.WorldX == 0f && legacyV7.WorldY == 0f
+              && legacyV7.RegionStates.TryGetValue(3, out var mig3) && mig3.BossDefeated
+              && legacyV7.RegionStates.TryGetValue(6, out var mig6) && mig6.BossDefeated
+              && legacyV7.RegionStates.TryGetValue(9, out var mig9) && mig9.BossDefeated
+              && !legacyV7.RegionStates.ContainsKey(12),
+            "v7 -> v8 migration marks boss gates behind the old save depth as cleared");
+
+        // ---- a region marked BossDefeated does not respawn its boss even without dead-spawn entries ----
+        var migWorldD = SaveData.CreateNew("warrior");
+        migWorldD.FloorSeed = 777333;
+        migWorldD.RegionStates[3] = new WorldRegionSave { BossDefeated = true };
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = migWorldD;
+        g.EnterFloor(3);
+        var migLv = g.Level;
+        Check(migLv != null && migLv.Map != null && migLv.Map.Region(3) != null
+              && !migLv.Enemies.Exists(e => IsInstanceValid(e) && !e.Dead && e.IsBoss && e.RegionDepth == 3)
+              && !migLv.Map.IsExitLocked(3),
+            "a region marked BossDefeated skips boss spawn and keeps its exit gate unlocked");
+
+        // ---- dynamic spawns are region-tagged, unloaded with their region, and Boss is current-region only ----
+        var streamD = SaveData.CreateNew("warrior");
+        streamD.FloorSeed = 424243;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = streamD;
+        g.EnterFloor(1);
+        var streamLv = g.Level;
+        if (streamLv != null && streamLv.Map != null && streamLv.Player != null)
+        {
+            var dyn = streamLv.SpawnEnemy("skeleton", streamLv.Player.Position + new Vector2(24, 0));
+            Check(dyn.RegionDepth == 1 && dyn.SpawnIndex == -1,
+                "dynamically spawned enemies inherit the active region depth");
+            streamLv.Map.EnsureThrough(6);
+            var r4 = streamLv.Map.Region(4);
+            streamLv.Player.Position = streamLv.Map.CellCenter(r4.LocalToWorld(r4.Local.StartCell));
+            streamLv.UpdateWorldRegions();
+            Check(!streamLv.Enemies.Contains(dyn),
+                "dynamic spawns in an unloaded region are removed from the active enemy list");
+            Check(streamLv.Depth == 4 && streamLv.Boss == null,
+                "Level.Boss only tracks the current region's boss (neighbour bosses ignored)");
+        }
+
         ui.CloseAllPanels();
         g.Data = savedDataForPresArm;
         g.EnterFloor(1);

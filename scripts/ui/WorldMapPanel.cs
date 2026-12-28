@@ -86,8 +86,8 @@ public partial class WorldMapPanel : Control
                     UiKit.DrawText(this, cleared ? "✓" : "☠", rect.Position.X + rect.Size.X * 0.5f,
                         rect.Position.Y + rect.Size.Y * 0.5f + 4, cleared ? UiKit.Green : UiKit.Orange, 9, align: 1);
                 // draw the physical connector to the next region
-                var next = map.Region(depth + 1);
-                if (next != null)
+                var next = depth < WorldMap.Cols * WorldMap.Rows ? map.Region(depth + 1) : null;
+                if (next != null && next.Depth != r.Depth)
                 {
                     bool right = next.Col != r.Col;
                     Vector2 from = right ? new Vector2(rect.End.X, rect.Position.Y + rect.Size.Y * 0.5f)
@@ -100,7 +100,7 @@ public partial class WorldMapPanel : Control
                     DrawLine(from, to, map.IsExitLocked(depth) ? new Color("#b04a4a") : UiKit.Gold, 1.5f);
                 }
             }
-        UiKit.DrawText(this, $"当前：第 {curDepth} 层 · {WorldMap.RegionName(curDepth)}    最深：第 {data.MaxDepth} 层    已探索区域：{map.Regions.Count}",
+        UiKit.DrawText(this, $"当前：第 {curDepth} 层 · {WorldMap.RegionName(curDepth)}    最深：第 {data.MaxDepth} 层    已生成区域：{map.Regions.Count}",
             320, 312, UiKit.TextCol, 11, align: 1);
         UiKit.DrawText(this, "金色=当前位置   红色=守关首领   绿色=已击败   红线=关隘封印   金线=可通行",
             320, 326, UiKit.Muted, 9, align: 1);

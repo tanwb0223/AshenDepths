@@ -637,6 +637,10 @@ public partial class Game : Node
         InGame = true;
         GetTree().Paused = false;
         Ui.CloseAllPanels();
+        // The old Level still belongs to the pre-prestige world/seed and pre-prestige stats:
+        // free it so EnterFloor builds a fresh open world with the new seed and level-1 hero.
+        _enterPending = false;
+        FreeLevel();
         EnterFloor(1);
         // unlock the prestige achievements before the post-reset save so they persist immediately
         Achievements.OnValue("prestige", Data.Prestige);
@@ -938,6 +942,19 @@ public partial class Game : Node
             d.WorldX = 0f;
             d.WorldY = 0f;
             d.RegionStates ??= new Dictionary<int, WorldRegionSave>();
+            // Old saves progressed floor by floor, so every boss region strictly behind the current
+            // Depth must have been cleared; keeping its gate sealed would wall off the road behind
+            // the hero in the continuous world, and its boss would respawn as a dead-end.
+            int legacyDepth = Mathf.Clamp(d.Depth, 1, WorldMap.Cols * WorldMap.Rows);
+            for (int bd = 3; bd < legacyDepth; bd += 3)
+            {
+                if (!d.RegionStates.TryGetValue(bd, out var st) || st == null)
+                {
+                    st = new WorldRegionSave();
+                    d.RegionStates[bd] = st;
+                }
+                st.BossDefeated = true;
+            }
             d.Version = 8;
         }
         if (d.Version > SaveVersion) d.Version = SaveVersion;

@@ -64,11 +64,22 @@ public static class Difficulty
         Game.I?.Notify($"难度已切换：{def.Name}", Color.FromHtml(string.IsNullOrEmpty(def.Color) ? "#ffd84a" : def.Color));
         if (Game.I != null && Game.I.InGame && rebuildFloor)
         {
+            var lv = Game.I.Level;
+            if (lv != null && GodotObject.IsInstanceValid(lv) && !lv.BossRushMode)
+            {
+                // Open world: switching difficulty starts a fresh world state on the new difficulty
+                // (bosses/gates/chests/shrines/campfires/dead spawns reset) so story bosses including
+                // depth 15 can be fought again for the difficulty unlock chain. EnterFloor then
+                // moves the hero to the current region entrance and respawns the nearby regions.
+                lv.ResetWorldForNewDifficulty(data.Depth);
+                Game.I.EnterFloor(data.Depth);
+            }
+            else
+            {
+                data.RegionStates = new Dictionary<int, WorldRegionSave>();
+                Game.I.EnterFloor(data.Depth);
+            }
             Game.I.Save();
-            Game.I.EnterFloor(data.Depth);
-            // In the open world EnterFloor reuses the same Level; respawn nearby monsters so
-            // the new difficulty scaling takes effect immediately.
-            Game.I.Level?.RefreshActiveRegions();
         }
         return true;
     }
