@@ -2997,6 +2997,131 @@ public partial class DevHarness : Node
               && corruptD.WorldY <= WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f,
             "sanitize clamps world depth records and repairs RegionStates / world coordinates");
 
+        // ---- pre-activated regions refresh NPC rosters when the chapter advances ----
+        int npcChapSeed = 0;
+        var tmpChapD = SaveData.CreateNew("warrior");
+        Story.Override = tmpChapD;
+        for (int npcSeedCandidate = 1; npcSeedCandidate < 5000; npcSeedCandidate++)
+        {
+            tmpChapD.Chapter = 1;
+            var roster1 = Story.NpcsForFloor(4, "warrior", npcSeedCandidate);
+            tmpChapD.Chapter = 2;
+            var roster2 = Story.NpcsForFloor(4, "warrior", npcSeedCandidate);
+            if (string.Join(",", roster1) != string.Join(",", roster2)) { npcChapSeed = npcSeedCandidate; break; }
+        }
+        Story.Override = null;
+        var npcChapD = SaveData.CreateNew("warrior");
+        npcChapD.FloorSeed = npcChapSeed;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = npcChapD;
+        g.EnterFloor(2); // active regions 1..4 (region 4 pre-activated under chapter 1)
+        var npcLv = g.Level;
+        if (npcLv != null && npcLv.Map != null && npcChapSeed != 0)
+        {
+            List<string> Region4NpcIds()
+            {
+                var list = new List<string>();
+                foreach (var npc in npcLv.Npcs)
+                {
+                    if (npc == null || !IsInstanceValid(npc) || npc.Def == null) continue;
+                    var cell = npcLv.Map.WorldToCell(npc.Position);
+                    if (WorldMap.DepthAt(cell.X, cell.Y) == 4) list.Add(npc.Def.Id);
+                }
+                list.Sort();
+                return list;
+            }
+            List<string> ExpectedNpcs(int chapter)
+            {
+                var tmp = new SaveData { ClassId = "warrior", Chapter = chapter };
+                Story.Override = tmp;
+                var e = Story.NpcsForFloor(4, "warrior", npcChapSeed);
+                Story.Override = null;
+                e.Sort();
+                return e;
+            }
+            var beforeNpc = Region4NpcIds();
+            var expChap1 = ExpectedNpcs(1);
+            var expChap2 = ExpectedNpcs(2);
+            npcChapD.Chapter = 2;
+            npcLv.UpdateWorldRegions();
+            var afterNpc = Region4NpcIds();
+            Check(string.Join(",", beforeNpc) == string.Join(",", expChap1)
+                  && string.Join(",", afterNpc) == string.Join(",", expChap2)
+                  && string.Join(",", beforeNpc) != string.Join(",", afterNpc),
+                "pre-activated regions refresh NPC rosters when the chapter advances");
+        }
+
+        // ---- death retry resets stale player combat state and transient level effects ----
+        var retryFxD = SaveData.CreateNew("warrior");
+        retryFxD.FloorSeed = 123456;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = retryFxD;
+        g.EnterFloor(2);
+        var retryFxLv = g.Level;
+        if (retryFxLv != null && retryFxLv.Player != null)
+        {
+            var rp = retryFxLv.Player;
+            var hydraDef = DataRegistry.SkillMap.TryGetValue("m_hydra", out var hd) ? hd : DataRegistry.Skills.Find(s => s.Effect == "summon");
+            retryFxLv.SpawnProjectile(rp.Position + new Vector2(20, 0), Vector2.Right * 60f, true, 5f, DamageType.Fire, false, 0f, 5f, "fx/fireball.png", 2, 2, 10f, 3f);
+            retryFxLv.SpawnGroundZone(rp, rp.Position + new Vector2(30, 0), 30f, 4f, 0.5f, 3f, 0f, DamageType.Fire, 0f, false, 0f);
+            if (hydraDef != null) retryFxLv.SpawnSummon(rp, hydraDef, 10f, DamageType.Fire, 0f);
+            rp.TakeDamage(9999999f, DamageType.Physical, 2);
+            var atkTimerF = typeof(Player).GetField("_attackTimer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var pendSkillF = typeof(Player).GetField("_pendingSkill", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var animLockF = typeof(Player).GetField("_animLocked", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var frenzyF = typeof(Player).GetField("_frenzyStacks", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            atkTimerF?.SetValue(rp, 0.05f);
+            pendSkillF?.SetValue(rp, 0);
+            animLockF?.SetValue(rp, true);
+            frenzyF?.SetValue(rp, 2);
+            g.RetryFloor();
+            var rp2 = g.Level?.Player;
+            Check(g.Level == retryFxLv && rp2 != null && !rp2.Dead
+                  && (float)(atkTimerF?.GetValue(rp2) ?? 0f) < 0f
+                  && (int)(pendSkillF?.GetValue(rp2) ?? -1) == -1
+                  && !(bool)(animLockF?.GetValue(rp2) ?? true)
+                  && (int)(frenzyF?.GetValue(rp2) ?? 1) == 0
+                  && g.Level.Projectiles.Count == 0 && g.Level.Zones.Count == 0 && g.Level.Summons.Count == 0,
+                "death retry resets stale player combat state and transient level effects");
+        }
+
+        // ---- Boss Rush snapshot preserves world position / RegionStates and starts at full HP ----
+        var rushWorldD = SaveData.CreateNew("warrior");
+        rushWorldD.FloorSeed = 86420;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = rushWorldD;
+        g.EnterFloor(2);
+        var preRushLv = g.Level;
+        if (preRushLv != null && preRushLv.Player != null && preRushLv.Map != null)
+        {
+            var r2w = preRushLv.Map.Region(2);
+            Vector2 preRushPos = preRushLv.Map.CellCenter(r2w.LocalToWorld(r2w.Local.StartCell)) + new Vector2(4f, 2f);
+            preRushLv.Player.Position = preRushPos;
+            preRushLv.Player.Hp = preRushLv.Player.MaxHp * 0.3f;
+            preRushLv.Map.RegionSave(2).ChestOpened = true;
+            g.StartBossRush();
+            Check(g.InBossRush && g.Level != null && g.Level.BossRushMode
+                  && g.Level.Player != null && Mathf.Abs(g.Level.Player.Hp - g.Level.Player.MaxHp) < 0.5f,
+                "Boss Rush starts at full HP after leaving the world level");
+            g.EndBossRush();
+            Check(!g.InBossRush && g.Data != rushWorldD
+                  && Mathf.Abs(g.Data.WorldX - preRushPos.X) < 0.1f && Mathf.Abs(g.Data.WorldY - preRushPos.Y) < 0.1f
+                  && g.Data.RegionStates.TryGetValue(2, out var r2State) && r2State.ChestOpened,
+                "Boss Rush restore keeps hero world coordinates and RegionStates");
+        }
+        g.InGame = true;
+        var presRushD = SaveData.CreateNew("warrior");
+        presRushD.Level = 20; presRushD.Chapter = 6; presRushD.EndingSeen = true; presRushD.UnlockedEndless = true; presRushD.LifetimeMaxDepth = 20;
+        g.Data = presRushD;
+        g.InGame = true;
+        g.StartBossRush();
+        g.PrestigeReset();
+        Check(g.InBossRush && g.Data.Prestige == 0 && g.Level != null && g.Level.BossRushMode,
+            "prestige is blocked during Boss Rush (tower state stays isolated)");
+        g.EndBossRush();
         ui.CloseAllPanels();
         g.Data = savedDataForPresArm;
         g.EnterFloor(1);

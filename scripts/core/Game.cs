@@ -412,6 +412,10 @@ public partial class Game : Node
             else Data = SaveData.CreateNew(Data?.ClassId ?? "warrior");
         }
         if (Data == null) Data = SaveData.CreateNew();
+        // Capture live world position / vitals into the save before snapshotting so an in-game
+        // Boss Rush restore returns the hero to the exact world spot instead of the last region entry.
+        if (InGame && Level != null && IsInstanceValid(Level) && !Level.BossRushMode)
+            CaptureVitals();
         _rushSnapshot = JsonSerializer.Serialize(Data, SaveOpts);
         InBossRush = true;
         RushWave = 0;
@@ -426,6 +430,10 @@ public partial class Game : Node
         Ui.CloseAllPanels();
         _autosaveTimer = 0f;
         AudioManager.I?.PlayMusic("boss");
+        // Free the world level BEFORE EnterRushWave: its CaptureVitals would otherwise copy the
+        // old world hero's HP/MP back into Data, making wave 1 start at the world's current HP
+        // instead of full and polluting the rush snapshot isolation.
+        FreeLevel();
         EnterRushWave();
     }
 
@@ -595,6 +603,7 @@ public partial class Game : Node
     /// </summary>
     public void PrestigeReset()
     {
+        if (InBossRush) { Notify("试炼塔中无法转生", UiKit.Red); return; }
         if (Data == null || !Data.CanPrestige) { Notify("尚未满足转生条件（通关或到达 20 层且等级 ≥ 20）", UiKit.Red); return; }
         int gain = SaveData.PrestigeParagonGain(Data.Level, Data.LifetimeMaxDepth, Data.Prestige);
         int keptGold = Data.Gold;

@@ -1351,6 +1351,30 @@ public partial class Player : Node2D
         Modulate = Colors.White;
         Hp = MaxHp;
         Mp = MaxMp;
+        // Open-world death retry reuses this same Player node: clear all combat timers/animations
+        // frozen while dead so a pre-death swing/cast does not fire on revive.
+        _attackTimer = -1f;
+        _attackCd = 0f;
+        _attackHitDone = false;
+        _pendingSkill = -1;
+        _animLocked = false;
+        _anim = "idle";
+        _animTime = 0f;
+        _animFrame = -1;
+        _whirlTimer = 0f;
+        _whirlTickTimer = 0f;
+        _whirlDef = null;
+        if (_whirlFx != null && IsInstanceValid(_whirlFx)) { _whirlFx.QueueFree(); _whirlFx = null; }
+        _dashTimer = 0f;
+        _dashDef = null;
+        _dashHit.Clear();
+        _frenzyStacks = 0;
+        _frenzyTime = 0f;
+        _guardTime = 0f;
+        _guardPct = 0f;
+        _berserkTime = 0f;
+        _flash = 0f;
+        _flashMat?.SetShaderParameter("flash", 0f);
         ClearStatuses();
         StopPath();
         AttackTarget = null;
@@ -1373,6 +1397,10 @@ public partial class Player : Node2D
         _dashTimer = 0f;
         _invulnTimer = 0f;
         _dashHit.Clear();
+        _attackTimer = -1f;
+        _pendingSkill = -1;
+        _attackHitDone = false;
+        _animLocked = false;
         ClearStatuses();
         Level.Blood(Position + new Vector2(0, -12), new Color("#8a1a1e"), 18);
     }

@@ -284,6 +284,7 @@ public partial class Level : Node2D
     private class RegionEntities
     {
         public int Depth;
+        public int NpcChapter = -1;
         public readonly List<Node> Nodes = new();
         public readonly List<Enemy> Spawned = new();
         public readonly List<Npc> Npcs = new();
@@ -363,6 +364,8 @@ public partial class Level : Node2D
             Add(camp);
             re.Campfire = camp;
         }
+        // npc roster depends on the current story chapter; pre-activated neighbouring regions must
+        // not keep the old chapter's NPCs (e.g. chapter 4's Seraphina missing from region 10/11).
         string classId = Game.I?.Data?.ClassId ?? "warrior";
         var npcIds = Story.NpcsForFloor(depth, classId, Seed);
         var npcCells = new List<Vector2I>();
@@ -377,6 +380,7 @@ public partial class Level : Node2D
             re.Npcs.Add(npc);
             Npcs.Add(npc);
         }
+        re.NpcChapter = Story.Chapter;
         if (l.ChestCell.HasValue && !save.ChestOpened)
         {
             var chest = new Chest { Level = this, RegionDepth = depth, Position = Cell(l.ChestCell), LootIlvl = depth + 1, Name = "Chest_" + depth };
@@ -448,6 +452,49 @@ public partial class Level : Node2D
     public int ActiveRegionCount => _activeRegions.Count;
     public bool IsRegionActive(int depth) => _activeRegions.ContainsKey(depth);
 
+    /// <summary>Rebuilds one active region's NPCs for the current chapter (removes stale roster first).</summary>
+    private void RefreshRegionNpcs(int depth)
+    {
+        if (!_activeRegions.TryGetValue(depth, out var re)) return;
+        var r = Map.Region(depth);
+        if (r == null || r.Local == null) return;
+        foreach (var npc in re.Npcs)
+        {
+            if (!IsInstanceValid(npc)) continue;
+            Npcs.Remove(npc);
+            re.Nodes.Remove(npc);
+            npc.QueueFree();
+        }
+        re.Npcs.Clear();
+        var l = r.Local;
+        Vector2 Cell(Vector2I? local) => local.HasValue ? Map.CellCenter(r.LocalToWorld(local.Value)) : Vector2.Zero;
+        string classId = Game.I?.Data?.ClassId ?? "warrior";
+        var npcIds = Story.NpcsForFloor(depth, classId, Seed);
+        var npcCells = new List<Vector2I>();
+        if (l.NpcCell.HasValue) npcCells.Add(l.NpcCell.Value);
+        if (l.NpcCell2.HasValue) npcCells.Add(l.NpcCell2.Value);
+        for (int i = 0; i < npcIds.Count && i < npcCells.Count; i++)
+        {
+            var ndef = DataRegistry.Npc(npcIds[i]);
+            if (ndef == null) continue;
+            var npc = new Npc { Level = this, Def = ndef, Position = Cell(npcCells[i]), Name = "Npc_" + ndef.Id + "_" + depth };
+            _entities.AddChild(npc);
+            re.Nodes.Add(npc);
+            re.Npcs.Add(npc);
+            Npcs.Add(npc);
+        }
+        re.NpcChapter = Story.Chapter;
+    }
+
+    private void RefreshStaleRegionNpcs()
+    {
+        if (BossRushMode) return;
+        int chapter = Story.Chapter;
+        foreach (var kv in _activeRegions)
+            if (kv.Value != null && kv.Value.NpcChapter != chapter)
+                RefreshRegionNpcs(kv.Key);
+    }
+
     private void OnEnterRegion(int depth)
     {
         _activeRegionDepth = depth;
@@ -502,6 +549,7 @@ public partial class Level : Node2D
         for (int k = lo; k <= hi; k++) ActivateRegion(k);
         foreach (int k in new List<int>(_activeRegions.Keys))
             if (k < lo || k > hi) DeactivateRegion(k);
+        RefreshStaleRegionNpcs();
         if (_activeRegions.TryGetValue(d, out var cur))
         {
             Stairs = cur.Gate;
@@ -552,6 +600,14 @@ public partial class Level : Node2D
             Map.ApplyGateTiles(r, false);
             SyncDirtyTiles();
         }
+        // Reused Level on retry: remove transient combat effects left over from the failed attempt
+        // (old floor model rebuilt the Level and dropped them automatically).
+        foreach (var pr in Projectiles) if (IsInstanceValid(pr)) pr.QueueFree();
+        Projectiles.Clear();
+        foreach (var z in Zones) if (IsInstanceValid(z)) z.QueueFree();
+        Zones.Clear();
+        foreach (var sm in Summons) if (IsInstanceValid(sm)) sm.QueueFree();
+        Summons.Clear();
         DeactivateRegion(depth);
         ActivateRegion(depth);
         UpdateWorldRegions(true);
