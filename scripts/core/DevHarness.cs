@@ -3526,6 +3526,89 @@ public partial class DevHarness : Node
               && bw6.GatheredNodes.Count == 1 && bw6.GatheredNodes[0] == 3,
             "sanitize repairs vow stele and gather node region state");
 
+        // ---- region generation keeps the pre-existing (legacy) layout for identical seeds ----
+        // Golden hashes captured from the generator before the vow-stele / gather-node content
+        // was added. Existing v8 saves store spawn indices and prop flags per region, so the
+        // new content must only append rng draws after every legacy draw.
+        var legacyGolden = new (int seed, int depth, ulong hash)[]
+        {
+            (20241229, 1, 56534593227524472UL), (20241229, 2, 13647834982493424698UL),
+            (20241229, 3, 6952830935563635871UL), (20241229, 4, 11490440023307693237UL),
+            (20241229, 5, 241567697611031430UL), (20241229, 6, 3961287972566568486UL),
+            (424242, 1, 17529946671631708973UL), (424242, 2, 14050379331665098454UL),
+            (424242, 3, 743431373179950471UL),
+            (12345, 1, 9697849604641992172UL), (12345, 2, 2312522335922225348UL),
+            (12345, 3, 3231757568700088221UL),
+        };
+        bool legacyLayoutOk = true;
+        foreach (var (fseed, fdepth, fhash) in legacyGolden)
+        {
+            if (RegionFingerprint(DungeonGenerator.Generate(fseed, fdepth)) != fhash)
+            {
+                legacyLayoutOk = false;
+                break;
+            }
+        }
+        Check(legacyLayoutOk, "seeded region generation keeps the legacy layout (old v8 saves stay in place)");
+
+        // ---- follow minimap clips markers to the 80x80 window (explored far tiles) ----
+        Check(HudOverlay.MinimapCellVisible(20, 30, 10, 20, 80)
+              && HudOverlay.MinimapCellVisible(89, 99, 10, 20, 80)
+              && !HudOverlay.MinimapCellVisible(9, 30, 10, 20, 80)
+              && !HudOverlay.MinimapCellVisible(90, 30, 10, 20, 80)
+              && !HudOverlay.MinimapCellVisible(20, 19, 10, 20, 80)
+              && !HudOverlay.MinimapCellVisible(20, 100, 10, 20, 80),
+            "follow minimap clips markers to the 80x80 window (far explored tiles stay hidden)");
+
+        // ---- prop clicks resolve props in neighbouring streamed regions ----
+        int nbSeed = 0, nbDepth = 0;
+        for (int sc = 1; sc <= 2000 && nbSeed == 0; sc++)
+        {
+            var probe = new WorldMap(sc);
+            probe.EnsureThrough(6);
+            for (int d = 1; d <= 5 && nbSeed == 0; d++)
+            {
+                var l0 = probe.Region(d)?.Local;
+                var l1 = probe.Region(d + 1)?.Local;
+                if (l0 != null && l1 != null && l0.SteleCell.HasValue && l1.SteleCell.HasValue)
+                {
+                    nbSeed = sc;
+                    nbDepth = d;
+                }
+            }
+        }
+        Check(nbSeed != 0, "precondition: two adjacent regions both contain a vow stele");
+        if (nbSeed != 0)
+        {
+            var nbD = SaveData.CreateNew("warrior");
+            nbD.FloorSeed = nbSeed;
+            g.ShowMenu();
+            g.InGame = true;
+            g.Data = nbD;
+            g.EnterFloor(nbDepth);
+            var nbLv = g.Level;
+            var nbMap = nbLv?.Map;
+            if (nbLv != null && nbLv.Player != null && nbMap != null)
+            {
+                var curReg = nbMap.Region(nbDepth);
+                var nextReg = nbMap.Region(nbDepth + 1);
+                Vector2 nextCampWp = nbMap.CellCenter(nextReg.LocalToWorld(nextReg.Local.CampfireCell.Value)) + new Vector2(0, -8);
+                Vector2 nextAltarWp = nbMap.CellCenter(nextReg.LocalToWorld(nextReg.Local.AltarCell.Value)) + new Vector2(0, -8);
+                Vector2 nextSteleWp = nbMap.CellCenter(nextReg.LocalToWorld(nextReg.Local.SteleCell.Value)) + new Vector2(0, -8);
+                Vector2 curSteleWp = nbMap.CellCenter(curReg.LocalToWorld(curReg.Local.SteleCell.Value)) + new Vector2(0, -8);
+                var nbCamp = nbLv.GetCampfireAt(nextCampWp);
+                var nbAltar = nbLv.GetAltarAt(nextAltarWp);
+                var nbStele = nbLv.GetSteleAt(nextSteleWp);
+                Check(nbStele != null && nbStele != nbLv.Stele && nbStele.RegionDepth == nbDepth + 1
+                      && nbStele.TrialActive == false && nbStele.Used == false
+                      && nbCamp != null && nbCamp != nbLv.Campfire && nbCamp.RegionDepth == nbDepth + 1
+                      && nbAltar != null && nbAltar != nbLv.Altar && nbLv.Altar != null
+                      && nbLv.GetSteleAt(curSteleWp) == nbLv.Stele
+                      && nbLv.GetCampfireAt(nbLv.Campfire.Position + new Vector2(0, -8)) == nbLv.Campfire,
+                    "prop lookups resolve stele / campfire / altar in neighbouring streamed regions");
+            }
+        }
+
         // ---- unreachable interaction aborts instead of running A* every frame ----
         var interactD = SaveData.CreateNew("warrior");
         interactD.FloorSeed = 334455;
@@ -3721,5 +3804,32 @@ public partial class DevHarness : Node
                 }
             }
         }
+    }
+
+    private static ulong RegionFingerprint(DungeonMap m)
+    {
+        ulong h = 1469598103934665603UL;
+        void Mix(long v) { unchecked { h ^= (ulong)v; h *= 1099511628211UL; } }
+        void MixStr(string s) { if (s != null) foreach (char ch in s) Mix(ch); }
+        Mix(m.W); Mix(m.H);
+        for (int y = 0; y < m.H; y++) for (int x = 0; x < m.W; x++) Mix(m.Tiles[x, y]);
+        Mix(m.StartCell.X); Mix(m.StartCell.Y);
+        Mix(m.StairsCell.X); Mix(m.StairsCell.Y);
+        Mix(m.BossFloor ? 1 : 0);
+        Mix(m.ChestCell?.X ?? -1); Mix(m.ChestCell?.Y ?? -1);
+        Mix(m.ShrineCell?.X ?? -1); Mix(m.ShrineCell?.Y ?? -1);
+        Mix(m.BossCell?.X ?? -1); Mix(m.BossCell?.Y ?? -1);
+        Mix(m.AltarCell?.X ?? -1); Mix(m.AltarCell?.Y ?? -1);
+        Mix(m.CampfireCell?.X ?? -1); Mix(m.CampfireCell?.Y ?? -1);
+        Mix(m.NpcCell?.X ?? -1); Mix(m.NpcCell?.Y ?? -1);
+        Mix(m.NpcCell2?.X ?? -1); Mix(m.NpcCell2?.Y ?? -1);
+        Mix(m.Rooms.Count);
+        foreach (var r in m.Rooms) { Mix(r.X); Mix(r.Y); Mix(r.W); Mix(r.H); MixStr(r.Kind); }
+        Mix(m.Torches.Count);
+        foreach (var t in m.Torches) { Mix(t.X); Mix(t.Y); }
+        Mix(m.Spawns.Count);
+        foreach (var sp in m.Spawns) { Mix(sp.Cell.X); Mix(sp.Cell.Y); Mix(sp.Elite ? 1 : 0); MixStr(sp.MonsterId); }
+        MixStr(m.ModifierId);
+        return h;
     }
 }

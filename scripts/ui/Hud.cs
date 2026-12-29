@@ -385,6 +385,10 @@ public partial class HudOverlay : Control
     private Enemy _hovered;
     private Enemy _lastHovered;
 
+    /// <summary>Whether a world tile falls inside the follow-minimap window (1px per tile, view x view).</summary>
+    public static bool MinimapCellVisible(int x, int y, int camX, int camY, int view)
+        => x >= camX && x < camX + view && y >= camY && y < camY + view;
+
     /// <summary>Minimap caption: current open-world region name, or the isolated Boss Rush arena.</summary>
     public static string MapCaption(bool bossRush, int depth)
         => bossRush ? "试炼塔竞技场" : $"{WorldMap.RegionName(depth)} · M 总览";
@@ -471,7 +475,10 @@ public partial class HudOverlay : Control
                 else if (t == 2) DrawRect(new Rect2(ox + gx, oy + gy, 1, 1), wallCol);
             }
         }
-        bool Seen(int x, int y) => map.InBounds(x, y) && map.Explored[x, y];
+        // Markers only draw when their tile is explored AND inside the 80x80 follow window;
+        // explored tiles far from the hero must not be painted outside the minimap frame.
+        bool Seen(int x, int y) => map.InBounds(x, y) && map.Explored[x, y]
+            && MinimapCellVisible(x, y, camX, camY, view);
         // gate to the next region
         if (Seen(map.StairsCell.X, map.StairsCell.Y))
             DrawRect(new Rect2(ox + map.StairsCell.X - 1, oy + map.StairsCell.Y - 1, 3, 3), Level.BossLock ? new Color("#b04a4a") : new Color("#ffd84a"));

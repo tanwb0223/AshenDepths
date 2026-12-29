@@ -1172,6 +1172,63 @@ public partial class Level : Node2D
         return best;
     }
 
+    /// <summary>Nearest campfire under the cursor across every active region (neighbouring streamed regions included).</summary>
+    public Campfire GetCampfireAt(Vector2 worldPos)
+    {
+        Campfire best = null;
+        float bestD = float.MaxValue;
+        foreach (var re in _activeRegions.Values)
+        {
+            var c = re.Campfire;
+            if (c == null || !IsInstanceValid(c) || !c.Hit(worldPos)) continue;
+            float d = c.Position.DistanceSquaredTo(worldPos);
+            if (d < bestD) { best = c; bestD = d; }
+        }
+        return best;
+    }
+
+    public Shrine GetShrineAt(Vector2 worldPos)
+    {
+        Shrine best = null;
+        float bestD = float.MaxValue;
+        foreach (var re in _activeRegions.Values)
+        {
+            var s = re.Shrine;
+            if (s == null || !IsInstanceValid(s) || !s.Hit(worldPos)) continue;
+            float d = s.Position.DistanceSquaredTo(worldPos);
+            if (d < bestD) { best = s; bestD = d; }
+        }
+        return best;
+    }
+
+    public Stele GetSteleAt(Vector2 worldPos)
+    {
+        Stele best = null;
+        float bestD = float.MaxValue;
+        foreach (var re in _activeRegions.Values)
+        {
+            var s = re.Stele;
+            if (s == null || !IsInstanceValid(s) || !s.Hit(worldPos)) continue;
+            float d = s.Position.DistanceSquaredTo(worldPos);
+            if (d < bestD) { best = s; bestD = d; }
+        }
+        return best;
+    }
+
+    public Altar GetAltarAt(Vector2 worldPos)
+    {
+        Altar best = null;
+        float bestD = float.MaxValue;
+        foreach (var re in _activeRegions.Values)
+        {
+            var a = re.Altar;
+            if (a == null || !IsInstanceValid(a)) continue;
+            float d = (a.Position + new Vector2(0, -8)).DistanceTo(worldPos);
+            if (d < 20f && d < bestD) { best = a; bestD = d; }
+        }
+        return best;
+    }
+
     public Npc GetNpcAt(Vector2 worldPos)
     {
         Npc best = null;
@@ -1687,27 +1744,31 @@ public partial class Level : Node2D
                     Player.WalkToInteract(npc.Position, () => Game.I.Ui.OpenDialogue(targetNpc));
                     return;
                 }
-                if (Campfire != null && IsInstanceValid(Campfire) && Campfire.Hit(wp))
+                Campfire camp = GetCampfireAt(wp);
+                if (camp != null)
                 {
-                    var campRef = Campfire;
-                    Player.WalkToInteract(Campfire.Position, () => campRef.Rest());
+                    var campRef = camp;
+                    Player.WalkToInteract(camp.Position, () => campRef.Rest());
                     return;
                 }
-                if (Shrine != null && IsInstanceValid(Shrine) && Shrine.Hit(wp))
+                Shrine shrine = GetShrineAt(wp);
+                if (shrine != null)
                 {
-                    var shrineRef = Shrine;
-                    Player.WalkToInteract(Shrine.Position, () => shrineRef.Activate());
+                    var shrineRef = shrine;
+                    Player.WalkToInteract(shrine.Position, () => shrineRef.Activate());
                     return;
                 }
-                if (Stele != null && IsInstanceValid(Stele) && Stele.Hit(wp))
+                Stele stele = GetSteleAt(wp);
+                if (stele != null)
                 {
-                    var steleRef = Stele;
-                    Player.WalkToInteract(Stele.Position, () => steleRef.Activate());
+                    var steleRef = stele;
+                    Player.WalkToInteract(stele.Position, () => steleRef.Activate());
                     return;
                 }
-                if (Altar != null && IsInstanceValid(Altar) && (Altar.Position + new Vector2(0, -8)).DistanceTo(wp) < 20f)
+                Altar altar = GetAltarAt(wp);
+                if (altar != null)
                 {
-                    Player.WalkToInteract(Altar.Position, () => Game.I.Ui.OpenAltar());
+                    Player.WalkToInteract(altar.Position, () => Game.I.Ui.OpenAltar());
                     return;
                 }
                 if (Stairs != null && IsInstanceValid(Stairs) && Stairs.Position.DistanceTo(wp) < 22f)

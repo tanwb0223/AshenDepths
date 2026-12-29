@@ -223,45 +223,6 @@ public static class DungeonGenerator
             }
         }
 
-        // ---- vow stele (depth 2+, 60% chance): click to start an elite-pack trial ----
-        if (depth >= 2 && rng.Chance(0.6f))
-        {
-            var steleCands = new List<Room>();
-            foreach (var r in rooms)
-                if (r != start && r != far && r.Kind != "boss" && r.Kind != "treasure") steleCands.Add(r);
-            if (steleCands.Count == 0)
-                foreach (var r in rooms)
-                    if (r != start && r != far && r.Kind != "boss") steleCands.Add(r);
-            if (steleCands.Count > 0)
-            {
-                var sr = steleCands[rng.Next(steleCands.Count)];
-                int sx = sr.CX + rng.Range(-1, 1), sy = sr.CY + rng.Range(-1, 1);
-                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y)
-                    && !(sx == map.StairsCell.X && sy == map.StairsCell.Y))
-                    map.SteleCell = new Vector2I(sx, sy);
-            }
-        }
-
-        // ---- gather nodes: one per region, two from depth 2 onward ----
-        int gatherCount = depth >= 2 ? 2 : 1;
-        for (int gi = 0; gi < gatherCount; gi++)
-        {
-            var gCands = new List<Room>();
-            foreach (var r in rooms)
-                if (r != start && r != far && r.Kind != "boss") gCands.Add(r);
-            if (gCands.Count == 0) break;
-            for (int tries = 0; tries < 16; tries++)
-            {
-                var gr = gCands[rng.Next(gCands.Count)];
-                var gc = RandomCellInRoom(map, gr, rng, 2);
-                if (gc == map.StartCell || !map.IsFloor(gc.X, gc.Y)) continue;
-                if (map.SteleCell.HasValue && map.SteleCell.Value.X == gc.X && map.SteleCell.Value.Y == gc.Y) continue;
-                if (map.GatherSpots.Exists(s => s.Cell.X == gc.X && s.Cell.Y == gc.Y)) continue;
-                map.GatherSpots.Add(new GatherSpot { Cell = gc, Kind = rng.Next(3) });
-                break;
-            }
-        }
-
         // ---- torches ----
         foreach (var r in rooms)
         {
@@ -276,8 +237,6 @@ public static class DungeonGenerator
                     if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
                     if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
                     if (map.ShrineCell.HasValue && map.ShrineCell.Value.X == tx && map.ShrineCell.Value.Y == ty) continue;
-                    if (map.SteleCell.HasValue && map.SteleCell.Value.X == tx && map.SteleCell.Value.Y == ty) continue;
-                    if (map.GatherSpots.Exists(g => g.Cell.X == tx && g.Cell.Y == ty)) continue;
                     if (map.AltarCell.HasValue && map.AltarCell.Value.X == tx && map.AltarCell.Value.Y == ty) continue;
                     if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == tx && map.CampfireCell.Value.Y == ty) continue;
                     if (map.NpcCell.HasValue && map.NpcCell.Value.X == tx && map.NpcCell.Value.Y == ty) continue;
@@ -306,9 +265,7 @@ public static class DungeonGenerator
             {
                 var sr = shrineCands[rng.Next(shrineCands.Count)];
                 int sx = sr.CX + rng.Range(-1, 1), sy = sr.CY + rng.Range(-1, 1);
-                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y)
-                    && !(sx == map.SteleCell?.X && sy == map.SteleCell?.Y)
-                    && !map.GatherSpots.Exists(g => g.Cell.X == sx && g.Cell.Y == sy))
+                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y))
                     map.ShrineCell = new Vector2I(sx, sy);
             }
         }
@@ -346,6 +303,55 @@ public static class DungeonGenerator
                 var cell = RandomCellInRoom(map, r, rng, 2);
                 if (cell == map.StartCell) continue;
                 map.Spawns.Add(new MonsterSpawn { Cell = cell, MonsterId = PickMonster(eligible, rng).Id, Elite = hasElite && i < eliteCount });
+            }
+        }
+
+        // ---- vow stele + gather nodes (added content; drawn LAST so every pre-existing rng
+        // draw above stays in the same order and a given seed keeps producing the exact same
+        // layout across versions — old v8 saves keep their chests/shrines/spawns/boss gates) ----
+        var spawnCells = new HashSet<Vector2I>();
+        foreach (var sp in map.Spawns) spawnCells.Add(sp.Cell);
+
+        // vow stele (depth 2+, 60% chance): click to start an elite-pack trial
+        if (depth >= 2 && rng.Chance(0.6f))
+        {
+            var steleCands = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss" && r.Kind != "treasure") steleCands.Add(r);
+            if (steleCands.Count == 0)
+                foreach (var r in rooms)
+                    if (r != start && r != far && r.Kind != "boss") steleCands.Add(r);
+            if (steleCands.Count > 0)
+            {
+                var sr = steleCands[rng.Next(steleCands.Count)];
+                for (int tries = 0; tries < 8 && !map.SteleCell.HasValue; tries++)
+                {
+                    var cand = RandomCellInRoom(map, sr, rng, 2);
+                    if (!map.IsFloor(cand.X, cand.Y) || map.RoomAt(cand.X, cand.Y) != sr) continue;
+                    if (spawnCells.Contains(cand) || cand == map.StartCell) continue;
+                    map.SteleCell = cand;
+                }
+            }
+        }
+
+        // gather nodes: one per region, two from depth 2 onward
+        int gatherCount = depth >= 2 ? 2 : 1;
+        for (int gi = 0; gi < gatherCount; gi++)
+        {
+            var gCands = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss") gCands.Add(r);
+            if (gCands.Count == 0) break;
+            for (int tries = 0; tries < 16; tries++)
+            {
+                var gr = gCands[rng.Next(gCands.Count)];
+                var gc = RandomCellInRoom(map, gr, rng, 2);
+                if (gc == map.StartCell || !map.IsFloor(gc.X, gc.Y)) continue;
+                if (spawnCells.Contains(gc)) continue;
+                if (map.SteleCell.HasValue && map.SteleCell.Value == gc) continue;
+                if (map.GatherSpots.Exists(s => s.Cell == gc)) continue;
+                map.GatherSpots.Add(new GatherSpot { Cell = gc, Kind = rng.Next(3) });
+                break;
             }
         }
         return map;
