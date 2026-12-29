@@ -1023,7 +1023,9 @@ public partial class Enemy : Node2D
             float coldBonus = source?.Stats != null ? Mathf.Clamp(source.Stats.ColdDmgPct, 0f, 300f) : 0f;
             int coldMastery = source?.Data != null ? source.Data.SkillLevel("m_cold_mastery") : 0;
             int freezePassive = source?.Data != null ? source.Data.SkillLevel("h_freezing_arrow") : 0;
-            float floorFreeze = source?.Level?.Modifier?.FreezeBonus ?? 0f;
+            // Use this enemy's own region modifier, not the player's active region's.
+            int freezeRegion = RegionDepth > 0 ? RegionDepth : (source?.Level?.Depth ?? Mlvl);
+            float floorFreeze = Level?.ModifierForRegion(freezeRegion)?.FreezeBonus ?? 0f;
             Achievements.OnEvent("reaction");
             if (!IsBoss)
             {

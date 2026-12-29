@@ -3306,6 +3306,75 @@ public partial class DevHarness : Node
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "altar"),
             "follow minimap hides consumed chest, shrine and campfire markers");
 
+        // ---- unreachable interaction aborts instead of running A* every frame ----
+        var interactD = SaveData.CreateNew("warrior");
+        interactD.FloorSeed = 334455;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = interactD;
+        g.EnterFloor(1);
+        var ilv = g.Level;
+        if (ilv != null && ilv.Map != null && ilv.Player != null)
+        {
+            ilv.Map.EnsureThrough(5);
+            ilv.SyncDirtyTiles();
+            ilv.MoveToRegion(3); // gate 3 -> 4 is still sealed
+            var r4 = ilv.Map.Region(4);
+            Vector2 unreachable = ilv.Map.CellCenter(r4.LocalToWorld(r4.Local.StartCell));
+            bool interactFired = false;
+            ilv.Player.WalkToInteract(unreachable, () => interactFired = true);
+            for (int f = 0; f < 36; f++) ilv.Player._Process(0.016f);
+            Check(ilv.Map.IsExitLocked(3) && ilv.Player.Interact == null && !interactFired
+                  && ilv.Player.InteractRepathCount <= 3 && ilv.Player.InteractRepathCount > 0,
+                "unreachable interaction aborts after throttled repaths instead of per-frame A*");
+            bool nearFired = false;
+            ilv.Player.WalkToInteract(ilv.Player.Position + new Vector2(10, 0), () => nearFired = true);
+            Check(nearFired && ilv.Player.Interact == null,
+                "reachable interaction still fires immediately");
+        }
+
+        // ---- freeze reaction uses the enemy's own region modifier, not the hero's ----
+        var freezeD = SaveData.CreateNew("warrior");
+        freezeD.FloorSeed = 778899;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = freezeD;
+        g.EnterFloor(2);
+        var flv = g.Level;
+        if (flv != null && flv.Map != null && flv.Player != null)
+        {
+            flv.Map.EnsureThrough(3);
+            flv.SyncDirtyTiles();
+            var freezeEnemy = new Enemy { Level = flv, RegionDepth = 3 };
+            freezeEnemy.Init(DataRegistry.Monsters["skeleton"], 3, false, new Rng(3));
+            flv.Enemies.Add(freezeEnemy);
+            flv.AddChild(freezeEnemy);
+            flv.Map.Region(2).Local.ModifierId = "winter"; // +0.3s freeze on hero's region only
+            flv.Map.Region(3).Local.ModifierId = "greed";  // no freeze bonus on enemy's region
+            freezeEnemy.StunTimeLeftResetForTest();
+            freezeEnemy.TakeDamage(1f, DamageType.Cold, flv.Player, false, true);
+            freezeEnemy.TakeDamage(1f, DamageType.Cold, flv.Player, false, true);
+            float freezeWithoutRegionWinter = freezeEnemy.StunTimeLeft;
+            flv.Map.Region(2).Local.ModifierId = "greed";
+            flv.Map.Region(3).Local.ModifierId = "winter";
+            freezeEnemy.StunTimeLeftResetForTest();
+            freezeEnemy.TakeDamage(1f, DamageType.Cold, flv.Player, false, true);
+            freezeEnemy.TakeDamage(1f, DamageType.Cold, flv.Player, false, true);
+            float freezeWithRegionWinter = freezeEnemy.StunTimeLeft;
+            Check(Mathf.Abs(freezeWithoutRegionWinter - 1.4f) < 0.05f
+                  && Mathf.Abs(freezeWithRegionWinter - 1.7f) < 0.05f,
+                "freeze reaction applies the winter modifier of the enemy's region");
+            freezeEnemy.QueueFree();
+            flv.Enemies.Remove(freezeEnemy);
+        }
+
+        // ---- HUD shows open-world region names and Boss Rush wave labels ----
+        Check(HudBar.RightDepthLabel(false, 0, 21) == "第21层"
+              && HudBar.RightDepthLabel(true, 3, 16) == "第3波"
+              && HudOverlay.MapCaption(false, 21) == "烬火王庭 · M 总览"
+              && HudOverlay.MapCaption(true, 10) == "试炼塔竞技场",
+            "HUD shows region names in the open world and wave labels in Boss Rush");
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

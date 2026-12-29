@@ -230,7 +230,8 @@ public partial class HudBar : Control
         var diff = Difficulty.Current;
         Color dcol = Color.FromHtml(string.IsNullOrEmpty(diff.Color) ? "#ffd84a" : diff.Color);
         UiKit.DrawText(this, diff.Name, 560, 8, dcol, 12, outline: true, align: 2);
-        UiKit.DrawText(this, $"第{data.Depth}层", 560, 22, UiKit.Muted, 12, outline: true, align: 2);
+        UiKit.DrawText(this, RightDepthLabel(rushHud, Level != null && IsInstanceValid(Level) ? Level.RushWave : 0, data.Depth),
+            560, 22, UiKit.Muted, 12, outline: true, align: 2);
 
         // ---- xp bar ----
         var xpRect = _xpRect;
@@ -304,6 +305,10 @@ public partial class HudBar : Control
         if (player != null && player.PotionCooldown > 0f)
             DrawRect(new Rect2(potionRect.Position.X + 1, potionRect.Position.Y + 1, potionRect.Size.X - 2, (potionRect.Size.Y - 2) * Mathf.Clamp(player.PotionCooldown, 0f, 1f)), new Color(0f, 0f, 0f, 0.55f));
     }
+
+    /// <summary>Right-hand HUD status line: Boss Rush shows waves, the open world shows depth.</summary>
+    public static string RightDepthLabel(bool rushHud, int wave, int depth)
+        => rushHud ? $"第{Mathf.Max(1, wave)}波" : $"第{depth}层";
 
     private void DrawOrb(Vector2 c, float r, float frac, Color baseCol, Color midCol, Color lightCol, float t)
     {
@@ -379,6 +384,10 @@ public partial class HudOverlay : Control
     public Level Level;
     private Enemy _hovered;
     private Enemy _lastHovered;
+
+    /// <summary>Minimap caption: current open-world region name, or the isolated Boss Rush arena.</summary>
+    public static string MapCaption(bool bossRush, int depth)
+        => bossRush ? "试炼塔竞技场" : $"{WorldMap.RegionName(depth)} · M 总览";
 
     /// <summary>Whether the minimap should still advertise an interactive prop in the active region.</summary>
     public static bool PropMarkerVisible(WorldRegionSave save, string prop) => save == null || prop switch
@@ -514,7 +523,7 @@ public partial class HudOverlay : Control
             DrawRect(new Rect2(mx + view / 2f - 1, my + view / 2f - 1, 3, 3), new Color("#0a0810"));
             DrawRect(new Rect2(mx + view / 2f, my + view / 2f, 1, 1), new Color("#fff2a0"));
         }
-        UiKit.DrawText(this, "开放世界 · M 总览", mx + ms / 2, my + ms + 2, UiKit.Muted, 10, align: 1);
+        UiKit.DrawText(this, MapCaption(Level.BossRushMode, Level.Depth), mx + ms / 2, my + ms + 2, UiKit.Muted, 10, align: 1);
 
         // ---------------- quest tracker (top-left, anchored near the top) ----------------
         float questBottom = DrawQuestTracker(data, 6f);

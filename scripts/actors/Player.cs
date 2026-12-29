@@ -65,6 +65,10 @@ public partial class Player : Node2D
     private float _guardTime, _guardPct;
     private float _berserkTime;
     private bool _procLock;
+    private float _interactRepathCd;
+    private int _interactPathFails;
+    /// <summary>Diagnostic: number of interaction path attempts since the last target (bounded).</summary>
+    public int InteractRepathCount;
 
     public float MoveSpeed => 98f * Stats.MoveSpeed / 100f * (_chillTime > 0f ? 0.8f : 1f) * (1f + _frenzyStacks * 5f / 100f);
     public bool IsMoving => _movedThisFrame;
@@ -266,12 +270,30 @@ public partial class Player : Node2D
             {
                 var act = Interact;
                 Interact = null;
+                _interactPathFails = 0;
+                InteractRepathCount = 0;
                 StopPath();
                 act?.Invoke();
             }
             else if (!_hasMoveTarget && !busy)
             {
-                MoveTo(_interactPos, clearInteract: false);
+                // Throttle repathing: a target behind a sealed gate / void has no A* route, and
+                // retrying MoveTo every frame used to run a full-world A* search at 60 Hz forever.
+                _interactRepathCd -= dt;
+                if (_interactRepathCd <= 0f)
+                {
+                    _interactRepathCd = 0.35f;
+                    InteractRepathCount++;
+                    MoveTo(_interactPos, clearInteract: false);
+                    if (_hasMoveTarget) _interactPathFails = 0;
+                    else if (++_interactPathFails >= 2)
+                    {
+                        Interact = null;
+                        _interactPathFails = 0;
+                        Game.I?.Notify("无法抵达目标", UiKit.Muted);
+                        AudioManager.I?.PlaySfx("error", -12f);
+                    }
+                }
             }
         }
 
@@ -444,6 +466,7 @@ public partial class Player : Node2D
     {
         _hasMoveTarget = false;
         _path = null;
+        _interactRepathCd = 0.35f;
     }
 
     public void SetAttackTarget(Enemy e)
@@ -467,6 +490,9 @@ public partial class Player : Node2D
         }
         Interact = act;
         _interactPos = pos;
+        _interactRepathCd = 0f;
+        _interactPathFails = 0;
+        InteractRepathCount = 0;
         MoveTo(pos, clearInteract: false);
     }
 
@@ -1373,6 +1399,8 @@ public partial class Player : Node2D
         _guardTime = 0f;
         _guardPct = 0f;
         _berserkTime = 0f;
+        _interactRepathCd = 0f;
+        _interactPathFails = 0;
         _flash = 0f;
         _flashMat?.SetShaderParameter("flash", 0f);
         ClearStatuses();
