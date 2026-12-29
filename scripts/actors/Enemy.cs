@@ -17,6 +17,8 @@ public partial class Enemy : Node2D
     public int SpawnIndex = -1;
     /// <summary>Index of this guard in a region's trial shrine encounter (-1 for normal monsters).</summary>
     public int TrialGuardIndex = -1;
+    /// <summary>Index of this guard in a region's vow stele encounter (-1 for normal monsters).</summary>
+    public int SteleGuardIndex = -1;
     public float Hp, MaxHp;
     public float Radius;
     public bool Dead;

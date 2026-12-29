@@ -85,6 +85,17 @@ public partial class WorldMapPanel : Control
                 if (boss)
                     UiKit.DrawText(this, cleared ? "✓" : "☠", rect.Position.X + rect.Size.X * 0.5f,
                         rect.Position.Y + rect.Size.Y * 0.5f + 4, cleared ? UiKit.Green : UiKit.Orange, 9, align: 1);
+                // one-time exploration progress bar along the bottom of the cell
+                var (explDone, explTotal) = map.RegionExploration(depth);
+                if (explTotal > 0)
+                {
+                    float barY = rect.End.Y - 3f;
+                    float barW = rect.Size.X - 4f;
+                    DrawRect(new Rect2(rect.Position.X + 2, barY, barW, 2), new Color(0f, 0f, 0f, 0.5f));
+                    float pct = Mathf.Clamp((float)explDone / explTotal, 0f, 1f);
+                    if (pct > 0f)
+                        DrawRect(new Rect2(rect.Position.X + 2, barY, barW * pct, 2), pct >= 1f ? new Color("#7ae06a") : new Color("#ffd84a"));
+                }
                 // draw the physical connector to the next region
                 var next = depth < WorldMap.Cols * WorldMap.Rows ? map.Region(depth + 1) : null;
                 if (next != null && next.Depth != r.Depth)
@@ -100,9 +111,11 @@ public partial class WorldMapPanel : Control
                     DrawLine(from, to, map.IsExitLocked(depth) ? new Color("#b04a4a") : UiKit.Gold, 1.5f);
                 }
             }
-        UiKit.DrawText(this, $"当前：第 {curDepth} 层 · {WorldMap.RegionName(curDepth)}    最深：第 {data.MaxDepth} 层    已生成区域：{map.Regions.Count}",
+        var (curDone, curTotal) = map.RegionExploration(curDepth);
+        int curPct = curTotal > 0 ? Mathf.RoundToInt(curDone * 100f / curTotal) : 0;
+        UiKit.DrawText(this, $"当前：第 {curDepth} 层 · {WorldMap.RegionName(curDepth)}    探索度 {curDone}/{curTotal}（{curPct}%）    最深：第 {data.MaxDepth} 层",
             320, 312, UiKit.TextCol, 11, align: 1);
-        UiKit.DrawText(this, "金色=当前位置   红色=守关首领   绿色=已击败   红线=关隘封印   金线=可通行",
+        UiKit.DrawText(this, "金色=当前位置   红色=守关首领   绿色=已击败   红线=关隘封印   金线=可通行   底条=区域探索度",
             320, 326, UiKit.Muted, 9, align: 1);
     }
 }

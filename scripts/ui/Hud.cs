@@ -395,6 +395,7 @@ public partial class HudOverlay : Control
         "chest" => !save.ChestOpened,
         "shrine" => !save.ShrineUsed,
         "campfire" => !save.CampfireRested,
+        "stele" => !save.SteleUsed,
         _ => true,
     };
 
@@ -485,6 +486,27 @@ public partial class HudOverlay : Control
         if (map.ShrineCell.HasValue && PropMarkerVisible(regionSave, "shrine")
             && Seen(map.ShrineCell.Value.X, map.ShrineCell.Value.Y))
             DrawRect(new Rect2(ox + map.ShrineCell.Value.X, oy + map.ShrineCell.Value.Y, 2, 2), new Color("#c58cff"));
+        // vow stele (rose, 3x3) — hidden once activated/cleared
+        if (map.SteleCell.HasValue && PropMarkerVisible(regionSave, "stele")
+            && Seen(map.SteleCell.Value.X, map.SteleCell.Value.Y))
+            DrawRect(new Rect2(ox + map.SteleCell.Value.X - 1, oy + map.SteleCell.Value.Y - 1, 3, 3), new Color("#ff5a7a"));
+        // gather nodes of the active region (kind-coloured dots; collected nodes stay hidden)
+        if (!Level.BossRushMode)
+        {
+            var activeReg = map.Region(map.ActiveDepth);
+            var spots = activeReg?.Local?.GatherSpots;
+            if (spots != null)
+            {
+                for (int i = 0; i < spots.Count; i++)
+                {
+                    if (regionSave?.GatheredNodes != null && regionSave.GatheredNodes.Contains(i)) continue;
+                    var wc = activeReg.LocalToWorld(spots[i].Cell);
+                    if (!Seen(wc.X, wc.Y)) continue;
+                    var gc = spots[i].Kind == 0 ? new Color("#ffe066") : spots[i].Kind == 1 ? new Color("#ff9a3c") : new Color("#8ae06a");
+                    DrawRect(new Rect2(ox + wc.X, oy + wc.Y, 2, 2), gc);
+                }
+            }
+        }
         // offering altar (green) & campfire (orange)
         if (map.AltarCell.HasValue && Seen(map.AltarCell.Value.X, map.AltarCell.Value.Y))
             DrawRect(new Rect2(ox + map.AltarCell.Value.X, oy + map.AltarCell.Value.Y, 2, 2), new Color("#5ae06a"));
