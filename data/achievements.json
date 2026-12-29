@@ -828,6 +828,32 @@
     "gold": 800,
     "embers": 400
    }
+  },
+  {
+   "id": "ach_bounty_5",
+   "category": "depth",
+   "name": "悬赏猎人",
+   "desc": "累计击败 5 名开放世界悬赏精英",
+   "kind": "counter",
+   "event": "bounty_kill",
+   "target": 5,
+   "reward": {
+    "gold": 180,
+    "embers": 60
+   }
+  },
+  {
+   "id": "ach_vault_3",
+   "category": "depth",
+   "name": "秘藏开启者",
+   "desc": "累计开启 3 座秘藏宝库",
+   "kind": "counter",
+   "event": "vault_open",
+   "target": 3,
+   "reward": {
+    "gold": 260,
+    "embers": 90
+   }
   }
  ]
 }

@@ -1227,6 +1227,8 @@ public partial class Game : Node
                 if (idx >= 0 && idx <= 7 && !cleanGather.Contains(idx)) cleanGather.Add(idx);
             cleanGather.Sort();
             s.GatheredNodes = cleanGather;
+            // a sealed vault can only have been opened after its region's bounty champion fell
+            if (!s.ChampionDefeated) s.VaultOpened = false;
             s.Pickups ??= new List<WorldPickupSave>();
             var cleanPickups = new List<WorldPickupSave>();
             float maxX = WorldMap.Cols * WorldMap.RegionSize * Level.Tile - 1f;

@@ -19,6 +19,10 @@ public partial class Enemy : Node2D
     public int TrialGuardIndex = -1;
     /// <summary>Index of this guard in a region's vow stele encounter (-1 for normal monsters).</summary>
     public int SteleGuardIndex = -1;
+    /// <summary>True for a region's bounty champion (data/encounters.json).</summary>
+    public bool IsBounty;
+    /// <summary>Bounty definition id of this champion (empty for normal monsters).</summary>
+    public string BountyId = "";
     public float Hp, MaxHp;
     public float Radius;
     public bool Dead;

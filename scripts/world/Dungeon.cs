@@ -44,6 +44,12 @@ public class DungeonMap
     public Vector2I? SteleCell;
     /// <summary>One-time collectible resource nodes scattered across the region.</summary>
     public List<GatherSpot> GatherSpots = new();
+    /// <summary>Bounty champion encounter location (one per region at most).</summary>
+    public Vector2I? ChampionCell;
+    /// <summary>Bounty id of this region's champion (empty when absent).</summary>
+    public string ChampionBountyId = "";
+    /// <summary>Sealed vault location (one per region at most); its key drops from the region champion.</summary>
+    public Vector2I? VaultCell;
     /// <summary>Per-floor environment modifier id (empty on floor 1).</summary>
     public string ModifierId = "";
     public Vector2I? AltarCell;
@@ -352,6 +358,58 @@ public static class DungeonGenerator
                 if (map.GatherSpots.Exists(s => s.Cell == gc)) continue;
                 map.GatherSpots.Add(new GatherSpot { Cell = gc, Kind = rng.Next(3) });
                 break;
+            }
+        }
+
+        // ---- bounty champion + sealed vault: derived from an INDEPENDENT sub-rng so every
+        // legacy/stele/gather draw above stays untouched (golden-hash / v8 save compatibility) ----
+        if (depth >= 2)
+        {
+            var encounterRng = new Rng(seed * 733 + depth * 397 + 0x51ED);
+            bool hasChampion = encounterRng.Chance(0.55f);
+            bool hasVault = depth >= 3 && encounterRng.Chance(0.35f);
+            if (hasVault) hasChampion = true; // a vault is always keyed by this region's champion
+            bool FreeEncounterCell(Vector2I c)
+            {
+                if (!map.IsFloor(c.X, c.Y) || c == map.StartCell) return false;
+                if (c == map.StairsCell || c == map.ChestCell || c == map.ShrineCell || c == map.BossCell
+                    || c == map.AltarCell || c == map.CampfireCell || c == map.NpcCell || c == map.NpcCell2) return false;
+                if (c == map.SteleCell || c == map.VaultCell || c == map.ChampionCell) return false;
+                if (map.GatherSpots.Exists(g => g.Cell == c)) return false;
+                if (spawnCells.Contains(c)) return false;
+                if (map.Torches.Exists(t => t == c)) return false;
+                return true;
+            }
+            var encRooms = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss") encRooms.Add(r);
+            if (hasChampion && encRooms.Count > 0)
+            {
+                var bounty = DataRegistry.PickBounty(depth, encounterRng);
+                if (bounty != null)
+                {
+                    for (int tries = 0; tries < 12 && !map.ChampionCell.HasValue; tries++)
+                    {
+                        var room = encRooms[encounterRng.Next(encRooms.Count)];
+                        var cand = RandomCellInRoom(map, room, encounterRng, 2);
+                        if (!FreeEncounterCell(cand)) continue;
+                        map.ChampionCell = cand;
+                        map.ChampionBountyId = bounty.Id;
+                    }
+                    if (!map.ChampionCell.HasValue) map.ChampionBountyId = "";
+                }
+            }
+            if (hasVault && map.ChampionCell.HasValue)
+            {
+                Room vaultRoom = null;
+                foreach (var r in encRooms) if (r.Kind == "treasure") { vaultRoom = r; break; }
+                for (int tries = 0; tries < 12 && !map.VaultCell.HasValue; tries++)
+                {
+                    var room = vaultRoom ?? encRooms[encounterRng.Next(encRooms.Count)];
+                    var cand = RandomCellInRoom(map, room, encounterRng, 2);
+                    if (!FreeEncounterCell(cand)) continue;
+                    map.VaultCell = cand;
+                }
             }
         }
         return map;

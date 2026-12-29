@@ -179,6 +179,44 @@ public class FloorModifierDef
 }
 
 public class ModifiersFile { public List<FloorModifierDef> Modifiers; }
+
+/// <summary>Open-world bounty champion definition (data/encounters.json). Killing one yields a reward
+/// and unlocks the sealed vault of the same region.</summary>
+public class BountyDef
+{
+    public string Id;
+    public string Name;
+    public string Monster = "skeleton";
+    public string Color = "#ffb040";
+    public string Desc;
+    public int MinDepth = 2;
+    public float Weight = 100f;
+    public int Gold = 20;
+    public int Embers = 8;
+    public int Gems = 1;
+    public float PotionChance = 0.5f;
+}
+
+/// <summary>Sealed vault reward configuration (data/encounters.json).</summary>
+public class VaultDef
+{
+    public string Name = "秘藏宝库";
+    public string Color = "#ffd45a";
+    public string Desc;
+    public int Gold = 60;
+    public int GoldPerDepth = 10;
+    public int Embers = 25;
+    public int EmbersPerDepth = 4;
+    public int Potions = 1;
+    public int ItemIlvlBonus = 3;
+    public float MagicFind = 120f;
+}
+
+public class EncountersFile
+{
+    public List<BountyDef> Bounties;
+    public VaultDef Vault;
+}
 public class RelicDef
 {
     public string Id;
@@ -599,6 +637,9 @@ public static class DataRegistry
     public static Dictionary<string, DifficultyDef> DifficultyMap = new();
     public static List<FloorModifierDef> Modifiers = new();
     public static Dictionary<string, FloorModifierDef> ModifierMap = new();
+    public static List<BountyDef> Bounties = new();
+    public static Dictionary<string, BountyDef> BountyMap = new();
+    public static VaultDef Vault = new();
     public static List<RelicDef> Relics = new();
     public static Dictionary<string, RelicDef> RelicMap = new();
     public static List<AchievementDef> Achievements = new();
@@ -653,6 +694,26 @@ public static class DataRegistry
 
     public static FloorModifierDef Modifier(string id)
         => id != null && ModifierMap.TryGetValue(id, out var m) ? m : null;
+
+    public static BountyDef Bounty(string id)
+        => id != null && BountyMap.TryGetValue(id, out var b) ? b : null;
+
+    /// <summary>Picks a weighted bounty eligible at the given depth with the supplied (sub) rng.</summary>
+    public static BountyDef PickBounty(int depth, Rng rng)
+    {
+        if (rng == null) return null;
+        var cands = new List<BountyDef>();
+        var ws = new List<float>();
+        foreach (var b in Bounties)
+        {
+            if (b == null || b.Weight <= 0f || b.MinDepth > depth) continue;
+            if (!Monsters.ContainsKey(b.Monster ?? "")) continue;
+            cands.Add(b);
+            ws.Add(b.Weight);
+        }
+        if (cands.Count == 0) return null;
+        return cands[rng.Weighted(ws)];
+    }
 
     public static RelicDef Relic(string id)
         => id != null && RelicMap.TryGetValue(id, out var r) ? r : null;
@@ -767,6 +828,11 @@ public static class DataRegistry
         Modifiers = LoadJson<ModifiersFile>("res://data/modifiers.json")?.Modifiers ?? new List<FloorModifierDef>();
         ModifierMap.Clear();
         foreach (var fm in Modifiers) if (fm != null && !string.IsNullOrEmpty(fm.Id)) ModifierMap[fm.Id] = fm;
+        var enc = LoadJson<EncountersFile>("res://data/encounters.json");
+        Bounties = enc?.Bounties ?? new List<BountyDef>();
+        BountyMap.Clear();
+        foreach (var b in Bounties) if (b != null && !string.IsNullOrEmpty(b.Id)) BountyMap[b.Id] = b;
+        Vault = enc?.Vault ?? new VaultDef();
         Relics = LoadJson<RelicsFile>("res://data/relics.json")?.Relics ?? new List<RelicDef>();
         RelicMap.Clear();
         foreach (var rl in Relics) if (rl != null && !string.IsNullOrEmpty(rl.Id)) RelicMap[rl.Id] = rl;

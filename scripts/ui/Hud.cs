@@ -400,6 +400,8 @@ public partial class HudOverlay : Control
         "shrine" => !save.ShrineUsed,
         "campfire" => !save.CampfireRested,
         "stele" => !save.SteleUsed,
+        "champion" => !save.ChampionDefeated,
+        "vault" => !save.VaultOpened,
         _ => true,
     };
 
@@ -513,6 +515,18 @@ public partial class HudOverlay : Control
                     DrawRect(new Rect2(ox + wc.X, oy + wc.Y, 2, 2), gc);
                 }
             }
+        }
+        // bounty champion (orange-red 3x3) — hidden once defeated
+        if (map.ChampionCell.HasValue && PropMarkerVisible(regionSave, "champion")
+            && Seen(map.ChampionCell.Value.X, map.ChampionCell.Value.Y))
+            DrawRect(new Rect2(ox + map.ChampionCell.Value.X - 1, oy + map.ChampionCell.Value.Y - 1, 3, 3), new Color("#ff5a3c"));
+        // sealed vault: gold once its key is ready, dull bronze while locked
+        if (map.VaultCell.HasValue && PropMarkerVisible(regionSave, "vault")
+            && Seen(map.VaultCell.Value.X, map.VaultCell.Value.Y))
+        {
+            bool ready = regionSave != null && regionSave.ChampionDefeated;
+            DrawRect(new Rect2(ox + map.VaultCell.Value.X - 1, oy + map.VaultCell.Value.Y - 1, 3, 3),
+                ready ? new Color("#ffd45a") : new Color("#9a7a4a"));
         }
         // offering altar (green) & campfire (orange)
         if (map.AltarCell.HasValue && Seen(map.AltarCell.Value.X, map.AltarCell.Value.Y))

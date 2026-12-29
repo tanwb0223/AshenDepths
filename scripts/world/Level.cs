@@ -24,6 +24,7 @@ public partial class Level : Node2D
     public Campfire Campfire;
     public Shrine Shrine;
     public Stele Stele;
+    public Vault Vault;
     public string ModifierId = "";
     public FloorModifierDef Modifier => DataRegistry.Modifier(ModifierId);
 
@@ -129,6 +130,7 @@ public partial class Level : Node2D
             RushBossId = Game.RushBossForWave(RushWave);
             Map.AltarCell = null; Map.CampfireCell = null; Map.NpcCell = null; Map.NpcCell2 = null;
             Map.ChestCell = null; Map.ShrineCell = null; Map.SteleCell = null; Map.ModifierId = "";
+            Map.ChampionCell = null; Map.VaultCell = null; Map.ChampionBountyId = "";
             Vector2I bossCell = Map.BossCell ?? Map.StartCell;
             Map.Spawns = new List<MonsterSpawn> { new MonsterSpawn { Cell = bossCell, MonsterId = RushBossId, Elite = false } };
             IsBossFloor = true;
@@ -297,6 +299,7 @@ public partial class Level : Node2D
         public Campfire Campfire;
         public Shrine Shrine;
         public Stele Stele;
+        public Vault Vault;
     }
 
     private void SpawnEntities()
@@ -405,6 +408,31 @@ public partial class Level : Node2D
             re.Stele = stele;
             if (save.SteleActive) stele.RestoreTrial(save);
         }
+        // Bounty champion: an elite dynamic spawn carrying the region's vault key.
+        if (l.ChampionCell.HasValue && !save.ChampionDefeated)
+        {
+            var bounty = DataRegistry.Bounty(l.ChampionBountyId);
+            string mid = bounty?.Monster ?? "skeleton";
+            if (!DataRegistry.Monsters.ContainsKey(mid)) mid = "skeleton";
+            Vector2 cpos = Cell(l.ChampionCell);
+            var champ = SpawnEnemy(mid, cpos, true, depth);
+            if (champ != null)
+            {
+                champ.IsBounty = true;
+                champ.BountyId = bounty?.Id ?? "";
+                if (bounty != null)
+                {
+                    champ.DisplayName = "悬赏 · " + bounty.Name;
+                    champ.NameColor = Color.FromHtml(string.IsNullOrEmpty(bounty.Color) ? "#ffb040" : bounty.Color);
+                }
+            }
+        }
+        if (l.VaultCell.HasValue && !save.VaultOpened)
+        {
+            var vault = new Vault { Level = this, RegionDepth = depth, Position = Cell(l.VaultCell), Name = "Vault_" + depth };
+            Add(vault);
+            re.Vault = vault;
+        }
         if (l.GatherSpots != null)
         {
             save.GatheredNodes ??= new List<int>();
@@ -509,6 +537,7 @@ public partial class Level : Node2D
         if (Campfire == re.Campfire) Campfire = null;
         if (Shrine == re.Shrine) Shrine = null;
         if (Stele == re.Stele) Stele = null;
+        if (Vault == re.Vault) Vault = null;
     }
 
     /// <summary>Current number of streamed regions (for diagnostics / tests).</summary>
@@ -620,6 +649,7 @@ public partial class Level : Node2D
             Campfire = cur.Campfire;
             Shrine = cur.Shrine;
             Stele = cur.Stele;
+            Vault = cur.Vault;
         }
         Boss = null;
         if (_activeRegions.TryGetValue(d, out var curRegion))
@@ -665,6 +695,8 @@ public partial class Level : Node2D
         save.SteleDead = new List<int>();
         save.GatheredNodes = new List<int>();
         save.ExplorationRewardClaimed = false;
+        save.ChampionDefeated = false;
+        save.VaultOpened = false;
         var r = Map.Region(depth);
         if (r != null && depth % 3 == 0)
         {
@@ -1229,6 +1261,20 @@ public partial class Level : Node2D
         return best;
     }
 
+    public Vault GetVaultAt(Vector2 worldPos)
+    {
+        Vault best = null;
+        float bestD = float.MaxValue;
+        foreach (var re in _activeRegions.Values)
+        {
+            var v = re.Vault;
+            if (v == null || !IsInstanceValid(v) || !v.Hit(worldPos)) continue;
+            float d = v.Position.DistanceSquaredTo(worldPos);
+            if (d < bestD) { best = v; bestD = d; }
+        }
+        return best;
+    }
+
     public Npc GetNpcAt(Vector2 worldPos)
     {
         Npc best = null;
@@ -1528,6 +1574,8 @@ public partial class Level : Node2D
                 }
             if (!notified && Stele != null && IsInstanceValid(Stele)) Stele.NotifyKilled(e);
         }
+        if (!BossRushMode && e.IsBounty)
+            ResolveBountyKill(e, depth);
         if (!BossRushMode && e.SpawnIndex >= 0)
             Map.RegionSave(depth).MarkDead(e.SpawnIndex);
         // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)
@@ -1582,6 +1630,58 @@ public partial class Level : Node2D
             else
                 HandleBossStory(e, firstWardenCh1);
         }
+    }
+
+    /// <summary>
+    /// Bounty champion defeated: one-time reward (gold / embers / gems / potion / item) recorded in the
+    /// region save; the kill also unlocks the region's sealed vault.
+    /// </summary>
+    private void ResolveBountyKill(Enemy e, int depth)
+    {
+        if (Map == null || e == null) return;
+        var save = Map.RegionSave(depth);
+        if (save.ChampionDefeated) return;
+        save.ChampionDefeated = true;
+        var data = Game.I?.Data;
+        if (data == null) return;
+        var bounty = DataRegistry.Bounty(e.BountyId);
+        var rng = new Rng(Seed * 71 + depth * 43 + 5);
+        int gold = (bounty?.Gold ?? 20) + depth * 6;
+        int embers = (bounty?.Embers ?? 8) + depth * 2;
+        data.Gold += gold;
+        data.Embers += embers;
+        int gems = Mathf.Max(1, bounty?.Gems ?? 1);
+        for (int i = 0; i < gems; i++) DropGem(e.Position);
+        if (rng.Chance(bounty?.PotionChance ?? 0.5f))
+        {
+            if (data.Potions < SaveData.MaxPotions) data.Potions++;
+            else data.Gold += 20;
+        }
+        var drop = ItemGenerator.RandomDrop(depth + 2, rng, 85f, true, data.ClassId, true);
+        string extra = "";
+        if (drop != null)
+        {
+            if (data.Inventory.Count < SaveData.InventorySize)
+            {
+                data.Inventory.Add(drop);
+                Codex.OnItemObtained(drop);
+                DropStats.OnItemObtained(drop, "bounty");
+                extra = $"，战利品 {drop.DisplayName}";
+            }
+            else
+            {
+                DropItem(e.Position + new Vector2(0, 16), drop);
+                extra = $"，{drop.DisplayName} 已掉落在脚边";
+            }
+        }
+        Achievements.OnEvent("bounty_kill");
+        bool hasVault = Map.Region(depth)?.Local?.VaultCell != null;
+        string vaultNote = hasVault ? " · 秘藏宝库封印已解除！" : "";
+        Color col = Color.FromHtml(bounty?.Color ?? "#ffb040");
+        Game.I.Notify($"悬赏完成：{(bounty != null ? bounty.Name : e.DisplayName)} — 金币 +{gold}、灰烬 +{embers}{extra}{vaultNote}", col);
+        AudioManager.I?.PlaySfx("levelup", -5f, 0.05f);
+        SpawnFx("fx/ring.png", e.Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.3f, col, loop: true, fadeOut: 0.5f, endScale: 1.1f);
+        CheckRegionExploration(depth);
     }
 
     /// <summary>Endless sovereigns (21+) drop a guaranteed class-legal unique plus bonus embers/skill point.</summary>
@@ -1763,6 +1863,13 @@ public partial class Level : Node2D
                 {
                     var steleRef = stele;
                     Player.WalkToInteract(stele.Position, () => steleRef.Activate());
+                    return;
+                }
+                Vault vault = GetVaultAt(wp);
+                if (vault != null)
+                {
+                    var vaultRef = vault;
+                    Player.WalkToInteract(vault.Position, () => vaultRef.Open());
                     return;
                 }
                 Altar altar = GetAltarAt(wp);

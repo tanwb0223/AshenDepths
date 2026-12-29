@@ -1015,3 +1015,152 @@ public partial class GatherNode : Node2D
         Level.CheckRegionExploration(depth);
     }
 }
+
+/// <summary>
+/// Sealed vault (depth 3+): guarded by the region's bounty champion. Opening it requires the key
+/// dropped by that champion (RegionSave.ChampionDefeated); grants gold, embers, a potion and a
+/// guaranteed rare-or-better item. Opened state persists in the region save.
+/// </summary>
+public partial class Vault : Node2D
+{
+    public Level Level;
+    public int RegionDepth = -1;
+    public bool Opened;
+
+    private Sprite2D _sprite;
+    private PointLight2D _light;
+    private DrawNode _label;
+    private float _t;
+    private bool _lastKeyReady;
+
+    private static VaultDef Def => DataRegistry.Vault ?? new VaultDef();
+    private static Color VaultColor => Color.FromHtml(string.IsNullOrEmpty(Def.Color) ? "#ffd45a" : Def.Color);
+    private static readonly Color LockedColor = new Color("#b08a5a");
+
+    private int SaveDepth => RegionDepth > 0 ? RegionDepth : Level.Depth;
+
+    /// <summary>Read-only check for the region champion's key without creating a save entry.</summary>
+    public bool KeyReady
+    {
+        get
+        {
+            var states = Game.I?.Data?.RegionStates;
+            return states != null && states.TryGetValue(SaveDepth, out var s) && s != null && s.ChampionDefeated;
+        }
+    }
+
+    public bool Hit(Vector2 worldPos) => !Opened && (Position + new Vector2(0, -8)).DistanceTo(worldPos) < 22f;
+
+    public override void _Ready()
+    {
+        _t = GD.Randf() * 8f;
+        _lastKeyReady = KeyReady;
+        _sprite = new Sprite2D
+        {
+            Texture = UiKit.Tex("props/chest.png"),
+            RegionEnabled = true,
+            RegionRect = new Rect2(0, 0, 48, 48),
+            Offset = new Vector2(0, -22),
+            Scale = Vector2.One * 0.62f,
+            Modulate = new Color(1.22f, 1.02f, 0.58f),
+        };
+        AddChild(_sprite);
+        _light = new PointLight2D
+        {
+            Texture = UiKit.Tex("fx/light.png"),
+            Color = VaultColor,
+            Energy = 0.6f,
+            TextureScale = 0.9f,
+            Position = new Vector2(0, -14),
+        };
+        AddChild(_light);
+        _label = new DrawNode { ZIndex = 3, OnDraw = DrawLabel };
+        AddChild(_label);
+    }
+
+    private void DrawLabel(DrawNode d)
+    {
+        if (Opened) return;
+        bool ready = KeyReady;
+        string caption = ready ? $"{Def.Name}（点击开启）" : $"{Def.Name}（需击败本区悬赏精英）";
+        UiKit.DrawText(d, caption, 0, -40, ready ? VaultColor : LockedColor, 10, outline: true, align: 1);
+    }
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (_light != null && IsInstanceValid(_light))
+            _light.Energy = Opened ? 0f : (KeyReady ? 0.62f + 0.16f * Mathf.Sin(_t * 4.6f) : 0.42f + 0.08f * Mathf.Sin(_t * 2.4f));
+        if (!Opened)
+        {
+            bool ready = KeyReady;
+            if (ready != _lastKeyReady)
+            {
+                _lastKeyReady = ready;
+                _label?.QueueRedraw();
+            }
+        }
+    }
+
+    public void Open()
+    {
+        if (Opened || Level == null || Level.Map == null) return;
+        var data = Game.I?.Data;
+        if (data == null) return;
+        var save = Level.Map.RegionSave(SaveDepth);
+        if (!save.ChampionDefeated)
+        {
+            Game.I.Notify($"{Def.Name}被古老封印锁住——先击败本区悬赏精英取得密钥。", LockedColor);
+            AudioManager.I?.PlaySfx("error", -6f);
+            return;
+        }
+        Opened = true;
+        save.VaultOpened = true;
+        int depth = SaveDepth;
+        var def = Def;
+        int gold = def.Gold + depth * def.GoldPerDepth;
+        int embers = def.Embers + depth * def.EmbersPerDepth;
+        data.Gold += gold;
+        data.Embers += embers;
+        if (def.Potions > 0)
+        {
+            int add = def.Potions;
+            int room = SaveData.MaxPotions - data.Potions;
+            if (room > 0) { int take = Mathf.Min(room, add); data.Potions += take; add -= take; }
+            if (add > 0) data.Gold += add * 20;
+        }
+        var rng = new Rng(Level.Seed * 59 + depth * 37 + 13);
+        var drop = ItemGenerator.RandomDrop(depth + def.ItemIlvlBonus, rng, def.MagicFind, true, data.ClassId, true);
+        if (drop != null && drop.RarityEnum < ItemRarity.Rare)
+            drop = ItemGenerator.Create(drop.BaseId, drop.Ilvl, ItemRarity.Rare, rng);
+        string extra = "";
+        if (drop != null)
+        {
+            if (data.Inventory.Count < SaveData.InventorySize)
+            {
+                data.Inventory.Add(drop);
+                Codex.OnItemObtained(drop);
+                DropStats.OnItemObtained(drop, "vault");
+                extra = $"，获得 {drop.DisplayName}";
+            }
+            else
+            {
+                Level.DropItem(Position + new Vector2(0, 22), drop);
+                extra = $"，{drop.DisplayName} 已掉落在脚边";
+            }
+        }
+        Achievements.OnEvent("vault_open");
+        Game.I.Notify($"{def.Name}开启：金币 +{gold}、灰烬 +{embers}{extra}！", VaultColor);
+        AudioManager.I?.PlaySfx("levelup", -4f, 0.05f);
+        if (_sprite != null)
+        {
+            _sprite.RegionRect = new Rect2(48, 0, 48, 48);
+            _sprite.Modulate = new Color(0.6f, 0.56f, 0.62f);
+        }
+        if (_light != null) _light.Energy = 0f;
+        _label?.QueueRedraw();
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.3f, VaultColor, loop: true, fadeOut: 0.5f, endScale: 1.25f);
+        Level.SpawnParticles(Position + new Vector2(0, -12), 20, VaultColor, 30f, 100f, 0.7f, 2f, -20f);
+        Level.CheckRegionExploration(depth);
+    }
+}

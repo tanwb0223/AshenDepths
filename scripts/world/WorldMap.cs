@@ -38,6 +38,10 @@ public class WorldRegionSave
     public List<int> GatheredNodes = new();
     /// <summary>True once the one-time full-exploration reward for this region has been granted.</summary>
     public bool ExplorationRewardClaimed;
+    /// <summary>True once this region's bounty champion has been defeated (also yields the vault key).</summary>
+    public bool ChampionDefeated;
+    /// <summary>True once this region's sealed vault has been opened.</summary>
+    public bool VaultOpened;
 
     public bool IsDead(int spawnIndex) => DeadSpawns != null && DeadSpawns.Contains(spawnIndex);
     public void MarkDead(int spawnIndex)
@@ -213,6 +217,8 @@ public class WorldMap : DungeonMap
                 for (int i = 0; i < l.GatherSpots.Count; i++)
                     if (s.GatheredNodes.Contains(i)) done++;
         }
+        if (l.ChampionCell.HasValue) { total++; if (s.ChampionDefeated) done++; }
+        if (l.VaultCell.HasValue) { total++; if (s.VaultOpened) done++; }
         if (l.BossCell.HasValue) { total++; if (s.BossDefeated) done++; }
         return (done, total);
     }
@@ -396,6 +402,9 @@ public class WorldMap : DungeonMap
         ChestCell = l.ChestCell.HasValue ? r.LocalToWorld(l.ChestCell.Value) : null;
         ShrineCell = l.ShrineCell.HasValue ? r.LocalToWorld(l.ShrineCell.Value) : null;
         SteleCell = l.SteleCell.HasValue ? r.LocalToWorld(l.SteleCell.Value) : null;
+        ChampionCell = l.ChampionCell.HasValue ? r.LocalToWorld(l.ChampionCell.Value) : null;
+        VaultCell = l.VaultCell.HasValue ? r.LocalToWorld(l.VaultCell.Value) : null;
+        ChampionBountyId = l.ChampionBountyId ?? "";
         BossCell = l.BossCell.HasValue ? r.LocalToWorld(l.BossCell.Value) : null;
         ModifierId = l.ModifierId ?? "";
     }

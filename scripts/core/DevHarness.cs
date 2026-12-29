@@ -3678,6 +3678,248 @@ public partial class DevHarness : Node
               && HudOverlay.MapCaption(true, 10) == "试炼塔竞技场",
             "HUD shows region names in the open world and wave labels in Boss Rush");
 
+        // ================= open-world content: bounty champions + sealed vaults =================
+        Story.Override = null;
+        Check(DataRegistry.Bounties.Count >= 5
+              && DataRegistry.Bounties.TrueForAll(b => b != null && !string.IsNullOrEmpty(b.Id) && b.Weight > 0
+                  && DataRegistry.Monsters.ContainsKey(b.Monster ?? "") && DataRegistry.Bounty(b.Id) == b)
+              && DataRegistry.Vault != null && DataRegistry.Vault.Gold > 0
+              && DataRegistry.Achievements.Exists(a => a.Id == "ach_bounty_5" && a.Event == "bounty_kill")
+              && DataRegistry.Achievements.Exists(a => a.Id == "ach_vault_3" && a.Event == "vault_open"),
+            "bounty / vault encounter data loaded and cross-referenced");
+
+        // generation: placement rules, vault => champion, determinism, depth gating
+        var encProbe = new WorldMap(424242);
+        encProbe.EnsureThrough(15);
+        bool encPlacementOk = encProbe.Region(1)?.Local?.ChampionCell == null && encProbe.Region(1)?.Local?.VaultCell == null;
+        for (int ed = 1; ed <= 15; ed++)
+        {
+            var el = encProbe.Region(ed)?.Local;
+            if (el == null) continue;
+            if (el.VaultCell.HasValue && !el.ChampionCell.HasValue) encPlacementOk = false;
+            if (el.VaultCell.HasValue && ed < 3) encPlacementOk = false;
+            if (el.ChampionCell.HasValue)
+            {
+                var cc = el.ChampionCell.Value;
+                if (!el.IsFloor(cc.X, cc.Y) || cc == el.StartCell || cc == el.StairsCell || cc == el.ChestCell
+                    || cc == el.ShrineCell || cc == el.SteleCell || cc == el.AltarCell || cc == el.CampfireCell
+                    || cc == el.BossCell || cc == el.NpcCell || cc == el.NpcCell2
+                    || el.GatherSpots.Exists(g2 => g2.Cell == cc) || el.Spawns.Exists(sp2 => sp2.Cell == cc)
+                    || el.Torches.Contains(cc) || DataRegistry.Bounty(el.ChampionBountyId) == null) encPlacementOk = false;
+            }
+            if (el.VaultCell.HasValue)
+            {
+                var vc = el.VaultCell.Value;
+                if (!el.IsFloor(vc.X, vc.Y) || vc == el.ChampionCell || vc == el.StartCell || vc == el.StairsCell
+                    || vc == el.ChestCell || vc == el.ShrineCell || vc == el.SteleCell || vc == el.AltarCell
+                    || vc == el.CampfireCell || vc == el.BossCell || vc == el.NpcCell || vc == el.NpcCell2
+                    || el.GatherSpots.Exists(g2 => g2.Cell == vc) || el.Spawns.Exists(sp2 => sp2.Cell == vc)
+                    || el.Torches.Contains(vc)) encPlacementOk = false;
+            }
+        }
+        var encRegen = DungeonGenerator.Generate(424242, 5);
+        if (encProbe.Region(5)?.Local != null)
+        {
+            var l5 = encProbe.Region(5).Local;
+            if (l5.ChampionCell != encRegen.ChampionCell || l5.VaultCell != encRegen.VaultCell
+                || l5.ChampionBountyId != encRegen.ChampionBountyId) encPlacementOk = false;
+        }
+        Check(encPlacementOk, "champion / vault cells are deterministic, depth-gated and placed on free floor cells");
+
+        int encSeed = 0, encDepth = 0;
+        for (int sc = 1; sc <= 600 && encSeed == 0; sc++)
+        {
+            var probe = new WorldMap(sc);
+            probe.EnsureThrough(7);
+            for (int d = 3; d <= 6 && encSeed == 0; d++)
+            {
+                var el = probe.Region(d)?.Local;
+                if (el != null && el.ChampionCell.HasValue && el.VaultCell.HasValue) { encSeed = sc; encDepth = d; }
+            }
+        }
+        Check(encSeed != 0, "precondition: a region with both a bounty champion and a sealed vault exists");
+        if (encSeed != 0)
+        {
+            var encD = SaveData.CreateNew("warrior");
+            encD.FloorSeed = encSeed;
+            g.ShowMenu();
+            g.InGame = true;
+            g.Data = encD;
+            g.EnterFloor(encDepth);
+            var encLv = g.Level;
+            var encMap = encLv?.Map;
+            var encLocal = encMap?.Region(encDepth)?.Local;
+            if (encLv != null && encMap != null && encLocal != null && encLv.Player != null)
+            {
+                var champ = encLv.Enemies.Find(e => IsInstanceValid(e) && !e.Dead && e.IsBounty && e.RegionDepth == encDepth);
+                Check(champ != null && champ.Elite && champ.BountyId == encLocal.ChampionBountyId
+                      && (champ.DisplayName ?? "").StartsWith("悬赏")
+                      && encLv.Vault != null && encLv.Vault.RegionDepth == encDepth && !encLv.Vault.Opened
+                      && encLv.GetVaultAt(encLv.Vault.Position + new Vector2(0, -8)) == encLv.Vault,
+                    "entering a region spawns its bounty champion (elite, named) and sealed vault");
+                var encSave = encMap.RegionSave(encDepth);
+                if (champ != null && encLv.Vault != null)
+                {
+                    // locked vault refuses to open before the champion falls
+                    int encGoldLock0 = g.Data.Gold;
+                    int encEmbersLock0 = g.Data.Embers;
+                    int encInvLock0 = g.Data.Inventory.Count;
+                    encLv.Vault.Open();
+                    Check(!encLv.Vault.Opened && !encSave.VaultOpened
+                          && g.Data.Gold == encGoldLock0 && g.Data.Embers == encEmbersLock0 && g.Data.Inventory.Count == encInvLock0,
+                        "sealed vault stays locked (no reward) until its bounty champion is defeated");
+
+                    int expTotalExpected = 1 + (encLocal.ChestCell.HasValue ? 1 : 0) + (encLocal.ShrineCell.HasValue ? 1 : 0)
+                        + (encLocal.SteleCell.HasValue ? 1 : 0) + encLocal.GatherSpots.Count
+                        + (encLocal.BossCell.HasValue ? 1 : 0) + 1 + 1;
+                    int expDoneBefore = encMap.RegionExploration(encDepth).Done;
+                    var (encTotalBefore, _) = (encMap.RegionExploration(encDepth).Total, 0);
+                    Check(encTotalBefore == expTotalExpected && expDoneBefore == 0,
+                        "region exploration counts champion and vault as objectives");
+
+                    int encGold0 = g.Data.Gold, encEmbers0 = g.Data.Embers, encInv0 = g.Data.Inventory.Count;
+                    int encGems0 = 0;
+                    foreach (var kv in g.Data.Gems) encGems0 += kv.Value;
+                    int encPickups0 = encMap.RegionSave(encDepth).Pickups.Count;
+                    champ.TakeDamage(9999999f, DamageType.Physical, encLv.Player, false, true);
+                    int encGems1 = 0;
+                    foreach (var kv in g.Data.Gems) encGems1 += kv.Value;
+                    Check(encSave.ChampionDefeated && g.Data.Gold > encGold0 && g.Data.Embers > encEmbers0
+                          && encGems1 > encGems0 && (g.Data.Inventory.Count > encInv0 || encSave.Pickups.Count > encPickups0)
+                          && Achievements.Progress("ach_bounty_5") >= 1,
+                        "defeating the bounty champion grants its one-time reward, gem and item");
+
+                    encGold0 = g.Data.Gold; encEmbers0 = g.Data.Embers; encInv0 = g.Data.Inventory.Count;
+                    encPickups0 = encSave.Pickups.Count;
+                    encLv.Vault.Open();
+                    Check(encLv.Vault.Opened && encSave.VaultOpened && g.Data.Gold > encGold0 && g.Data.Embers > encEmbers0
+                          && (g.Data.Inventory.Count > encInv0 || encSave.Pickups.Count > encPickups0)
+                          && Achievements.Progress("ach_vault_3") >= 1,
+                        "vault opens after the champion's key and grants gold / embers / rare+ item");
+                    encLv.Vault.Open(); // idempotent
+                    var (encDone, encTotal) = encMap.RegionExploration(encDepth);
+                    Check(encTotal == expTotalExpected && encDone >= 2, "champion and vault kills advance region exploration");
+
+                    // streaming out and back: defeated champion / opened vault must not respawn
+                    encLv.MoveToRegion(encDepth + 3);
+                    encLv.MoveToRegion(encDepth);
+                    var champAfterStream = encLv.Enemies.Find(e => IsInstanceValid(e) && !e.Dead && e.IsBounty && e.RegionDepth == encDepth);
+                    Check(champAfterStream == null && encLv.Vault == null && encSave.ChampionDefeated && encSave.VaultOpened,
+                        "streaming out and back keeps champion defeated and vault opened");
+
+                    // save / load persistence
+                    g.Save();
+                    g.ShowMenu();
+                    g.ContinueGame();
+                    var reloadEnc = g.Level?.Map?.RegionSave(encDepth);
+                    Check(reloadEnc != null && reloadEnc.ChampionDefeated && reloadEnc.VaultOpened
+                          && g.Level.Vault == null
+                          && g.Level.Enemies.Find(e => IsInstanceValid(e) && !e.Dead && e.IsBounty && e.RegionDepth == encDepth) == null,
+                        "champion / vault state persists across save and reload");
+
+                    // death retry resets the region: champion and vault come back
+                    g.RetryFloor();
+                    var retrySave = g.Level?.Map?.RegionSave(encDepth);
+                    var retryChamp = g.Level?.Enemies.Find(e => IsInstanceValid(e) && !e.Dead && e.IsBounty && e.RegionDepth == encDepth);
+                    Check(retrySave != null && !retrySave.ChampionDefeated && !retrySave.VaultOpened
+                          && retryChamp != null && g.Level.Vault != null && !g.Level.Vault.Opened,
+                        "death retry respawns the bounty champion and re-seals the vault");
+                }
+            }
+        }
+
+        // sanitize: an opened vault without a defeated champion is repaired
+        var badEncSave = SaveData.CreateNew("warrior");
+        badEncSave.RegionStates = new Dictionary<int, WorldRegionSave>
+        {
+            [4] = new WorldRegionSave { ChampionDefeated = false, VaultOpened = true },
+            [5] = new WorldRegionSave { ChampionDefeated = true, VaultOpened = true },
+        };
+        sanitize?.Invoke(null, new object[] { badEncSave });
+        Check(!badEncSave.RegionStates[4].VaultOpened && badEncSave.RegionStates[4].ChampionDefeated == false
+              && badEncSave.RegionStates[5].VaultOpened && badEncSave.RegionStates[5].ChampionDefeated,
+            "sanitize clears VaultOpened when its region champion was not defeated");
+
+        // minimap / HUD marker helpers understand champion and vault
+        var cmSave = new WorldRegionSave();
+        Check(HudOverlay.PropMarkerVisible(cmSave, "champion") && HudOverlay.PropMarkerVisible(cmSave, "vault"),
+            "follow minimap marks untouched champion and locked vault");
+        cmSave.ChampionDefeated = true;
+        Check(!HudOverlay.PropMarkerVisible(cmSave, "champion") && HudOverlay.PropMarkerVisible(cmSave, "vault"),
+            "follow minimap hides the defeated champion marker");
+        cmSave.VaultOpened = true;
+        Check(!HudOverlay.PropMarkerVisible(cmSave, "vault"),
+            "follow minimap hides the opened vault marker");
+
+        // achievements unlock at their targets through the new hooks
+        var achEncD = SaveData.CreateNew("warrior");
+        g.Data = achEncD;
+        for (int ai = 0; ai < 5; ai++) Achievements.OnEvent("bounty_kill");
+        for (int ai = 0; ai < 3; ai++) Achievements.OnEvent("vault_open");
+        Check(Achievements.IsUnlocked("ach_bounty_5") && Achievements.IsUnlocked("ach_vault_3"),
+            "bounty_kill / vault_open achievements unlock at their targets");
+
+        // ================= world map panel info helpers =================
+        bool gridOk = true;
+        for (int gd = 1; gd <= WorldMap.Cols * WorldMap.Rows; gd++)
+        {
+            var gr = WorldMapPanel.CellRect(gd);
+            var center = new Vector2(gr.Position.X + gr.Size.X * 0.5f, gr.Position.Y + gr.Size.Y * 0.5f);
+            if (WorldMapPanel.DepthAt(center) != gd) gridOk = false;
+            var gp = WorldMapPanel.GridPos(gd);
+            if (gp.X < 0 || gp.X >= WorldMap.Cols || gp.Y < 0 || gp.Y >= WorldMap.Rows) gridOk = false;
+        }
+        Check(gridOk && WorldMapPanel.DepthAt(new Vector2(2, 2)) == 0,
+            "world map grid geometry maps every depth to a unique cell (hover/click hit test)");
+
+        var panelMap = new WorldMap(encSeed != 0 ? encSeed : 424242);
+        panelMap.EnsureThrough(8);
+        var panelData = SaveData.CreateNew("warrior");
+        panelData.MaxDepth = 3;
+        panelData.RegionStates = new Dictionary<int, WorldRegionSave>
+        {
+            [3] = new WorldRegionSave { BossDefeated = true },
+        };
+        g.Data = panelData;
+        var info1 = WorldMapPanel.Summarize(panelMap, panelData, 1);
+        var info3 = WorldMapPanel.Summarize(panelMap, panelData, 3);
+        var infoU = WorldMapPanel.Summarize(panelMap, panelData, 8);
+        var panelStats = WorldMapPanel.ComputeStats(panelMap, panelData);
+        Check(info1.Generated && info1.Visited && info1.Name == WorldMap.RegionName(1) && info1.ExplTotal > 0
+              && info3.Visited && info3.HasBoss && info3.BossDefeated && !string.IsNullOrEmpty(info3.BossName)
+              && infoU.Generated && !infoU.Visited
+              && panelStats.Visited == 3 && panelStats.TotalRegions == WorldMap.Cols * WorldMap.Rows
+              && panelStats.BossRegions == 1 && panelStats.BossesDefeated == 1
+              && panelStats.ExplDone <= panelStats.ExplTotal && panelStats.GatherTotal >= 3,
+            "world map panel summarizes visited regions (name, boss, exploration) and world stats");
+
+        // detail summary for a region with champion + vault states
+        if (encSeed != 0 && encDepth > 0)
+        {
+            var panelMap2 = new WorldMap(encSeed);
+            panelMap2.EnsureThrough(encDepth);
+            var panelData2 = SaveData.CreateNew("warrior");
+            panelData2.MaxDepth = encDepth;
+            panelData2.RegionStates = new Dictionary<int, WorldRegionSave>
+            {
+                [encDepth] = new WorldRegionSave { ChampionDefeated = true, VaultOpened = true, ChestOpened = true },
+            };
+            g.Data = panelData2;
+            var encInfo = WorldMapPanel.Summarize(panelMap2, panelData2, encDepth);
+            var encStats = WorldMapPanel.ComputeStats(panelMap2, panelData2);
+            var notGen = WorldMapPanel.Summarize(panelMap2, panelData2, WorldMap.Cols * WorldMap.Rows);
+            Check(encInfo.Visited && !string.IsNullOrEmpty(encInfo.Name) && encInfo.HasChampion && encInfo.ChampionDefeated
+                  && encInfo.HasVault && encInfo.VaultOpened && encInfo.ChestOpened && encInfo.HasChest
+                  && !string.IsNullOrEmpty(encInfo.ModifierName) && encInfo.ModifierDesc != null
+                  && encInfo.Npcs != null && encInfo.Npcs.Length >= 1
+                  && encStats.Visited == encDepth && encStats.ChampionsTotal >= 1 && encStats.ChampionsDefeated >= 1
+                  && encStats.VaultsTotal >= 1 && encStats.VaultsOpened >= 1
+                  && !notGen.Generated,
+                "world map panel reports modifier, champion, vault, NPCs and aggregate stats");
+        }
+
+        // restore a normal in-game state for any code after this block
+        g.ShowMenu();
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;

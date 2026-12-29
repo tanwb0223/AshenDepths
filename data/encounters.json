@@ -1,0 +1,25 @@
+{
+  "bounties": [
+    {"id": "bone_reaver", "name": "噬骨掠夺者", "monster": "skeleton", "color": "#ffb040", "minDepth": 2, "weight": 100, "gold": 25, "embers": 10, "gems": 1, "potionChance": 0.5, "desc": "被赏金榜标记的亡灵战将，盘踞在区域深处。"},
+    {"id": "plague_ghoul", "name": "疫病食尸鬼", "monster": "ghoul", "color": "#9ae05a", "minDepth": 2, "weight": 95, "gold": 22, "embers": 12, "gems": 1, "potionChance": 0.5, "desc": "腐臭的赏金目标，爪牙带毒。"},
+    {"id": "ash_archer", "name": "烬羽猎手", "monster": "archer", "color": "#ffb878", "minDepth": 3, "weight": 90, "gold": 26, "embers": 11, "gems": 1, "potionChance": 0.5, "desc": "以灰烬为箭的赏金逃犯，擅长远程狙击。"},
+    {"id": "blood_cultist", "name": "嗜血祭司", "monster": "shaman", "color": "#e07aff", "minDepth": 3, "weight": 85, "gold": 28, "embers": 12, "gems": 1, "potionChance": 0.5, "desc": "被悬赏的邪教祭司，操纵暗影与诅咒。"},
+    {"id": "stone_warlord", "name": "石像军阀", "monster": "golem", "color": "#c8b8a0", "minDepth": 5, "weight": 80, "gold": 40, "embers": 16, "gems": 1, "potionChance": 0.6, "desc": "沉重的石像首领，赏金丰厚。"},
+    {"id": "cinder_hound", "name": "烬火猎犬", "monster": "hellhound", "color": "#ff7a3c", "minDepth": 6, "weight": 80, "gold": 36, "embers": 16, "gems": 1, "potionChance": 0.6, "desc": "高速突袭的赏金野兽，带着焦灼的吐息。"},
+    {"id": "rune_knight", "name": "符誓骑士", "monster": "frostknight", "color": "#7ad7ff", "minDepth": 8, "weight": 75, "gold": 48, "embers": 20, "gems": 1, "potionChance": 0.6, "desc": "背叛誓约的霜甲骑士，悬赏金高悬。"},
+    {"id": "void_priest", "name": "虚空祭司", "monster": "spirit_priest", "color": "#b06aff", "minDepth": 9, "weight": 75, "gold": 52, "embers": 22, "gems": 1, "potionChance": 0.6, "desc": "低语虚空的赏金祭司，掌握远程法术。"},
+    {"id": "death_herald", "name": "死亡传令官", "monster": "deathknight", "color": "#e05050", "minDepth": 10, "weight": 75, "gold": 60, "embers": 26, "gems": 1, "potionChance": 0.6, "desc": "深渊悬赏榜顶端的死亡骑士，掉落精良。"}
+  ],
+  "vault": {
+    "name": "秘藏宝库",
+    "color": "#ffd45a",
+    "desc": "被古老封印锁住的藏宝室，需先击败本区悬赏精英取得密钥。",
+    "gold": 60,
+    "goldPerDepth": 10,
+    "embers": 25,
+    "embersPerDepth": 4,
+    "potions": 1,
+    "itemIlvlBonus": 3,
+    "magicFind": 120
+  }
+}
