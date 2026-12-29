@@ -192,6 +192,7 @@ public partial class Chest : Node2D
         for (int i = 0; i < 2; i++)
             Level.DropItem(Position, ItemGenerator.RandomDrop(LootIlvl + 1, rng, mf, false, Game.I?.Data?.ClassId));
         Game.I.Notify("你打开了宝箱。", UiKit.Gold);
+        if (RegionDepth > 0) Level.CheckRegionExploration(RegionDepth);
     }
 }
 
@@ -374,6 +375,7 @@ public partial class Campfire : Node2D
         Level.SpawnParticles(Position + new Vector2(0, -12), 12, new Color("#ffb040"), 20f, 80f, 0.7f, 2f, -40f);
         AudioManager.I?.PlaySfx("potion", -8f, 0.05f);
         _label?.QueueRedraw();
+        if (RegionDepth > 0) Level.CheckRegionExploration(RegionDepth);
     }
 
     private void DrawLabel(DrawNode d)
@@ -555,6 +557,7 @@ public partial class Shrine : Node2D
         if (_sprite != null) _sprite.Modulate = new Color(0.35f, 0.33f, 0.42f);
         if (_light != null) _light.Energy = 0f;
         _label?.QueueRedraw();
+        if (RegionDepth > 0) Level.CheckRegionExploration(RegionDepth);
     }
 
     /// <summary>Restores an in-progress trial after region streaming / reload; only undefeated guards respawn.</summary>
@@ -697,5 +700,318 @@ public partial class Shrine : Node2D
         if (_sprite != null) _sprite.Modulate = new Color(0.35f, 0.33f, 0.42f);
         if (_light != null) _light.Energy = 0f;
         _label?.QueueRedraw();
+        Level.CheckRegionExploration(SaveDepth);
+    }
+}
+
+/// <summary>
+/// Vow stele (depth 2+): click to summon an elite pack. Defeating every guard fulfills the vow
+/// once and grants gold, embers and a guaranteed rare-or-better item. Progress persists per region.
+/// </summary>
+public partial class Stele : Node2D
+{
+    public Level Level;
+    public int RegionDepth = -1;
+    public bool Used;
+    public bool TrialActive { get; private set; }
+    private readonly List<Enemy> _guards = new();
+
+    private Sprite2D _sprite;
+    private PointLight2D _light;
+    private DrawNode _label;
+    private float _t;
+
+    private static readonly Color SteleColor = new Color("#ff5a7a");
+
+    /// <summary>Number of guards guarding a vow stele at the given depth (the first is always elite).</summary>
+    public static int GuardCount(int depth) => depth >= 9 ? 4 : depth >= 5 ? 3 : 2;
+
+    private int SaveDepth => RegionDepth > 0 ? RegionDepth : Level.Depth;
+
+    public bool Hit(Vector2 worldPos) => !Used && (Position + new Vector2(0, -8)).DistanceTo(worldPos) < 22f;
+
+    public override void _Ready()
+    {
+        _t = GD.Randf() * 8f;
+        _sprite = new Sprite2D
+        {
+            Texture = UiKit.Tex("props/altar.png"),
+            Offset = new Vector2(0, -16),
+            Scale = Vector2.One * 0.5f,
+            Modulate = new Color(1.25f, 0.42f, 0.48f),
+        };
+        AddChild(_sprite);
+        _light = new PointLight2D
+        {
+            Texture = UiKit.Tex("fx/light.png"),
+            Color = SteleColor,
+            Energy = 0.7f,
+            TextureScale = 0.85f,
+            Position = new Vector2(0, -14),
+        };
+        AddChild(_light);
+        _label = new DrawNode { ZIndex = 3, OnDraw = DrawLabel };
+        AddChild(_label);
+    }
+
+    private void DrawLabel(DrawNode d)
+    {
+        if (!Used) UiKit.DrawText(d, "誓约石碑（点击挑战）", 0, -38, SteleColor, 10, outline: true, align: 1);
+        else if (TrialActive) UiKit.DrawText(d, "誓约试炼进行中", 0, -38, SteleColor, 10, outline: true, align: 1);
+    }
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (_light != null && IsInstanceValid(_light))
+            _light.Energy = TrialActive ? 0.85f + 0.2f * Mathf.Sin(_t * 6.5f) : Used ? 0f : 0.6f + 0.12f * Mathf.Sin(_t * 3.4f);
+    }
+
+    public void Activate()
+    {
+        if (Used || Level == null || Level.Map == null) return;
+        var save = Level.Map.RegionSave(SaveDepth);
+        save.SteleUsed = true;
+        save.SteleActive = true;
+        save.SteleDead = new List<int>();
+        Used = true;
+        SpawnGuards(save, announce: true);
+        Game.I.Notify(TrialActive ? $"誓约试炼开始：击败 {_guards.Count} 名守卫（含 1 名精英）以兑现誓约！" : "誓约石碑没有任何回应……", SteleColor);
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.25f, SteleColor, loop: true, fadeOut: 0.45f, endScale: 1.0f);
+        _label?.QueueRedraw();
+        if (!TrialActive) Complete();
+    }
+
+    /// <summary>Restores an in-progress vow challenge after region streaming / reload; only surviving guards respawn.</summary>
+    public void RestoreTrial(WorldRegionSave save)
+    {
+        if (Used || Level == null || save == null || !save.SteleActive) return;
+        Used = true;
+        TrialActive = false;
+        _guards.Clear();
+        SpawnGuards(save, announce: false);
+        if (_sprite != null) _sprite.Modulate = new Color(0.62f, 0.30f, 0.34f);
+        _label?.QueueRedraw();
+        if (!TrialActive) Complete();
+    }
+
+    private void SpawnGuards(WorldRegionSave save, bool announce)
+    {
+        int depth = SaveDepth;
+        int count = GuardCount(depth);
+        string eliteId = Shrine.TrialGuardMonster(depth);
+        string addId = Shrine.TrialGuardMonster(Mathf.Max(2, depth - 2));
+        if (!DataRegistry.Monsters.ContainsKey(eliteId)) eliteId = "skeleton";
+        if (!DataRegistry.Monsters.ContainsKey(addId)) addId = "skeleton";
+        save.SteleDead ??= new List<int>();
+        Vector2[] offs = { new(28, 8), new(-28, 8), new(0, 34), new(0, -30) };
+        for (int i = 0; i < count; i++)
+        {
+            if (save.SteleDead.Contains(i)) continue;
+            Vector2 pos = Position + offs[i % offs.Length];
+            if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(0, 36 + i * 6);
+            var g = Level.SpawnEnemy(i == 0 ? eliteId : addId, pos, i == 0, depth);
+            if (g != null)
+            {
+                g.Aggro = true;
+                g.SteleGuardIndex = i;
+                _guards.Add(g);
+            }
+        }
+        TrialActive = _guards.Count > 0;
+        if (!announce) return;
+        if (_sprite != null) _sprite.Modulate = new Color(0.62f, 0.30f, 0.34f);
+    }
+
+    public void NotifyKilled(Enemy e)
+    {
+        if (!TrialActive || e == null || e.SteleGuardIndex < 0 || !_guards.Contains(e)) return;
+        _guards.Remove(e);
+        if (Level?.Map != null)
+        {
+            var save = Level.Map.RegionSave(SaveDepth);
+            save.SteleDead ??= new List<int>();
+            if (!save.SteleDead.Contains(e.SteleGuardIndex)) save.SteleDead.Add(e.SteleGuardIndex);
+        }
+        if (_guards.Count <= 0) Complete();
+        else Game.I.Notify($"誓约守卫剩余 {_guards.Count} 名。", SteleColor);
+    }
+
+    private void Complete()
+    {
+        TrialActive = false;
+        if (Level == null) return;
+        var data = Game.I.Data;
+        int depth = SaveDepth;
+        int gold = 80 + depth * 12;
+        int embers = 30 + depth * 5;
+        data.Gold += gold;
+        data.Embers += embers;
+        var rng = new Rng(Level.Seed * 37 + depth * 53 + 9);
+        var drop = ItemGenerator.RandomDrop(depth + 3, rng, 90f, true, data.ClassId, true);
+        string extra = "";
+        if (drop != null)
+        {
+            if (data.Inventory.Count < SaveData.InventorySize)
+            {
+                data.Inventory.Add(drop);
+                Codex.OnItemObtained(drop);
+                DropStats.OnItemObtained(drop, "vow_stele");
+                extra = $"，获得 {drop.DisplayName}";
+            }
+            else
+            {
+                Level.DropItem(Position + new Vector2(0, 22), drop);
+                extra = $"，{drop.DisplayName} 已掉落在脚边";
+            }
+        }
+        if (Level?.Map != null)
+        {
+            var save = Level.Map.RegionSave(SaveDepth);
+            save.SteleActive = false;
+            save.SteleDead = new List<int>();
+        }
+        Game.I.Notify($"誓约达成：金币 +{gold}、灰烬 +{embers}{extra}！", SteleColor);
+        AudioManager.I?.PlaySfx("levelup", -4f, 0.05f);
+        Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.3f, SteleColor, loop: true, fadeOut: 0.5f, endScale: 1.2f);
+        Level.SpawnParticles(Position + new Vector2(0, -12), 18, SteleColor, 28f, 100f, 0.7f, 2f, -20f);
+        if (_sprite != null) _sprite.Modulate = new Color(0.32f, 0.27f, 0.32f);
+        if (_light != null) _light.Energy = 0f;
+        _label?.QueueRedraw();
+        Level.CheckRegionExploration(depth);
+    }
+}
+
+/// <summary>
+/// One-time collectible resource node placed in a region (0 = ore vein, 1 = ember crystal,
+/// 2 = herb). Click to gather; the collected index persists in the region save.
+/// </summary>
+public partial class GatherNode : Node2D
+{
+    public Level Level;
+    public int RegionDepth = -1;
+    public int SpotIndex = -1;
+    public int Kind;
+    public bool Consumed;
+
+    private DrawNode _body;
+    private DrawNode _label;
+    private PointLight2D _light;
+    private float _t;
+
+    public string KindName => Kind == 0 ? "矿脉" : Kind == 1 ? "灰烬结晶" : "药草";
+    public Color KindColor => Kind == 0 ? new Color("#ffe066") : Kind == 1 ? new Color("#ff9a3c") : new Color("#8ae06a");
+
+    private int SaveDepth => RegionDepth > 0 ? RegionDepth : Level.Depth;
+
+    public bool Hit(Vector2 worldPos) => !Consumed && (Position + new Vector2(0, -6)).DistanceTo(worldPos) < 20f;
+
+    public override void _Ready()
+    {
+        _t = GD.Randf() * 6f;
+        _body = new DrawNode { OnDraw = DrawBody, ZIndex = 1 };
+        AddChild(_body);
+        _label = new DrawNode { OnDraw = DrawLabel, ZIndex = 3 };
+        AddChild(_label);
+        _light = new PointLight2D
+        {
+            Texture = UiKit.Tex("fx/light.png"),
+            Color = KindColor,
+            Energy = 0.35f,
+            TextureScale = 0.5f,
+            Position = new Vector2(0, -8),
+        };
+        AddChild(_light);
+    }
+
+    private void DrawBody(DrawNode d)
+    {
+        var c = Consumed ? new Color(0.32f, 0.30f, 0.36f) : KindColor;
+        if (Kind == 0)
+        {
+            d.DrawRect(new Rect2(-9, -6, 18, 10), new Color(0.28f, 0.26f, 0.32f));
+            d.DrawRect(new Rect2(-6, -11, 12, 6), new Color(0.36f, 0.34f, 0.40f));
+            if (!Consumed)
+            {
+                d.DrawRect(new Rect2(-5, -8, 2, 2), c);
+                d.DrawRect(new Rect2(2, -5, 2, 2), c);
+                d.DrawRect(new Rect2(-1, -10, 2, 2), c);
+            }
+        }
+        else if (Kind == 1)
+        {
+            d.DrawRect(new Rect2(-9, -1, 18, 2), new Color(0.25f, 0.20f, 0.24f));
+            d.DrawColoredPolygon(new[] { new Vector2(0, -18), new Vector2(7, -6), new Vector2(0, 0), new Vector2(-7, -6) }, c);
+            if (!Consumed)
+                d.DrawColoredPolygon(new[] { new Vector2(0, -15), new Vector2(3, -6), new Vector2(-3, -6) }, new Color(1f, 0.95f, 0.75f, 0.6f));
+        }
+        else
+        {
+            d.DrawRect(new Rect2(-1, -10, 2, 10), new Color(0.30f, 0.46f, 0.24f));
+            d.DrawColoredPolygon(new[] { new Vector2(-1, -6), new Vector2(-8, -11), new Vector2(-2, -12) }, c);
+            d.DrawColoredPolygon(new[] { new Vector2(1, -5), new Vector2(8, -9), new Vector2(2, -10) }, c);
+            d.DrawColoredPolygon(new[] { new Vector2(0, -10), new Vector2(-2, -15), new Vector2(2, -15) }, c);
+        }
+    }
+
+    private void DrawLabel(DrawNode d)
+    {
+        UiKit.DrawText(d, Consumed ? "已采集" : $"{KindName}（点击采集）", 0, -30, Consumed ? UiKit.Muted : KindColor, 9, outline: true, align: 1);
+    }
+
+    public override void _Process(double delta)
+    {
+        _t += (float)delta;
+        if (_light != null && IsInstanceValid(_light))
+            _light.Energy = Consumed ? 0f : 0.32f + 0.08f * Mathf.Sin(_t * 3.6f);
+    }
+
+    public void Gather()
+    {
+        if (Consumed || Level == null || Level.Map == null) return;
+        var data = Game.I?.Data;
+        if (data == null) return;
+        Consumed = true;
+        var save = Level.Map.RegionSave(SaveDepth);
+        save.GatheredNodes ??= new List<int>();
+        if (SpotIndex >= 0 && !save.GatheredNodes.Contains(SpotIndex)) save.GatheredNodes.Add(SpotIndex);
+        int depth = SaveDepth;
+        var rng = new Rng(Level.Seed * 43 + depth * 29 + SpotIndex * 7 + 3);
+        if (Kind == 0)
+        {
+            int embers = 8 + depth * 2;
+            data.Embers += embers;
+            if (rng.Chance(0.65f))
+            {
+                Level.DropGem(Position);
+                Game.I.Notify($"采集矿脉：灰烬 +{embers}，并发现一枚宝石/符文。", KindColor);
+            }
+            else Game.I.Notify($"采集矿脉：灰烬 +{embers}。", KindColor);
+        }
+        else if (Kind == 1)
+        {
+            int embers = 14 + depth * 3;
+            data.Embers += embers;
+            Game.I.Notify($"采集灰烬结晶：灰烬 +{embers}。", KindColor);
+        }
+        else
+        {
+            if (data.Potions < SaveData.MaxPotions)
+            {
+                data.Potions++;
+                Game.I.Notify("采集药草：获得 1 瓶药水。", KindColor);
+            }
+            else
+            {
+                data.Gold += 20;
+                Game.I.Notify("采集药草：药水已满，折算为 20 金币。", KindColor);
+            }
+        }
+        AudioManager.I?.PlaySfx("pickup", -8f, 0.08f);
+        Level.SpawnParticles(Position + new Vector2(0, -8), 8, KindColor, 20f, 70f, 0.5f, 2f, -10f);
+        _body?.QueueRedraw();
+        _label?.QueueRedraw();
+        if (_light != null) _light.Energy = 0f;
+        Level.CheckRegionExploration(depth);
     }
 }

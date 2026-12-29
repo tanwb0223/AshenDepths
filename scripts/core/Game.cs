@@ -1211,6 +1211,22 @@ public partial class Game : Node
                 s.ShrineTrialActive = false;
                 s.ShrineTrialDead.Clear();
             }
+            s.SteleDead ??= new List<int>();
+            var cleanStele = new List<int>();
+            foreach (int idx in s.SteleDead)
+                if (idx >= 0 && idx <= 4 && !cleanStele.Contains(idx)) cleanStele.Add(idx);
+            s.SteleDead = cleanStele;
+            if (!s.SteleActive || !s.SteleUsed)
+            {
+                s.SteleActive = false;
+                s.SteleDead.Clear();
+            }
+            s.GatheredNodes ??= new List<int>();
+            var cleanGather = new List<int>();
+            foreach (int idx in s.GatheredNodes)
+                if (idx >= 0 && idx <= 7 && !cleanGather.Contains(idx)) cleanGather.Add(idx);
+            cleanGather.Sort();
+            s.GatheredNodes = cleanGather;
             s.Pickups ??= new List<WorldPickupSave>();
             var cleanPickups = new List<WorldPickupSave>();
             float maxX = WorldMap.Cols * WorldMap.RegionSize * Level.Tile - 1f;

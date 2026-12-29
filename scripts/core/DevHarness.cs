@@ -3295,16 +3295,236 @@ public partial class DevHarness : Node
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "chest")
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "shrine")
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "campfire")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "stele")
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "altar"),
             "follow minimap marks untouched interactive props");
         mapMarkerSave.ChestOpened = true;
         mapMarkerSave.ShrineUsed = true;
         mapMarkerSave.CampfireRested = true;
+        mapMarkerSave.SteleUsed = true;
         Check(!HudOverlay.PropMarkerVisible(mapMarkerSave, "chest")
               && !HudOverlay.PropMarkerVisible(mapMarkerSave, "shrine")
               && !HudOverlay.PropMarkerVisible(mapMarkerSave, "campfire")
+              && !HudOverlay.PropMarkerVisible(mapMarkerSave, "stele")
               && HudOverlay.PropMarkerVisible(mapMarkerSave, "altar"),
-            "follow minimap hides consumed chest, shrine and campfire markers");
+            "follow minimap hides consumed chest, shrine, campfire and stele markers");
+
+        // ---- vow steles and gather nodes: placement, persistence and streaming ----
+        var propProbe = new WorldMap(424242);
+        propProbe.EnsureThrough(12);
+        bool propCellsOk = true;
+        for (int d = 1; d <= 12; d++)
+        {
+            var pl = propProbe.Region(d)?.Local;
+            if (pl == null) { propCellsOk = false; continue; }
+            if (d == 1 && pl.GatherSpots.Count < 1) propCellsOk = false;
+            if (d >= 2 && pl.GatherSpots.Count < 2) propCellsOk = false;
+            if (pl.SteleCell.HasValue && (!pl.IsFloor(pl.SteleCell.Value.X, pl.SteleCell.Value.Y)
+                || (pl.ChestCell.HasValue && pl.SteleCell.Value == pl.ChestCell.Value)
+                || (pl.ShrineCell.HasValue && pl.SteleCell.Value == pl.ShrineCell.Value))) propCellsOk = false;
+            var seenGather = new HashSet<Vector2I>();
+            foreach (var propSpot in pl.GatherSpots)
+            {
+                if (!pl.IsFloor(propSpot.Cell.X, propSpot.Cell.Y)) propCellsOk = false;
+                if (!seenGather.Add(propSpot.Cell)) propCellsOk = false;
+                if ((pl.ChestCell.HasValue && propSpot.Cell == pl.ChestCell.Value)
+                    || (pl.ShrineCell.HasValue && propSpot.Cell == pl.ShrineCell.Value)
+                    || (pl.SteleCell.HasValue && propSpot.Cell == pl.SteleCell.Value)
+                    || (pl.AltarCell.HasValue && propSpot.Cell == pl.AltarCell.Value)
+                    || (pl.CampfireCell.HasValue && propSpot.Cell == pl.CampfireCell.Value)
+                    || propSpot.Cell == pl.StairsCell
+                    || (pl.BossCell.HasValue && propSpot.Cell == pl.BossCell.Value)) propCellsOk = false;
+            }
+        }
+        Check(propCellsOk, "vow stele and gather nodes are placed on free floor cells without overlapping region props");
+
+        int vowSeed = 0, vowDepth = 0;
+        for (int sc = 1; sc <= 4000 && vowSeed == 0; sc++)
+        {
+            var probe = new WorldMap(sc);
+            probe.EnsureThrough(4);
+            for (int d = 2; d <= 4 && vowSeed == 0; d++)
+            {
+                if (probe.Region(d)?.Local?.SteleCell == null) continue;
+                vowSeed = sc;
+                vowDepth = d;
+            }
+        }
+        Check(vowSeed != 0, "precondition: a vow stele exists in a pre-activated region");
+        if (vowSeed != 0)
+        {
+            var vowD = SaveData.CreateNew("warrior");
+            vowD.FloorSeed = vowSeed;
+            g.ShowMenu();
+            g.InGame = true;
+            g.Data = vowD;
+            g.EnterFloor(vowDepth);
+            var vowLv = g.Level;
+            var vowStele = vowLv?.Stele;
+            int vowGuardCount = Stele.GuardCount(vowDepth);
+            if (vowLv != null && vowStele != null)
+            {
+                vowStele.Activate();
+                var vowGuards = vowLv.Enemies.FindAll(e => IsInstanceValid(e) && e.SteleGuardIndex >= 0);
+                var vowSave = vowLv.Map.RegionSave(vowDepth);
+                Check(vowStele.Used && vowStele.TrialActive && vowSave.SteleUsed && vowSave.SteleActive
+                      && vowSave.SteleDead.Count == 0 && vowGuards.Count == vowGuardCount
+                      && vowGuards.Exists(e => e.SteleGuardIndex == 0 && e.Elite),
+                    "vow stele activation spawns an elite pack and marks the region save");
+                var vowFirst = vowGuards.Find(e => e.SteleGuardIndex == 0);
+                if (vowFirst != null) vowFirst.TakeDamage(999999f, DamageType.Physical, vowLv.Player, false, true);
+                Check(vowStele.TrialActive && vowSave.SteleDead.Contains(0),
+                    "killing a vow stele guard records its index in region state");
+                // streaming away unloads the region; returning only respawns surviving guards
+                vowLv.MoveToRegion(vowDepth + 3);
+                bool vowUnloaded = !vowLv.IsRegionActive(vowDepth);
+                vowLv.MoveToRegion(vowDepth);
+                var vowRestored = vowLv.Stele;
+                var vowGuards1 = vowLv.Enemies.FindAll(e => IsInstanceValid(e) && !e.Dead
+                    && e.SteleGuardIndex >= 0 && e.RegionDepth == vowDepth);
+                Check(vowUnloaded && vowRestored != null && vowRestored.TrialActive
+                      && vowGuards1.Count == vowGuardCount - 1
+                      && !vowGuards1.Exists(e => e.SteleGuardIndex == 0) && vowSave.SteleDead.Contains(0),
+                    "vow stele survives region streaming without respawning defeated guards");
+                // killing the remaining guards from an adjacent region still fulfills the vow
+                int vowGold0 = g.Data.Gold, vowEmbers0 = g.Data.Embers, vowInv0 = g.Data.Inventory.Count;
+                vowLv.MoveToRegion(vowDepth + 1);
+                foreach (var vg in vowGuards1)
+                    if (IsInstanceValid(vg) && !vg.Dead) vg.TakeDamage(9999999f, DamageType.Physical, vowLv.Player, false, true);
+                Check(!vowSave.SteleActive && vowSave.SteleDead.Count == 0 && vowSave.SteleUsed
+                      && g.Data.Gold > vowGold0 && g.Data.Embers > vowEmbers0
+                      && g.Data.Inventory.Count == vowInv0 + 1,
+                    "clearing vow stele guards from an adjacent region grants its one-time reward");
+                // save/load mid-challenge keeps the partial guard progress
+                vowD.RegionStates.Remove(vowDepth);
+                vowLv.MoveToRegion(vowDepth);
+                vowLv.RefreshActiveRegions();
+                var vowStele2 = vowLv.Stele;
+                vowStele2?.Activate();
+                var vowSecond = vowLv.Enemies.Find(e => IsInstanceValid(e) && !e.Dead
+                    && e.SteleGuardIndex == 0 && e.RegionDepth == vowDepth);
+                if (vowSecond != null) vowSecond.TakeDamage(9999999f, DamageType.Physical, vowLv.Player, false, true);
+                g.Save();
+                var vowReload = g.Load();
+                Check(vowReload.RegionStates.TryGetValue(vowDepth, out var rsVow)
+                      && rsVow.SteleUsed && rsVow.SteleActive && rsVow.SteleDead.Contains(0),
+                    "mid-challenge vow stele progress persists in the v8 save");
+                g.ShowMenu();
+                g.ContinueGame();
+                var vowAfter = g.Level.Enemies.FindAll(e => IsInstanceValid(e) && !e.Dead
+                    && e.SteleGuardIndex >= 0 && e.RegionDepth == vowDepth);
+                Check(g.Level.Stele != null && g.Level.Stele.TrialActive && vowAfter.Count == vowGuardCount - 1
+                      && !vowAfter.Exists(e => e.SteleGuardIndex == 0),
+                    "reloading mid-challenge restores the vow stele with only surviving guards");
+            }
+        }
+
+        // ---- gather nodes: collection, streaming and save/load persistence ----
+        var gatD = SaveData.CreateNew("warrior");
+        gatD.FloorSeed = 424242;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = gatD;
+        g.EnterFloor(1);
+        var gatLv = g.Level;
+        if (gatLv != null && gatLv.Player != null)
+        {
+            var gatNode = gatLv.GatherNodes.Find(n => IsInstanceValid(n) && n.RegionDepth == 1);
+            var gatRegion = gatLv.Map.Region(1);
+            Check(gatRegion != null && gatRegion.Local.GatherSpots.Count >= 1 && gatNode != null,
+                "regions generate collectible gather nodes and activate them");
+            if (gatNode != null)
+            {
+                var gatSave = gatLv.Map.RegionSave(1);
+                int gatSpot = gatNode.SpotIndex;
+                int gatEmbers0 = g.Data.Embers, gatPots0 = g.Data.Potions, gatGold0 = g.Data.Gold, gatInv0 = g.Data.Inventory.Count;
+                int gatGems0 = 0;
+                foreach (var kv in g.Data.Gems) gatGems0 += kv.Value;
+                gatNode.Gather();
+                int gatGems1 = 0;
+                foreach (var kv in g.Data.Gems) gatGems1 += kv.Value;
+                Check(gatNode.Consumed && gatSave.GatheredNodes.Contains(gatSpot)
+                      && (g.Data.Embers > gatEmbers0 || g.Data.Potions > gatPots0 || g.Data.Gold > gatGold0
+                          || gatGems1 > gatGems0 || g.Data.Inventory.Count > gatInv0),
+                    "gathering a node consumes it, records the region save and grants resources");
+                gatLv.MoveToRegion(4);
+                bool gatUnloaded = !gatLv.IsRegionActive(1);
+                gatLv.MoveToRegion(1);
+                var gatAfter = gatLv.GatherNodes.FindAll(n => IsInstanceValid(n) && n.RegionDepth == 1);
+                Check(gatUnloaded && gatAfter.Count == gatRegion.Local.GatherSpots.Count - 1
+                      && !gatAfter.Exists(n => n.SpotIndex == gatSpot),
+                    "streaming away and back does not respawn a collected gather node");
+                g.Save();
+                g.ShowMenu();
+                g.ContinueGame();
+                Check(g.Data.RegionStates.TryGetValue(1, out var rsGat) && rsGat.GatheredNodes.Contains(gatSpot)
+                      && !g.Level.GatherNodes.Exists(n => IsInstanceValid(n) && n.RegionDepth == 1 && n.SpotIndex == gatSpot),
+                    "collected gather nodes persist in the save and stay depleted after reload");
+            }
+        }
+
+        // ---- region exploration progress and one-time full-clear reward ----
+        var explD = SaveData.CreateNew("warrior");
+        explD.FloorSeed = 424242;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = explD;
+        g.EnterFloor(1);
+        var explLv = g.Level;
+        if (explLv != null && explLv.Player != null)
+        {
+            var (explDone0, explTotal0) = explLv.Map.RegionExploration(1);
+            Check(explTotal0 >= 3 && explDone0 == 0,
+                "region exploration starts empty with its full objective count");
+            var explSave = explLv.Map.RegionSave(1);
+            int explGold0 = g.Data.Gold;
+            var explChest = explLv.Chests.Find(c => IsInstanceValid(c) && c.RegionDepth == 1);
+            explChest?.Open();
+            Check(!explSave.ExplorationRewardClaimed,
+                "partial exploration does not grant the completion reward");
+            explLv.Campfire?.Rest();
+            foreach (var gn in explLv.GatherNodes.FindAll(n => IsInstanceValid(n) && n.RegionDepth == 1 && !n.Consumed))
+                gn.Gather();
+            var (explDone1, explTotal1) = explLv.Map.RegionExploration(1);
+            Check(explDone1 == explTotal1 && explSave.ExplorationRewardClaimed && g.Data.Gold >= explGold0 + 72,
+                "clearing every region objective grants the one-time exploration reward");
+            int explGoldAfter = g.Data.Gold;
+            explLv.CheckRegionExploration(1);
+            Check(g.Data.Gold == explGoldAfter,
+                "exploration completion reward is granted only once");
+            g.Save();
+            g.ShowMenu();
+            g.ContinueGame();
+            var (explDone2, explTotal2) = g.Level.Map.RegionExploration(1);
+            Check(g.Level.Map.RegionSave(1).ExplorationRewardClaimed && explDone2 == explTotal2,
+                "exploration completion state persists across save/load");
+        }
+
+        // ---- sanitize repairs vow stele and gather node region state ----
+        var badExploreSave = SaveData.CreateNew("warrior");
+        badExploreSave.RegionStates = new Dictionary<int, WorldRegionSave>
+        {
+            [5] = new WorldRegionSave
+            {
+                SteleUsed = false, SteleActive = true,
+                SteleDead = new List<int> { -1, 0, 9, 2, 2 },
+                GatheredNodes = new List<int> { -1, 0, 99, 1, 1 },
+            },
+            [6] = new WorldRegionSave
+            {
+                SteleUsed = true, SteleActive = true,
+                SteleDead = new List<int> { 0, 1, 1 },
+                GatheredNodes = new List<int> { 3, 3, -2 },
+            },
+        };
+        sanitize?.Invoke(null, new object[] { badExploreSave });
+        var bw5 = badExploreSave.RegionStates[5];
+        var bw6 = badExploreSave.RegionStates[6];
+        Check(!bw5.SteleActive && bw5.SteleDead.Count == 0
+              && bw5.GatheredNodes.Count == 2 && bw5.GatheredNodes.Contains(0) && bw5.GatheredNodes.Contains(1)
+              && bw6.SteleActive && bw6.SteleDead.Count == 2
+              && bw6.GatheredNodes.Count == 1 && bw6.GatheredNodes[0] == 3,
+            "sanitize repairs vow stele and gather node region state");
 
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.

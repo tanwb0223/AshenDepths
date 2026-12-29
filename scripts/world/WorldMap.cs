@@ -28,6 +28,16 @@ public class WorldRegionSave
     public List<int> ShrineTrialDead = new();
     /// <summary>Ground pickups dropped in this region and not yet collected.</summary>
     public List<WorldPickupSave> Pickups = new();
+    /// <summary>True once this region's vow stele has been activated (challenge started or cleared).</summary>
+    public bool SteleUsed;
+    /// <summary>True while the vow stele's guards are still alive (survives region streaming).</summary>
+    public bool SteleActive;
+    /// <summary>Indices of vow-stele guards already defeated, so re-activated steles do not respawn them.</summary>
+    public List<int> SteleDead = new();
+    /// <summary>Indices of gather nodes already collected in this region.</summary>
+    public List<int> GatheredNodes = new();
+    /// <summary>True once the one-time full-exploration reward for this region has been granted.</summary>
+    public bool ExplorationRewardClaimed;
 
     public bool IsDead(int spawnIndex) => DeadSpawns != null && DeadSpawns.Contains(spawnIndex);
     public void MarkDead(int spawnIndex)
@@ -145,6 +155,8 @@ public class WorldMap : DungeonMap
         s.DeadSpawns ??= new List<int>();
         s.ShrineTrialDead ??= new List<int>();
         s.Pickups ??= new List<WorldPickupSave>();
+        s.SteleDead ??= new List<int>();
+        s.GatheredNodes ??= new List<int>();
         return s;
     }
 
@@ -174,6 +186,35 @@ public class WorldMap : DungeonMap
     {
         var r = Region(depth);
         return r != null && !r.GateUnlocked;
+    }
+
+    /// <summary>
+    /// Exploration progress of a region: how many one-time objectives (chest / shrine / campfire /
+    /// vow stele / gather nodes / boss) are cleared out of the region's total. Read-only (never
+    /// creates a region save entry), so the world map overview can query unvisited regions.
+    /// </summary>
+    public (int Done, int Total) RegionExploration(int depth)
+    {
+        var l = Region(depth)?.Local;
+        if (l == null) return (0, 0);
+        var data = Game.I?.Data;
+        WorldRegionSave s = null;
+        data?.RegionStates?.TryGetValue(depth, out s);
+        s ??= new WorldRegionSave();
+        int done = 0, total = 0;
+        if (l.ChestCell.HasValue) { total++; if (s.ChestOpened) done++; }
+        if (l.ShrineCell.HasValue) { total++; if (s.ShrineUsed && !s.ShrineTrialActive) done++; }
+        if (l.CampfireCell.HasValue) { total++; if (s.CampfireRested) done++; }
+        if (l.SteleCell.HasValue) { total++; if (s.SteleUsed && !s.SteleActive) done++; }
+        if (l.GatherSpots != null)
+        {
+            total += l.GatherSpots.Count;
+            if (s.GatheredNodes != null)
+                for (int i = 0; i < l.GatherSpots.Count; i++)
+                    if (s.GatheredNodes.Contains(i)) done++;
+        }
+        if (l.BossCell.HasValue) { total++; if (s.BossDefeated) done++; }
+        return (done, total);
     }
 
     /// <summary>Creates the region (and the path from the previous depth) if not yet generated.</summary>
@@ -354,6 +395,7 @@ public class WorldMap : DungeonMap
         NpcCell2 = l.NpcCell2.HasValue ? r.LocalToWorld(l.NpcCell2.Value) : null;
         ChestCell = l.ChestCell.HasValue ? r.LocalToWorld(l.ChestCell.Value) : null;
         ShrineCell = l.ShrineCell.HasValue ? r.LocalToWorld(l.ShrineCell.Value) : null;
+        SteleCell = l.SteleCell.HasValue ? r.LocalToWorld(l.SteleCell.Value) : null;
         BossCell = l.BossCell.HasValue ? r.LocalToWorld(l.BossCell.Value) : null;
         ModifierId = l.ModifierId ?? "";
     }

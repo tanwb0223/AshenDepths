@@ -23,6 +23,7 @@ public partial class Level : Node2D
     public Altar Altar;
     public Campfire Campfire;
     public Shrine Shrine;
+    public Stele Stele;
     public string ModifierId = "";
     public FloorModifierDef Modifier => DataRegistry.Modifier(ModifierId);
 
@@ -60,6 +61,7 @@ public partial class Level : Node2D
     public readonly List<GroundZone> Zones = new();
     public readonly List<Chest> Chests = new();
     public readonly List<Torch> Torches = new();
+    public readonly List<GatherNode> GatherNodes = new();
 
     public bool BossLock => BossRushMode
         ? (IsBossFloor && Boss != null && IsInstanceValid(Boss) && !Boss.Dead)
@@ -126,7 +128,7 @@ public partial class Level : Node2D
             Map.ProjectActiveRegion(3);
             RushBossId = Game.RushBossForWave(RushWave);
             Map.AltarCell = null; Map.CampfireCell = null; Map.NpcCell = null; Map.NpcCell2 = null;
-            Map.ChestCell = null; Map.ShrineCell = null; Map.ModifierId = "";
+            Map.ChestCell = null; Map.ShrineCell = null; Map.SteleCell = null; Map.ModifierId = "";
             Vector2I bossCell = Map.BossCell ?? Map.StartCell;
             Map.Spawns = new List<MonsterSpawn> { new MonsterSpawn { Cell = bossCell, MonsterId = RushBossId, Elite = false } };
             IsBossFloor = true;
@@ -294,6 +296,7 @@ public partial class Level : Node2D
         public Altar Altar;
         public Campfire Campfire;
         public Shrine Shrine;
+        public Stele Stele;
     }
 
     private void SpawnEntities()
@@ -395,6 +398,33 @@ public partial class Level : Node2D
             re.Shrine = shrine;
             if (save.ShrineTrialActive) shrine.RestoreTrial(save);
         }
+        if (l.SteleCell.HasValue && (!save.SteleUsed || save.SteleActive))
+        {
+            var stele = new Stele { Level = this, RegionDepth = depth, Position = Cell(l.SteleCell), Name = "Stele_" + depth };
+            Add(stele);
+            re.Stele = stele;
+            if (save.SteleActive) stele.RestoreTrial(save);
+        }
+        if (l.GatherSpots != null)
+        {
+            save.GatheredNodes ??= new List<int>();
+            for (int i = 0; i < l.GatherSpots.Count; i++)
+            {
+                if (save.GatheredNodes.Contains(i)) continue;
+                var spot = l.GatherSpots[i];
+                var gn = new GatherNode
+                {
+                    Level = this,
+                    RegionDepth = depth,
+                    SpotIndex = i,
+                    Kind = spot.Kind,
+                    Position = Cell(r.LocalToWorld(spot.Cell)),
+                    Name = "Gather_" + depth + "_" + i,
+                };
+                Add(gn);
+                GatherNodes.Add(gn);
+            }
+        }
         foreach (var tc in l.Torches)
         {
             var torch = new Torch { Level = this, Position = Cell(tc), Name = "Torch_" + depth };
@@ -454,6 +484,7 @@ public partial class Level : Node2D
             else if (n is Npc npc) Npcs.Remove(npc);
             else if (n is Chest chest) Chests.Remove(chest);
             else if (n is Torch torch) Torches.Remove(torch);
+            else if (n is GatherNode gn) GatherNodes.Remove(gn);
             n.QueueFree();
         }
         // Pickups owned by this region live in the save record; free their live nodes so
@@ -477,6 +508,7 @@ public partial class Level : Node2D
         if (Altar == re.Altar) Altar = null;
         if (Campfire == re.Campfire) Campfire = null;
         if (Shrine == re.Shrine) Shrine = null;
+        if (Stele == re.Stele) Stele = null;
     }
 
     /// <summary>Current number of streamed regions (for diagnostics / tests).</summary>
@@ -587,6 +619,7 @@ public partial class Level : Node2D
             Altar = cur.Altar;
             Campfire = cur.Campfire;
             Shrine = cur.Shrine;
+            Stele = cur.Stele;
         }
         Boss = null;
         if (_activeRegions.TryGetValue(d, out var curRegion))
@@ -627,6 +660,11 @@ public partial class Level : Node2D
         save.CampfireRested = false;
         save.BossDefeated = false;
         save.Pickups = new List<WorldPickupSave>();
+        save.SteleUsed = false;
+        save.SteleActive = false;
+        save.SteleDead = new List<int>();
+        save.GatheredNodes = new List<int>();
+        save.ExplorationRewardClaimed = false;
         var r = Map.Region(depth);
         if (r != null && depth % 3 == 0)
         {
@@ -680,6 +718,30 @@ public partial class Level : Node2D
         Pickups.Clear();
         Boss = null;
         SyncDirtyTiles();
+    }
+
+    /// <summary>
+    /// Grants the one-time full-exploration reward for a region once every objective in it
+    /// (chest / shrine / campfire / vow stele / gather nodes / boss) has been cleared.
+    /// </summary>
+    public void CheckRegionExploration(int depth)
+    {
+        if (BossRushMode || Map == null || depth <= 0) return;
+        var data = Game.I?.Data;
+        if (data == null) return;
+        var save = Map.RegionSave(depth);
+        if (save.ExplorationRewardClaimed) return;
+        var (done, total) = Map.RegionExploration(depth);
+        if (total <= 0 || done < total) return;
+        save.ExplorationRewardClaimed = true;
+        int gold = 60 + depth * 12;
+        int embers = 20 + depth * 4;
+        data.Gold += gold;
+        data.Embers += embers;
+        Game.I.Notify($"第 {depth} 区探索完成！金币 +{gold}、灰烬 +{embers}", UiKit.Gold);
+        AudioManager.I?.PlaySfx("levelup", -6f, 0.05f);
+        if (Player != null && IsInstanceValid(Player))
+            SpawnFx("fx/ring.png", Player.Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.3f, UiKit.Gold, loop: true, fadeOut: 0.5f, endScale: 1.1f);
     }
 
     private void SetupCamera()
@@ -754,6 +816,7 @@ public partial class Level : Node2D
         Zones.RemoveAll(z => !IsInstanceValid(z));
         Chests.RemoveAll(c => !IsInstanceValid(c));
         Torches.RemoveAll(t => !IsInstanceValid(t));
+        GatherNodes.RemoveAll(g => !IsInstanceValid(g));
     }
 
     private void UpdateSeparation()
@@ -1092,6 +1155,23 @@ public partial class Level : Node2D
         return null;
     }
 
+    public GatherNode GetGatherAt(Vector2 worldPos)
+    {
+        GatherNode best = null;
+        float bestD = float.MaxValue;
+        foreach (var gn in GatherNodes)
+        {
+            if (!IsInstanceValid(gn) || gn.Consumed) continue;
+            float d = (gn.Position + new Vector2(0, -6)).DistanceTo(worldPos);
+            if (d < 20f && d < bestD)
+            {
+                best = gn;
+                bestD = d;
+            }
+        }
+        return best;
+    }
+
     public Npc GetNpcAt(Vector2 worldPos)
     {
         Npc best = null;
@@ -1378,6 +1458,19 @@ public partial class Level : Node2D
                 }
             if (!notified && Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
         }
+        // Vow stele guard tracking: same cross-region resolution as trial shrines.
+        if (!BossRushMode && e.SteleGuardIndex >= 0)
+        {
+            bool notified = false;
+            foreach (var re in _activeRegions.Values)
+                if (re.Depth == depth && re.Stele != null && IsInstanceValid(re.Stele))
+                {
+                    re.Stele.NotifyKilled(e);
+                    notified = true;
+                    break;
+                }
+            if (!notified && Stele != null && IsInstanceValid(Stele)) Stele.NotifyKilled(e);
+        }
         if (!BossRushMode && e.SpawnIndex >= 0)
             Map.RegionSave(depth).MarkDead(e.SpawnIndex);
         // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)
@@ -1414,6 +1507,7 @@ public partial class Level : Node2D
             SyncDirtyTiles();
             foreach (var re in _activeRegions.Values)
                 re.Gate?.Refresh();
+            CheckRegionExploration(depth);
             if (depth >= 21 && e.Def != null)
                 GrantEndlessBossReward(e.Def.Id, e.Position, depth);
             // boss death lines / ending / chapter-1 victory
@@ -1579,6 +1673,13 @@ public partial class Level : Node2D
                     Player.WalkToInteract(c.Position, () => c.Open());
                     return;
                 }
+                GatherNode gn = GetGatherAt(wp);
+                if (gn != null)
+                {
+                    var gnRef = gn;
+                    Player.WalkToInteract(gn.Position, () => gnRef.Gather());
+                    return;
+                }
                 Npc npc = GetNpcAt(wp);
                 if (npc != null)
                 {
@@ -1596,6 +1697,12 @@ public partial class Level : Node2D
                 {
                     var shrineRef = Shrine;
                     Player.WalkToInteract(Shrine.Position, () => shrineRef.Activate());
+                    return;
+                }
+                if (Stele != null && IsInstanceValid(Stele) && Stele.Hit(wp))
+                {
+                    var steleRef = Stele;
+                    Player.WalkToInteract(Stele.Position, () => steleRef.Activate());
                     return;
                 }
                 if (Altar != null && IsInstanceValid(Altar) && (Altar.Position + new Vector2(0, -8)).DistanceTo(wp) < 20f)

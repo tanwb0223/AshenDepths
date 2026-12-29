@@ -21,6 +21,13 @@ public class MonsterSpawn
     public bool Elite;
 }
 
+/// <summary>One-time collectible resource node (0 = ore vein, 1 = ember crystal, 2 = herb).</summary>
+public class GatherSpot
+{
+    public Vector2I Cell;
+    public int Kind;
+}
+
 public class DungeonMap
 {
     public int W, H;
@@ -33,6 +40,10 @@ public class DungeonMap
     public List<Vector2I> Torches = new();
     public Vector2I? ChestCell;
     public Vector2I? ShrineCell;
+    /// <summary>Vow stele challenge location (one per region at most).</summary>
+    public Vector2I? SteleCell;
+    /// <summary>One-time collectible resource nodes scattered across the region.</summary>
+    public List<GatherSpot> GatherSpots = new();
     /// <summary>Per-floor environment modifier id (empty on floor 1).</summary>
     public string ModifierId = "";
     public Vector2I? AltarCell;
@@ -212,6 +223,45 @@ public static class DungeonGenerator
             }
         }
 
+        // ---- vow stele (depth 2+, 60% chance): click to start an elite-pack trial ----
+        if (depth >= 2 && rng.Chance(0.6f))
+        {
+            var steleCands = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss" && r.Kind != "treasure") steleCands.Add(r);
+            if (steleCands.Count == 0)
+                foreach (var r in rooms)
+                    if (r != start && r != far && r.Kind != "boss") steleCands.Add(r);
+            if (steleCands.Count > 0)
+            {
+                var sr = steleCands[rng.Next(steleCands.Count)];
+                int sx = sr.CX + rng.Range(-1, 1), sy = sr.CY + rng.Range(-1, 1);
+                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y)
+                    && !(sx == map.StairsCell.X && sy == map.StairsCell.Y))
+                    map.SteleCell = new Vector2I(sx, sy);
+            }
+        }
+
+        // ---- gather nodes: one per region, two from depth 2 onward ----
+        int gatherCount = depth >= 2 ? 2 : 1;
+        for (int gi = 0; gi < gatherCount; gi++)
+        {
+            var gCands = new List<Room>();
+            foreach (var r in rooms)
+                if (r != start && r != far && r.Kind != "boss") gCands.Add(r);
+            if (gCands.Count == 0) break;
+            for (int tries = 0; tries < 16; tries++)
+            {
+                var gr = gCands[rng.Next(gCands.Count)];
+                var gc = RandomCellInRoom(map, gr, rng, 2);
+                if (gc == map.StartCell || !map.IsFloor(gc.X, gc.Y)) continue;
+                if (map.SteleCell.HasValue && map.SteleCell.Value.X == gc.X && map.SteleCell.Value.Y == gc.Y) continue;
+                if (map.GatherSpots.Exists(s => s.Cell.X == gc.X && s.Cell.Y == gc.Y)) continue;
+                map.GatherSpots.Add(new GatherSpot { Cell = gc, Kind = rng.Next(3) });
+                break;
+            }
+        }
+
         // ---- torches ----
         foreach (var r in rooms)
         {
@@ -226,6 +276,8 @@ public static class DungeonGenerator
                     if (tx == map.StairsCell.X && ty == map.StairsCell.Y) continue;
                     if (map.ChestCell.HasValue && map.ChestCell.Value.X == tx && map.ChestCell.Value.Y == ty) continue;
                     if (map.ShrineCell.HasValue && map.ShrineCell.Value.X == tx && map.ShrineCell.Value.Y == ty) continue;
+                    if (map.SteleCell.HasValue && map.SteleCell.Value.X == tx && map.SteleCell.Value.Y == ty) continue;
+                    if (map.GatherSpots.Exists(g => g.Cell.X == tx && g.Cell.Y == ty)) continue;
                     if (map.AltarCell.HasValue && map.AltarCell.Value.X == tx && map.AltarCell.Value.Y == ty) continue;
                     if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == tx && map.CampfireCell.Value.Y == ty) continue;
                     if (map.NpcCell.HasValue && map.NpcCell.Value.X == tx && map.NpcCell.Value.Y == ty) continue;
@@ -254,7 +306,9 @@ public static class DungeonGenerator
             {
                 var sr = shrineCands[rng.Next(shrineCands.Count)];
                 int sx = sr.CX + rng.Range(-1, 1), sy = sr.CY + rng.Range(-1, 1);
-                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y))
+                if (map.IsFloor(sx, sy) && !(sx == map.ChestCell?.X && sy == map.ChestCell?.Y)
+                    && !(sx == map.SteleCell?.X && sy == map.SteleCell?.Y)
+                    && !map.GatherSpots.Exists(g => g.Cell.X == sx && g.Cell.Y == sy))
                     map.ShrineCell = new Vector2I(sx, sy);
             }
         }
@@ -335,6 +389,8 @@ public static class DungeonGenerator
             if (map.BossCell.HasValue && map.BossCell.Value.X == x && map.BossCell.Value.Y == y) continue;
             if (map.ChestCell.HasValue && map.ChestCell.Value.X == x && map.ChestCell.Value.Y == y) continue;
             if (map.ShrineCell.HasValue && map.ShrineCell.Value.X == x && map.ShrineCell.Value.Y == y) continue;
+            if (map.SteleCell.HasValue && map.SteleCell.Value.X == x && map.SteleCell.Value.Y == y) continue;
+            if (map.GatherSpots.Exists(g => g.Cell.X == x && g.Cell.Y == y)) continue;
             if (map.AltarCell.HasValue && map.AltarCell.Value.X == x && map.AltarCell.Value.Y == y) continue;
             if (map.CampfireCell.HasValue && map.CampfireCell.Value.X == x && map.CampfireCell.Value.Y == y) continue;
             if (map.NpcCell.HasValue && map.NpcCell.Value.X == x && map.NpcCell.Value.Y == y) continue;
