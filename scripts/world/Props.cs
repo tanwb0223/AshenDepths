@@ -12,6 +12,10 @@ public partial class Pickup : Node2D
     public ItemInstance Item;
     public int GoldAmount;
     public Level Level;
+    /// <summary>Region depth owning this pickup's persistent save record (0 when transient / Boss Rush).</summary>
+    public int SaveRegion;
+    /// <summary>Reference to the entry in RegionStates[SaveRegion].Pickups; removed on collection.</summary>
+    public WorldPickupSave SaveRecord;
 
     private Sprite2D _icon, _beam;
     private DrawNode _label;
@@ -90,6 +94,7 @@ public partial class Pickup : Node2D
                 return;
             }
             _collected = true;
+            ClearSaveRecord();
             data.Inventory.Add(Item);
             Codex.OnItemObtained(Item);
             DropStats.OnItemObtained(Item, "pickup");
@@ -101,6 +106,7 @@ public partial class Pickup : Node2D
         else if (Type == Kind.Gold)
         {
             _collected = true;
+            ClearSaveRecord();
             data.Gold += GoldAmount;
             AudioManager.I?.PlaySfx("gold", -7f, 0.1f);
             QueueFree();
@@ -111,6 +117,7 @@ public partial class Pickup : Node2D
             if (data.Potions >= SaveData.MaxPotions)
             {
                 _collected = true;
+                ClearSaveRecord();
                 const int overflowGold = 20;
                 data.Gold += overflowGold;
                 AudioManager.I?.PlaySfx("gold", -7f, 0.1f);
@@ -119,10 +126,18 @@ public partial class Pickup : Node2D
                 return;
             }
             _collected = true;
+            ClearSaveRecord();
             data.Potions++;
             AudioManager.I?.PlaySfx("pickup", -7f, 0.12f);
             QueueFree();
         }
+    }
+
+    private void ClearSaveRecord()
+    {
+        if (SaveRecord == null || SaveRegion <= 0 || Level == null || !IsInstanceValid(Level) || Level.Map == null) return;
+        Level.Map.RegionSave(SaveRegion).Pickups?.Remove(SaveRecord);
+        SaveRecord = null;
     }
 }
 
@@ -542,27 +557,29 @@ public partial class Shrine : Node2D
         _label?.QueueRedraw();
     }
 
+    /// <summary>Restores an in-progress trial after region streaming / reload; only undefeated guards respawn.</summary>
+    public void RestoreTrial(WorldRegionSave save)
+    {
+        if (Used || Kind != 3 || Level == null || save == null || !save.ShrineTrialActive) return;
+        Used = true;
+        TrialActive = false;
+        _guards.Clear();
+        SpawnTrialGuards(save, announce: false);
+        if (_sprite != null) _sprite.Modulate = new Color(0.35f, 0.33f, 0.42f);
+        _label?.QueueRedraw();
+        if (!TrialActive) CompleteTrial();
+    }
+
+    private int SaveDepth => RegionDepth > 0 ? RegionDepth : Level.Depth;
+
     private void StartTrial()
     {
-        int count = TrialGuardCount(Level.Depth);
-        string mid = TrialGuardMonster(Level.Depth);
-        if (!DataRegistry.Monsters.ContainsKey(mid)) mid = "skeleton";
-        Vector2[] offs = { new(26, 6), new(-26, 6), new(0, 30), new(0, -26) };
-        for (int i = 0; i < count; i++)
-        {
-            Vector2 pos = Position + offs[i % offs.Length];
-            if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(0, 34 + i * 5);
-            bool elite = i == 0 && Level.Depth >= 6;
-            var g = Level.SpawnEnemy(mid, pos, elite);
-            if (g != null)
-            {
-                g.Aggro = true;
-                _guards.Add(g);
-            }
-        }
-        TrialActive = _guards.Count > 0;
+        var save = Level.Map.RegionSave(SaveDepth);
+        save.ShrineTrialActive = true;
+        save.ShrineTrialDead = new List<int>();
         Used = true;
-        if (RegionDepth > 0 && Level?.Map != null) Level.Map.RegionSave(RegionDepth).ShrineUsed = true;
+        save.ShrineUsed = true;
+        SpawnTrialGuards(save, announce: true);
         Achievements.OnEvent("shrine");
         Game.I.Notify(TrialActive ? $"试炼开始：击败 {_guards.Count} 名守卫以领取奖励！" : "试炼神龛的守卫未能出现……", new Color("#e07aff"));
         Level.SpawnFx("fx/ring.png", Position + new Vector2(0, -8), 1, 1, 1f, 0f, 0.25f, KindColor, loop: true, fadeOut: 0.45f, endScale: 1.0f);
@@ -570,10 +587,43 @@ public partial class Shrine : Node2D
         if (!TrialActive) CompleteTrial();
     }
 
+    private void SpawnTrialGuards(WorldRegionSave save, bool announce)
+    {
+        int depth = SaveDepth;
+        int count = TrialGuardCount(depth);
+        string mid = TrialGuardMonster(depth);
+        if (!DataRegistry.Monsters.ContainsKey(mid)) mid = "skeleton";
+        save.ShrineTrialDead ??= new List<int>();
+        Vector2[] offs = { new(26, 6), new(-26, 6), new(0, 30), new(0, -26) };
+        for (int i = 0; i < count; i++)
+        {
+            if (save.ShrineTrialDead.Contains(i)) continue;
+            Vector2 pos = Position + offs[i % offs.Length];
+            if (Level.Map.IsBlockedAt(pos, 8f)) pos = Position + new Vector2(0, 34 + i * 5);
+            bool elite = i == 0 && depth >= 6;
+            var g = Level.SpawnEnemy(mid, pos, elite, depth);
+            if (g != null)
+            {
+                g.Aggro = true;
+                g.TrialGuardIndex = i;
+                _guards.Add(g);
+            }
+        }
+        TrialActive = _guards.Count > 0;
+        if (!announce) return;
+        if (_sprite != null) _sprite.Modulate = new Color(0.35f, 0.33f, 0.42f);
+    }
+
     public void NotifyKilled(Enemy e)
     {
-        if (!TrialActive || e == null || !_guards.Contains(e)) return;
+        if (!TrialActive || e == null || e.TrialGuardIndex < 0 || !_guards.Contains(e)) return;
         _guards.Remove(e);
+        if (Level?.Map != null)
+        {
+            var save = Level.Map.RegionSave(SaveDepth);
+            save.ShrineTrialDead ??= new List<int>();
+            if (!save.ShrineTrialDead.Contains(e.TrialGuardIndex)) save.ShrineTrialDead.Add(e.TrialGuardIndex);
+        }
         if (_guards.Count <= 0) CompleteTrial();
         else Game.I.Notify($"试炼守卫剩余 {_guards.Count} 名。", new Color("#e07aff"));
     }
@@ -597,14 +647,15 @@ public partial class Shrine : Node2D
     {
         if (Level == null) return;
         var data = Game.I.Data;
-        int gold = 60 + Level.Depth * 10;
-        int embers = 25 + Level.Depth * 4;
+        int depth = RegionDepth > 0 ? RegionDepth : Level.Depth;
+        int gold = 60 + depth * 10;
+        int embers = 25 + depth * 4;
         data.Gold += gold;
         data.Embers += embers;
         if (data.Potions < SaveData.MaxPotions) data.Potions++;
-        var rng = new Rng(Level.Seed * 29 + Level.Depth * 61 + 7);
-        var drop = ItemGenerator.RandomDrop(Level.Depth + 2, rng, 60f, true, data.ClassId);
-        var trialCharm = ItemGenerator.RandomCharm(Level.Depth + 1, rng, rare: Level.Depth >= 10);
+        var rng = new Rng(Level.Seed * 29 + depth * 61 + 7);
+        var drop = ItemGenerator.RandomDrop(depth + 2, rng, 60f, true, data.ClassId);
+        var trialCharm = ItemGenerator.RandomCharm(depth + 1, rng, rare: depth >= 10);
         if (trialCharm != null)
         {
             if (data.Inventory.Count < SaveData.InventorySize)
@@ -631,6 +682,12 @@ public partial class Shrine : Node2D
                 Level.DropItem(Position + new Vector2(0, 20), drop);
                 extra = $"，{drop.DisplayName} 已掉落在脚边";
             }
+        }
+        if (Level?.Map != null)
+        {
+            var save = Level.Map.RegionSave(SaveDepth);
+            save.ShrineTrialActive = false;
+            save.ShrineTrialDead = new List<int>();
         }
         Achievements.OnEvent("trial_clear");
         Game.I.Notify($"试炼完成：金币 +{gold}、灰烬 +{embers}、药水 +1{extra}！", new Color("#e07aff"));

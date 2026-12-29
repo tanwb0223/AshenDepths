@@ -992,42 +992,6 @@ public partial class Game : Node
         }
         foreach (var k in badGems) d.Gems.Remove(k);
 
-        bool ValidItem(ItemInstance it)
-        {
-            if (it == null || string.IsNullOrEmpty(it.BaseId) || !DataRegistry.Bases.ContainsKey(it.BaseId)) return false;
-            it.Mods ??= new Dictionary<string, float>();
-            it.Affixes ??= new List<AffixRoll>();
-            it.Socketed ??= new List<string>();
-            it.Ilvl = Math.Max(1, it.Ilvl);
-            it.ReqLevel = Math.Max(1, it.ReqLevel);
-            it.Upgrade = Math.Clamp(it.Upgrade, 0, ItemInstance.MaxUpgrade);
-            if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
-            // normalise rarity; unknown values fall back to normal
-            string rarity = (it.Rarity ?? "normal").ToLowerInvariant();
-            if (rarity != "magic" && rarity != "rare" && rarity != "unique") rarity = "normal";
-            it.Rarity = rarity;
-            // sockets: clamp count to the rarity cap, drop unknown gem ids / overflow
-            int maxSockets = Crafting.SocketMaxFor(it.RarityEnum);
-            it.SocketCount = Math.Clamp(it.SocketCount, 0, maxSockets);
-            it.Socketed.RemoveAll(g => string.IsNullOrEmpty(g) || !DataRegistry.GemMap.ContainsKey(g));
-            if (it.Socketed.Count > it.SocketCount)
-                it.Socketed.RemoveRange(it.SocketCount, it.Socketed.Count - it.SocketCount);
-            var rw = DataRegistry.MatchRuneword(it);
-            it.RunewordId = rw != null ? rw.Id : null;
-            // drop affix rolls referencing removed/unknown affixes
-            it.Affixes.RemoveAll(a => a == null || string.IsNullOrEmpty(a.Id) || !DataRegistry.Affixes.ContainsKey(a.Id));
-            // drop removed/unknown stat keys and non-finite values
-            var cleanMods = new Dictionary<string, float>();
-            foreach (var kv in it.Mods)
-            {
-                if (string.IsNullOrEmpty(kv.Key) || !ItemGenerator.StatNames.ContainsKey(kv.Key)) continue;
-                if (float.IsNaN(kv.Value) || float.IsInfinity(kv.Value)) continue;
-                cleanMods[kv.Key] = kv.Value;
-            }
-            it.Mods = cleanMods;
-            return true;
-        }
-
         d.Inventory.RemoveAll(it => !ValidItem(it));
         if (d.Inventory.Count > SaveData.InventorySize)
             d.Inventory.RemoveRange(SaveData.InventorySize, d.Inventory.Count - SaveData.InventorySize);
@@ -1237,12 +1201,85 @@ public partial class Game : Node
             foreach (int idx in s.DeadSpawns)
                 if (idx >= 0 && idx <= 256 && !clean.Contains(idx)) clean.Add(idx);
             s.DeadSpawns = clean;
+            s.ShrineTrialDead ??= new List<int>();
+            var cleanTrial = new List<int>();
+            foreach (int idx in s.ShrineTrialDead)
+                if (idx >= 0 && idx <= 4 && !cleanTrial.Contains(idx)) cleanTrial.Add(idx);
+            s.ShrineTrialDead = cleanTrial;
+            if (!s.ShrineTrialActive || !s.ShrineUsed)
+            {
+                s.ShrineTrialActive = false;
+                s.ShrineTrialDead.Clear();
+            }
+            s.Pickups ??= new List<WorldPickupSave>();
+            var cleanPickups = new List<WorldPickupSave>();
+            float maxX = WorldMap.Cols * WorldMap.RegionSize * Level.Tile - 1f;
+            float maxY = WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f;
+            foreach (var pk in s.Pickups)
+            {
+                if (pk == null || pk.Kind < 0 || pk.Kind > 2) continue;
+                if (!float.IsFinite(pk.X)) pk.X = 0f;
+                if (!float.IsFinite(pk.Y)) pk.Y = 0f;
+                pk.X = Mathf.Clamp(pk.X, 0f, maxX);
+                pk.Y = Mathf.Clamp(pk.Y, 0f, maxY);
+                if (pk.Kind == 0)
+                {
+                    if (!ValidItem(pk.Item)) continue;
+                    pk.Gold = 0;
+                }
+                else
+                {
+                    pk.Item = null;
+                    pk.Gold = pk.Kind == 1 ? Math.Clamp(pk.Gold, 0, 99999999) : 0;
+                    if (pk.Kind == 1 && pk.Gold <= 0) continue;
+                }
+                cleanPickups.Add(pk);
+                if (cleanPickups.Count >= 96) break;
+            }
+            s.Pickups = cleanPickups;
         }
         if (!float.IsFinite(d.WorldX)) d.WorldX = 0f;
         if (!float.IsFinite(d.WorldY)) d.WorldY = 0f;
         d.WorldX = Mathf.Clamp(d.WorldX, 0f, WorldMap.Cols * WorldMap.RegionSize * Level.Tile - 1f);
         d.WorldY = Mathf.Clamp(d.WorldY, 0f, WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f);
         d.Version = SaveVersion;
+    }
+
+    /// <summary>Validates and normalises an item instance (equipment, inventory or ground pickup).</summary>
+    private static bool ValidItem(ItemInstance it)
+    {
+        if (it == null || string.IsNullOrEmpty(it.BaseId) || !DataRegistry.Bases.ContainsKey(it.BaseId)) return false;
+        it.Mods ??= new Dictionary<string, float>();
+        it.Affixes ??= new List<AffixRoll>();
+        it.Socketed ??= new List<string>();
+        it.Ilvl = Math.Max(1, it.Ilvl);
+        it.ReqLevel = Math.Max(1, it.ReqLevel);
+        it.Upgrade = Math.Clamp(it.Upgrade, 0, ItemInstance.MaxUpgrade);
+        if (string.IsNullOrEmpty(it.Name)) it.Name = DataRegistry.Bases[it.BaseId].Name;
+        // normalise rarity; unknown values fall back to normal
+        string rarity = (it.Rarity ?? "normal").ToLowerInvariant();
+        if (rarity != "magic" && rarity != "rare" && rarity != "unique") rarity = "normal";
+        it.Rarity = rarity;
+        // sockets: clamp count to the rarity cap, drop unknown gem ids / overflow
+        int maxSockets = Crafting.SocketMaxFor(it.RarityEnum);
+        it.SocketCount = Math.Clamp(it.SocketCount, 0, maxSockets);
+        it.Socketed.RemoveAll(g => string.IsNullOrEmpty(g) || !DataRegistry.GemMap.ContainsKey(g));
+        if (it.Socketed.Count > it.SocketCount)
+            it.Socketed.RemoveRange(it.SocketCount, it.Socketed.Count - it.SocketCount);
+        var rw = DataRegistry.MatchRuneword(it);
+        it.RunewordId = rw != null ? rw.Id : null;
+        // drop affix rolls referencing removed/unknown affixes
+        it.Affixes.RemoveAll(a => a == null || string.IsNullOrEmpty(a.Id) || !DataRegistry.Affixes.ContainsKey(a.Id));
+        // drop removed/unknown stat keys and non-finite values
+        var cleanMods = new Dictionary<string, float>();
+        foreach (var kv in it.Mods)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || !ItemGenerator.StatNames.ContainsKey(kv.Key)) continue;
+            if (float.IsNaN(kv.Value) || float.IsInfinity(kv.Value)) continue;
+            cleanMods[kv.Key] = kv.Value;
+        }
+        it.Mods = cleanMods;
+        return true;
     }
 
     private static List<string> CleanIdList(List<string> src, System.Func<string, bool> valid)

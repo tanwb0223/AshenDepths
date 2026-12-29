@@ -4,7 +4,17 @@ using Godot;
 
 namespace AshenDepths;
 
-/// <summary>Persisted state of one world region (which spawns/chests/shrines/campfires/bosses are consumed).</summary>
+/// <summary>An uncollected ground drop persisted in its world region (so reload never deletes loot).</summary>
+public class WorldPickupSave
+{
+    /// <summary>0 = item, 1 = gold, 2 = potion.</summary>
+    public int Kind;
+    public float X, Y;
+    public int Gold;
+    public ItemInstance Item;
+}
+
+/// <summary>Persisted state of one world region (which spawns/chests/shrines/campfires/bosses/drops are consumed).</summary>
 public class WorldRegionSave
 {
     public List<int> DeadSpawns = new();
@@ -12,6 +22,12 @@ public class WorldRegionSave
     public bool ShrineUsed;
     public bool CampfireRested;
     public bool BossDefeated;
+    /// <summary>True while a trial shrine's guards are still being fought (survives region streaming).</summary>
+    public bool ShrineTrialActive;
+    /// <summary>Indices of trial guards already defeated, so re-activated shrines do not respawn them.</summary>
+    public List<int> ShrineTrialDead = new();
+    /// <summary>Ground pickups dropped in this region and not yet collected.</summary>
+    public List<WorldPickupSave> Pickups = new();
 
     public bool IsDead(int spawnIndex) => DeadSpawns != null && DeadSpawns.Contains(spawnIndex);
     public void MarkDead(int spawnIndex)
@@ -127,6 +143,8 @@ public class WorldMap : DungeonMap
             data.RegionStates[depth] = s;
         }
         s.DeadSpawns ??= new List<int>();
+        s.ShrineTrialDead ??= new List<int>();
+        s.Pickups ??= new List<WorldPickupSave>();
         return s;
     }
 

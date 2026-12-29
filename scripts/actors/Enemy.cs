@@ -15,6 +15,8 @@ public partial class Enemy : Node2D
     public int RegionDepth;
     /// <summary>Index into the generating region's spawn list, for persistent kill tracking (-1 for dynamic spawns).</summary>
     public int SpawnIndex = -1;
+    /// <summary>Index of this guard in a region's trial shrine encounter (-1 for normal monsters).</summary>
+    public int TrialGuardIndex = -1;
     public float Hp, MaxHp;
     public float Radius;
     public bool Dead;

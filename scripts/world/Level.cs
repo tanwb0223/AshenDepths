@@ -388,11 +388,12 @@ public partial class Level : Node2D
             re.Chests.Add(chest);
             Chests.Add(chest);
         }
-        if (l.ShrineCell.HasValue && !save.ShrineUsed)
+        if (l.ShrineCell.HasValue && (!save.ShrineUsed || save.ShrineTrialActive))
         {
             var shrine = new Shrine { Level = this, RegionDepth = depth, Position = Cell(l.ShrineCell), Name = "Shrine_" + depth };
             Add(shrine);
             re.Shrine = shrine;
+            if (save.ShrineTrialActive) shrine.RestoreTrial(save);
         }
         foreach (var tc in l.Torches)
         {
@@ -418,6 +419,27 @@ public partial class Level : Node2D
             Enemies.Add(e);
             re.Spawned.Add(e);
         }
+        // Uncollected ground drops are restored from the region's persisted pickup save.
+        save.Pickups ??= new List<WorldPickupSave>();
+        foreach (var pk in save.Pickups)
+        {
+            if (pk == null || (pk.Kind == 0 && pk.Item == null)) continue;
+            var cell = Map.WorldToCell(new Vector2(pk.X, pk.Y));
+            if (!Map.IsFloor(cell.X, cell.Y)) continue;
+            var pickup = new Pickup
+            {
+                Level = this,
+                Position = new Vector2(pk.X, pk.Y),
+                Type = (Pickup.Kind)Mathf.Clamp(pk.Kind, 0, 2),
+                Item = pk.Kind == 0 ? pk.Item : null,
+                GoldAmount = pk.Kind == 1 ? pk.Gold : 0,
+                SaveRegion = depth,
+                SaveRecord = pk,
+                Name = "Pickup",
+            };
+            Add(pickup);
+            Pickups.Add(pickup);
+        }
         SyncDirtyTiles();
     }
 
@@ -433,6 +455,15 @@ public partial class Level : Node2D
             else if (n is Chest chest) Chests.Remove(chest);
             else if (n is Torch torch) Torches.Remove(torch);
             n.QueueFree();
+        }
+        // Pickups owned by this region live in the save record; free their live nodes so
+        // streaming back does not duplicate them (they respawn from RegionSave.Pickups).
+        for (int i = Pickups.Count - 1; i >= 0; i--)
+        {
+            var p = Pickups[i];
+            if (!IsInstanceValid(p) || p.SaveRegion != depth) continue;
+            Pickups.RemoveAt(i);
+            p.QueueFree();
         }
         // Dynamic spawns (boss adds, trial-shrine guards) are not in re.Nodes; unload them too.
         for (int i = Enemies.Count - 1; i >= 0; i--)
@@ -591,8 +622,11 @@ public partial class Level : Node2D
         save.DeadSpawns.Clear();
         save.ChestOpened = false;
         save.ShrineUsed = false;
+        save.ShrineTrialActive = false;
+        save.ShrineTrialDead = new List<int>();
         save.CampfireRested = false;
         save.BossDefeated = false;
+        save.Pickups = new List<WorldPickupSave>();
         var r = Map.Region(depth);
         if (r != null && depth % 3 == 0)
         {
@@ -642,6 +676,8 @@ public partial class Level : Node2D
         Zones.Clear();
         foreach (var sm in Summons) if (IsInstanceValid(sm)) sm.QueueFree();
         Summons.Clear();
+        foreach (var pk in Pickups) if (IsInstanceValid(pk)) pk.QueueFree();
+        Pickups.Clear();
         Boss = null;
         SyncDirtyTiles();
     }
@@ -1217,28 +1253,40 @@ public partial class Level : Node2D
         return pos;
     }
 
+    private Pickup AddPersistedPickup(Pickup p, int kind, int gold, ItemInstance item)
+    {
+        _entities.AddChild(p);
+        Pickups.Add(p);
+        if (BossRushMode || Map == null) return p;
+        int region = Map.RegionAtWorld(p.Position);
+        if (region <= 0) return p;
+        var save = Map.RegionSave(region);
+        save.Pickups ??= new List<WorldPickupSave>();
+        // Bound the persisted drop list so a pathological save cannot grow without limit.
+        if (save.Pickups.Count >= 96) return p;
+        var rec = new WorldPickupSave { Kind = kind, X = p.Position.X, Y = p.Position.Y, Gold = gold, Item = item };
+        save.Pickups.Add(rec);
+        p.SaveRegion = region;
+        p.SaveRecord = rec;
+        return p;
+    }
+
     public Pickup DropItem(Vector2 pos, ItemInstance item)
     {
         var p = new Pickup { Level = this, Position = Scatter(pos), Type = Pickup.Kind.Item, Item = item, Name = "Pickup" };
-        _entities.AddChild(p);
-        Pickups.Add(p);
-        return p;
+        return AddPersistedPickup(p, 0, 0, item);
     }
 
     public Pickup DropGold(Vector2 pos, int amount)
     {
         var p = new Pickup { Level = this, Position = Scatter(pos), Type = Pickup.Kind.Gold, GoldAmount = amount, Name = "Pickup" };
-        _entities.AddChild(p);
-        Pickups.Add(p);
-        return p;
+        return AddPersistedPickup(p, 1, amount, null);
     }
 
     public Pickup DropPotion(Vector2 pos)
     {
         var p = new Pickup { Level = this, Position = Scatter(pos), Type = Pickup.Kind.Potion, Name = "Pickup" };
-        _entities.AddChild(p);
-        Pickups.Add(p);
-        return p;
+        return AddPersistedPickup(p, 2, 0, null);
     }
 
     public void DropGem(Vector2 pos)
@@ -1316,8 +1364,20 @@ public partial class Level : Node2D
             if (heal > 0f) Player.Hp = Mathf.Min(Player.MaxHp, Player.Hp + heal);
             Player.TriggerSpecialProcs("onkill");
         }
-        // trial shrine guard tracking
-        if (Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
+        // Trial shrine guard tracking: the shrine may belong to an adjacent active region,
+        // so resolve it by the guard's own region instead of only the hero's current shrine.
+        if (!BossRushMode && e.TrialGuardIndex >= 0)
+        {
+            bool notified = false;
+            foreach (var re in _activeRegions.Values)
+                if (re.Depth == depth && re.Shrine != null && IsInstanceValid(re.Shrine))
+                {
+                    re.Shrine.NotifyKilled(e);
+                    notified = true;
+                    break;
+                }
+            if (!notified && Shrine != null && IsInstanceValid(Shrine)) Shrine.NotifyKilled(e);
+        }
         if (!BossRushMode && e.SpawnIndex >= 0)
             Map.RegionSave(depth).MarkDead(e.SpawnIndex);
         // story: kill / elite / boss objective tracking (skipped in Boss Rush arenas)

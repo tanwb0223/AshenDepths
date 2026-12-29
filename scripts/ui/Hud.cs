@@ -380,6 +380,15 @@ public partial class HudOverlay : Control
     private Enemy _hovered;
     private Enemy _lastHovered;
 
+    /// <summary>Whether the minimap should still advertise an interactive prop in the active region.</summary>
+    public static bool PropMarkerVisible(WorldRegionSave save, string prop) => save == null || prop switch
+    {
+        "chest" => !save.ChestOpened,
+        "shrine" => !save.ShrineUsed,
+        "campfire" => !save.CampfireRested,
+        _ => true,
+    };
+
     public override void _Process(double delta)
     {
         if (Level == null || !IsInstanceValid(Level) || Level.Player == null || !IsInstanceValid(Level.Player)) return;
@@ -456,16 +465,22 @@ public partial class HudOverlay : Control
         // gate to the next region
         if (Seen(map.StairsCell.X, map.StairsCell.Y))
             DrawRect(new Rect2(ox + map.StairsCell.X - 1, oy + map.StairsCell.Y - 1, 3, 3), Level.BossLock ? new Color("#b04a4a") : new Color("#ffd84a"));
+        // Interactive prop markers reflect the active region's consumed state, so opened chests,
+        // spent shrines and rested campfires stop advertising themselves on the follow minimap.
+        var regionSave = Level.BossRushMode ? null : map.RegionSave(map.ActiveDepth);
         // chest
-        if (map.ChestCell.HasValue && Seen(map.ChestCell.Value.X, map.ChestCell.Value.Y))
+        if (map.ChestCell.HasValue && PropMarkerVisible(regionSave, "chest")
+            && Seen(map.ChestCell.Value.X, map.ChestCell.Value.Y))
             DrawRect(new Rect2(ox + map.ChestCell.Value.X, oy + map.ChestCell.Value.Y, 2, 2), new Color("#5ad8e0"));
         // shrine (purple)
-        if (map.ShrineCell.HasValue && Seen(map.ShrineCell.Value.X, map.ShrineCell.Value.Y))
+        if (map.ShrineCell.HasValue && PropMarkerVisible(regionSave, "shrine")
+            && Seen(map.ShrineCell.Value.X, map.ShrineCell.Value.Y))
             DrawRect(new Rect2(ox + map.ShrineCell.Value.X, oy + map.ShrineCell.Value.Y, 2, 2), new Color("#c58cff"));
         // offering altar (green) & campfire (orange)
         if (map.AltarCell.HasValue && Seen(map.AltarCell.Value.X, map.AltarCell.Value.Y))
             DrawRect(new Rect2(ox + map.AltarCell.Value.X, oy + map.AltarCell.Value.Y, 2, 2), new Color("#5ae06a"));
-        if (map.CampfireCell.HasValue && Seen(map.CampfireCell.Value.X, map.CampfireCell.Value.Y))
+        if (map.CampfireCell.HasValue && PropMarkerVisible(regionSave, "campfire")
+            && Seen(map.CampfireCell.Value.X, map.CampfireCell.Value.Y))
             DrawRect(new Rect2(ox + map.CampfireCell.Value.X, oy + map.CampfireCell.Value.Y, 2, 2), new Color("#ff9a3c"));
         // NPCs: cyan dots; pulsing gold marker when they offer or accept a quest
         foreach (var n in Level.Npcs)

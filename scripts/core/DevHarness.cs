@@ -3127,6 +3127,185 @@ public partial class DevHarness : Node
         g.EnterFloor(1);
         ui.CloseAllPanels();
 
+        // ---- trial shrine progress survives streaming / save-load / cross-region guard kills ----
+        int trialSeed = 0, trialDepth = 0;
+        for (int sc = 1; sc <= 4000 && trialSeed == 0; sc++)
+        {
+            var probe = new WorldMap(sc);
+            probe.EnsureThrough(4);
+            for (int d = 2; d <= 4 && trialSeed == 0; d++)
+            {
+                var pr = probe.Region(d);
+                if (pr?.Local?.ShrineCell == null) continue;
+                var ppos = probe.CellCenter(pr.LocalToWorld(pr.Local.ShrineCell.Value));
+                if (new Rng(sc * 53 + (int)ppos.X * 7 + (int)ppos.Y * 13 + 11).Next(4) == 3)
+                { trialSeed = sc; trialDepth = d; }
+            }
+        }
+        Check(trialSeed != 0, "precondition: a trial shrine exists in the pre-activated region window");
+        if (trialSeed != 0)
+        {
+            var trialD = SaveData.CreateNew("warrior");
+            trialD.FloorSeed = trialSeed;
+            g.ShowMenu();
+            g.InGame = true;
+            g.Data = trialD;
+            g.EnterFloor(trialDepth);
+            var tlv = g.Level;
+            int guardCount = Shrine.TrialGuardCount(trialDepth);
+            var tshrine = tlv?.Shrine;
+            if (tlv != null && tshrine != null && tshrine.Kind == 3)
+            {
+                tshrine.Activate();
+                var guards0 = tlv.Enemies.FindAll(e => IsInstanceValid(e) && e.TrialGuardIndex >= 0);
+                var firstGuard = guards0.Find(e => e.TrialGuardIndex == 0);
+                if (firstGuard != null) firstGuard.TakeDamage(999999f, DamageType.Physical, tlv.Player, false, true);
+                var tsave = tlv.Map.RegionSave(trialDepth);
+                Check(tshrine.TrialActive && tsave.ShrineTrialActive && tsave.ShrineTrialDead.Contains(0)
+                      && guards0.Count == guardCount,
+                    "trial shrine tracks defeated guards in region state");
+                // streaming away unloads the trial region; returning only respawns surviving guards
+                tlv.MoveToRegion(trialDepth + 3);
+                bool unloaded = !tlv.IsRegionActive(trialDepth);
+                tlv.MoveToRegion(trialDepth);
+                var restored = tlv.Shrine;
+                var guards1 = tlv.Enemies.FindAll(e => IsInstanceValid(e) && !e.Dead
+                    && e.TrialGuardIndex >= 0 && e.RegionDepth == trialDepth);
+                Check(unloaded && restored != null && restored.TrialActive && guards1.Count == guardCount - 1
+                      && !guards1.Exists(e => e.TrialGuardIndex == 0) && tsave.ShrineTrialDead.Contains(0),
+                    "trial shrine survives region streaming without respawning defeated guards");
+                // killing the last guards from an adjacent region still completes the trial
+                int achBefore = Achievements.Progress("ach_trial_3");
+                tlv.MoveToRegion(trialDepth + 1);
+                foreach (var gd in guards1)
+                    if (IsInstanceValid(gd) && !gd.Dead) gd.TakeDamage(9999999f, DamageType.Physical, tlv.Player, false, true);
+                if (g.Ui.RelicChoice != null && g.Ui.RelicChoice.Visible) g.Ui.RelicChoice.DebugChoose(0);
+                Check(!tsave.ShrineTrialActive && tsave.ShrineTrialDead.Count == 0
+                      && Achievements.Progress("ach_trial_3") > achBefore,
+                    "trial guards killed from an adjacent region complete the trial and clear its save state");
+                // save/load mid-trial keeps the partial progress
+                g.Data.RegionStates.Remove(trialDepth);
+                tlv.MoveToRegion(trialDepth);
+                tlv.RefreshActiveRegions();
+                var tshrine2 = tlv.Shrine;
+                tshrine2?.Activate();
+                var g2 = tlv.Enemies.Find(e => IsInstanceValid(e) && !e.Dead
+                    && e.TrialGuardIndex == 0 && e.RegionDepth == trialDepth);
+                if (g2 != null) g2.TakeDamage(9999999f, DamageType.Physical, tlv.Player, false, true);
+                g.Save();
+                var reloaded = g.Load();
+                Check(reloaded.RegionStates.TryGetValue(trialDepth, out var rsTrial)
+                      && rsTrial.ShrineTrialActive && rsTrial.ShrineTrialDead.Contains(0),
+                    "mid-trial shrine progress persists in the v8 save");
+                g.ShowMenu();
+                g.ContinueGame();
+                var gAfter = g.Level.Enemies.FindAll(e => IsInstanceValid(e) && !e.Dead
+                    && e.TrialGuardIndex >= 0 && e.RegionDepth == trialDepth);
+                Check(g.Level.Shrine != null && g.Level.Shrine.TrialActive && gAfter.Count == guardCount - 1
+                      && !gAfter.Exists(e => e.TrialGuardIndex == 0),
+                    "reloading mid-trial restores the shrine with only surviving guards");
+            }
+        }
+
+        // ---- ground drops persist across save/load and region streaming ----
+        var dropPersistD = SaveData.CreateNew("warrior");
+        dropPersistD.FloorSeed = 777333;
+        g.ShowMenu();
+        g.InGame = true;
+        g.Data = dropPersistD;
+        g.EnterFloor(2);
+        var dplv = g.Level;
+        if (dplv != null && dplv.Map != null && dplv.Player != null)
+        {
+            var dpR2 = dplv.Map.Region(2);
+            Vector2 dropPos = dplv.Map.CellCenter(dpR2.LocalToWorld(dpR2.Local.StartCell)) + new Vector2(96, 0);
+            var itemDrop = ItemGenerator.MakeUnique(DataRegistry.Uniques[0], new Rng(42));
+            var pkItem = dplv.DropItem(dropPos, itemDrop);
+            var pkGold = dplv.DropGold(dropPos, 123);
+            var pkPotion = dplv.DropPotion(dropPos);
+            var dpSave = dplv.Map.RegionSave(2);
+            Check(dpSave.Pickups.Count == 3 && pkItem.SaveRecord != null
+                  && pkGold.SaveRecord != null && pkPotion.SaveRecord != null,
+                "dropped items, gold and potions are recorded in the region save");
+            g.Save();
+            g.ShowMenu();
+            g.ContinueGame();
+            var reloadLv = g.Level;
+            var reloadedPickups = reloadLv.Pickups.FindAll(p => IsInstanceValid(p) && p.SaveRegion == 2);
+            var reloadedItem = reloadedPickups.Find(p => p.Type == Pickup.Kind.Item);
+            var reloadedGold = reloadedPickups.Find(p => p.Type == Pickup.Kind.Gold);
+            Check(reloadedPickups.Count == 3 && reloadedItem != null && reloadedItem.Item?.UniqueId == itemDrop.UniqueId
+                  && reloadedGold != null && reloadedGold.GoldAmount == 123
+                  && reloadLv.Map.RegionSave(2).Pickups.Count == 3,
+                "save/load restores uncollected ground drops at their region coordinates");
+            int invBefore = g.Data.Inventory.Count;
+            reloadedItem.Collect();
+            Check(g.Data.Inventory.Count == invBefore + 1 && reloadLv.Map.RegionSave(2).Pickups.Count == 2
+                  && reloadedItem.SaveRecord == null,
+                "collecting a persisted pickup removes its save record exactly once");
+            g.Save();
+            g.ShowMenu();
+            g.ContinueGame();
+            Check(g.Data.Inventory.Count == invBefore + 1 && g.Level.Map.RegionSave(2).Pickups.Count == 2
+                  && g.Level.Pickups.FindAll(p => IsInstanceValid(p) && p.SaveRegion == 2).Count == 2,
+                "collected drops are not duplicated or resurrected on reload");
+            g.Level.MoveToRegion(5);
+            bool streamedOut = g.Level.Pickups.FindAll(p => IsInstanceValid(p) && p.SaveRegion == 2).Count == 0;
+            g.Level.MoveToRegion(2);
+            Check(streamedOut && g.Level.Pickups.FindAll(p => IsInstanceValid(p) && p.SaveRegion == 2).Count == 2,
+                "streaming out and back restores persisted pickups without duplicates");
+            g.RetryFloor();
+            Check(g.Level.Map.RegionSave(2).Pickups.Count == 0
+                  && g.Level.Pickups.FindAll(p => IsInstanceValid(p) && p.SaveRegion == 2).Count == 0,
+                "death retry clears remaining pickups in the reset region");
+        }
+
+        // ---- sanitize repairs trial state and invalid/corrupt ground pickups ----
+        var badDropSave = SaveData.CreateNew("warrior");
+        var validPickupItem = ItemGenerator.MakeUnique(DataRegistry.Uniques[0], new Rng(7));
+        badDropSave.RegionStates = new Dictionary<int, WorldRegionSave>
+        {
+            [2] = new WorldRegionSave
+            {
+                ShrineTrialActive = true, ShrineUsed = false,
+                ShrineTrialDead = new List<int> { -1, 0, 9, 0, 2 },
+                Pickups = new List<WorldPickupSave>
+                {
+                    null,
+                    new WorldPickupSave { Kind = -1, X = 0, Y = 0 },
+                    new WorldPickupSave { Kind = 0, X = float.NaN, Y = 10, Item = validPickupItem },
+                    new WorldPickupSave { Kind = 0, X = -50, Y = 1e9f, Item = new ItemInstance { BaseId = "nonexistent" } },
+                    new WorldPickupSave { Kind = 1, X = -50, Y = 1e9f, Gold = -5 },
+                    new WorldPickupSave { Kind = 1, X = 120, Y = 240, Gold = 77 },
+                }
+            }
+        };
+        sanitize?.Invoke(null, new object[] { badDropSave });
+        var bdState = badDropSave.RegionStates[2];
+        Check(!bdState.ShrineTrialActive && bdState.ShrineTrialDead.Count == 0
+              && bdState.Pickups.Count == 2
+              && bdState.Pickups.Exists(p => p.Kind == 0 && p.Item == validPickupItem && p.X == 0f
+                  && p.Y <= WorldMap.Rows * WorldMap.RegionSize * Level.Tile - 1f)
+              && bdState.Pickups.Exists(p => p.Kind == 1 && p.Gold == 77 && p.X == 120f && p.Y == 240f),
+            "sanitize repairs trial state and drops invalid/corrupt ground pickups");
+
+        // ---- follow minimap hides consumed interactive prop markers ----
+        var mapMarkerSave = new WorldRegionSave();
+        Check(HudOverlay.PropMarkerVisible(null, "chest")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "chest")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "shrine")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "campfire")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "altar"),
+            "follow minimap marks untouched interactive props");
+        mapMarkerSave.ChestOpened = true;
+        mapMarkerSave.ShrineUsed = true;
+        mapMarkerSave.CampfireRested = true;
+        Check(!HudOverlay.PropMarkerVisible(mapMarkerSave, "chest")
+              && !HudOverlay.PropMarkerVisible(mapMarkerSave, "shrine")
+              && !HudOverlay.PropMarkerVisible(mapMarkerSave, "campfire")
+              && HudOverlay.PropMarkerVisible(mapMarkerSave, "altar"),
+            "follow minimap hides consumed chest, shrine and campfire markers");
+
         GD.Print($"SMOKE RESULT pass={_smokePass} fail={_smokeFail}");
         // Defer the quit so queued frees / resources settle before exit.
         _quitAt = _t + 0.2f;
